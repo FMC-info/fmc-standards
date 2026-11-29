@@ -1,0 +1,25 @@
+# Stili
+
+## Framework grafico
+- Base comune Tailwind CSS v4: configurazione nel CSS (`@theme`), niente `tailwind.config.js`, CSS puro (niente SCSS). (C01, F13)
+- Siti vetrina: DaisyUI. Gestionali Angular: PrimeNG integrato con Tailwind (`tailwindcss-primeui`). (C01)
+- Versione di PrimeNG fissata in `package.json`; si aggiorna solo per scelta, in una fase dedicata. (C04)
+- Prima le utility del framework; CSS personalizzato solo se serve. (S01)
+
+## Installazione
+- Angular: `ng add tailwindcss`, oppure `npm install tailwindcss @tailwindcss/postcss postcss` + `.postcssrc.json` + `@import "tailwindcss";` in `src/styles.css`. (V04)
+- Siti vetrina statici (HTML senza Angular): `npm install tailwindcss @tailwindcss/cli daisyui`; il CSS si compila con la CLI in un file minificato accanto al sito (`npx @tailwindcss/cli -i src/input.css -o dist/output.css --minify`). Nessuna CDN. (C05)
+
+## Token e identità
+- Token con prefisso `--brand-*` nel blocco `@theme` di `src/styles.css`; gli stessi valori nel tema di PrimeNG. Sito e gestionale usano la stessa palette e tipografia. (S03, S04, C03)
+- Mai colori o font scritti direttamente: sempre `var(--brand-*)` o le utility generate dal tema.
+- Override dei token nel `.css` di un componente solo se servono a quella parte. (S04, F15)
+
+## Classi
+- Classi custom con prefisso `fmc-` (classi nuove o che estendono il framework). (S02, F16)
+- Una sola definizione globale per ogni controllo, a specificità zero con `:where()`. Siti: classi `fmc-` in `@layer components` del foglio globale. Gestionali: tema di PrimeNG. (S05, F14)
+- Campi di form con bordo e sfondo sempre visibili, segnaposto di colore diverso dal testo. (S06)
+- Il `.css` di un componente contiene solo stili locali, niente import globali. (S07)
+
+## Font e asset
+- Font con `<link>` in `index.html`, asset in `public/`. (S08)

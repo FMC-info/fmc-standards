@@ -1,0 +1,32 @@
+# Regole generali
+
+## Lingua
+- Codice in inglese: variabili, funzioni, classi, file, app, stringhe interne, docstring, migrazioni. Commenti in italiano. (G01)
+- Se nel codice trovi nomi italiani (`cliente`, `fattura`), segnalalo e proponi il nome inglese.
+- Backend sempre multilingua: stringhe per l'utente in inglese dentro `_()`. Claude aggiorna i `.po` (`makemessages`) e li compila (`compilemessages`). (G02)
+- Frontend multilingua di default: sorgente in italiano con `i18n`, file XLIFF, id `@@chiave`. Monolingua (testi nei template, niente i18n) solo come deroga in `PROGETTO.md`. (G03)
+- Nomi propri non traducibili (marchi, città, unità come `kg`, `GB`): stringa semplice, mai in `_()` o `i18n`. (G04)
+
+## Prima di scrivere
+- Cerca nella struttura standard (`django.md`, `angular.md`) dove va la cosa e verifica se esiste già, nel progetto o nei pacchetti condivisi. (G05)
+
+## Segreti e ambienti
+- Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. (G06)
+- In sviluppo nessun dato, link o servizio di produzione. (G07)
+
+## Commenti
+- Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. (G08)
+
+## File di testo
+- LF e UTF-8. `.gitattributes` nella radice del repository con almeno `* text=auto eol=lf` e `*.sh eol=lf`. (G09)
+
+## Documenti del progetto
+| Cosa | Dove |
+|---|---|
+| Regole comuni | `.claude/standards/` (questa cartella) |
+| Istruzioni per Claude | `CLAUDE.md` corto; `django/CLAUDE.md` e `angular/CLAUDE.md` solo con le eccezioni |
+| Fatti del progetto e deroghe | `PROGETTO.md`, con la tabella Scelte e deroghe |
+| Stato del lavoro | `HANDOFF.md` corto; storico in `docs/HISTORY.md` |
+| Documentazione per persone | `docs/` |
+
+(G10, G11, R01-R05, Q07)

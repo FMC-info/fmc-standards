@@ -1,0 +1,53 @@
+# Frontend Angular
+
+## Impostazione
+- Standalone, zoneless, `strict`, builder `@angular/build`. (A01)
+- Versioni di Node e npm fissate con `engines` in `package.json` ed `engine-strict=true` in `.npmrc`; installazione con `npm ci`. (A02)
+
+## Nomi e cartelle (guida ufficiale Angular)
+- File senza suffisso di tipo, parole separate da trattini: `user-profile.ts`, non `user-profile.component.ts`. (V01)
+- Cartelle per funzionalità o tema, mai per tipo: niente `components/`, `services/`, `guards/`, `constants/`, né file generici come `utils.ts`. (V02)
+
+## Dove va ogni cosa
+
+| Cosa stai scrivendo | Dove va |
+|---|---|
+| Route | `src/app/app.routes.ts`, tutte lazy |
+| Guard, interceptor, initializer | `core/<tema>/` (`core/auth/auth-guard.ts`, `core/http/error-interceptor.ts`) |
+| Servizio di infrastruttura | `core/<tema>/` (`core/http/api.ts`, `core/auth/auth.ts`) |
+| Servizio di un dominio | Nella feature; sale in `core/<tema>/` solo se lo usano più feature |
+| Modello TypeScript | Nella feature se serve a lei sola; in `core/<tema>/` se condiviso |
+| Costante | Nel file del tema a cui appartiene (feature o `core/<tema>/`) |
+| Scheletro guidato da configurazione | `shared/ui/<componente>/` (`data-table/`, `meta-form/`, `crud-page/`) |
+| Componente di presentazione riusabile | `shared/<tema>/<componente>/` (`shared/layout/navbar/`) |
+| Funzione pura | Nel tema a cui appartiene, in un file che dice cosa fa (`shared/dates/date-format.ts`) |
+| Pagina di gestione semplice | `features/admin/<dominio>/<dominio>.config.ts`, montata con `crud(CONFIG)` |
+| Pagina o sezione su misura | `features/<area>/<dominio>/` con `.ts`, `.html`, `.css`; scrivi perché i generici non bastano |
+| Layout | `features/layouts/` |
+| Valori diversi fra sviluppo e produzione | `src/environments/`, solo valori pubblici |
+| Traduzioni | `src/locale/` (`ng extract-i18n`) |
+| Immagini, font locali, favicon | `public/` |
+
+(F01-F12, F17-F19, A04, A13)
+
+## Scrittura del codice
+- `inject()` al posto del costruttore; `protected` per ciò che usa solo il template; `readonly` su input, output e query. (V03)
+- Binding `class` e `style` al posto di `ngClass` e `ngStyle`. (V03)
+- Gestori chiamati per l'azione (`saveUser`, non `handleClick`); hook del ciclo di vita brevi. (V03)
+- Componenti con file separati (`.ts`, `.html`, `.css`), `input()` e `output()`, selettore con prefisso `app-`. (A08)
+- Pulsanti sempre con `type` esplicito. (A09)
+- Import sempre con gli alias (`@core`, `@shared`...), mai `../`. (A05)
+- Una feature non importa un'altra feature; la config sta accanto al componente. (A07)
+- Signal per lo stato, RxJS solo per l'asincrono. (A12)
+- `any` vietato; eccezione nei componenti generici, dichiarata in ESLint e con una riga in cima al file. (A11)
+- Riusa gli scheletri: un'entità semplice è solo una config (vedi `shared-code.md`). (A10)
+
+## HTTP e autenticazione
+- URL delle API relativi; in sviluppo il proxy li manda al backend. Niente `apiUrl` né `withCredentials`. (A14)
+- Nessun token nel frontend: sessione + protezione XSRF nativa di Angular. (A15)
+- Errori HTTP gestiti da un interceptor globale; un callback di errore vuoto ha un commento che spiega il perché. (A16)
+- Guard funzionali nella cartella del tema (`core/auth/`), usate in `canActivate`. (A17)
+- Nel frontend nessuna password né chiave privata: il suo codice è pubblico. (F17)
+
+## Prerender e SSR
+- Con prerender o SSR attivo: niente API del browser (`window`, `document`, `localStorage`) fuori dagli handler degli eventi o da `afterNextRender`. (A03)
