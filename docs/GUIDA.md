@@ -59,11 +59,18 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:verifica` | Sapere se le modifiche non committate sono a posto (test + regole) |
 | `/fmc:commit` | Fare il commit di modifiche fatte a mano o fuori da `/fmc:task` |
 | `/fmc:aggiorna-standard` | Quando Claude ti avvisa che le regole del progetto sono più vecchie del plugin |
-| `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola |
+| `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
+| `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
 
 Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff".
 
-## 5. Cosa succede da solo
+## 5. Grafica da un HTML di riferimento
+
+Metti l'HTML e i suoi file (css, js, immagini, font) nella cartella `design/reference/` del progetto; logo in `design/logo/`, foto vere in `design/images/`. Poi `/fmc:importa-stile`: l'agente stylist ricava colori, font e sezioni, li rifà in Angular con Tailwind e confronta gli screenshot del riferimento e del sito a 390, 768 e 1440 px, fino a tre giri. Ti mostra gli screenshot affiancati e il diff prima del commit.
+
+Per un sito nuovo, nella cartella `design/` aggiungi anche `brief.md` (sezioni fisse e da database, dati aziendali): `/fmc:nuovo-sito` lo usa per il piano dei contenuti.
+
+## 6. Cosa succede da solo
 
 - **Prima di ogni modifica**: Claude non può scrivere nel `.env`, mettere password o token nel codice, modificare una migrazione già committata o cambiare `.claude/standards/`. Se ci prova viene bloccato e gli viene detto cosa fare.
 - **Dopo ogni modifica**: ruff (Python) o eslint (Angular) sistemano lo stile del file; se resta un errore Claude lo vede e lo corregge.
@@ -72,11 +79,11 @@ Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer s
 
 I controlli di stile e i test partono solo nei progetti già standardizzati.
 
-## 6. Cambiare modello o impegno per un lavoro
+## 7. Cambiare modello o impegno per un lavoro
 
 - Per una sola sessione: `/model sonnet` o `/effort high`.
 - Gli agenti usano sempre il loro modello, scritto nel loro file in `agents/`.
 
-## 7. Cambiare una regola
+## 8. Cambiare una regola
 
 Le regole non si cambiano dentro un progetto. O la cambi in `fmc-standards` (vale per tutti i progetti), o scrivi l'eccezione nella tabella Scelte e deroghe di `PROGETTO.md` (vale per quel progetto). Puoi chiederlo a Claude: "aggiungi a PROGETTO.md la deroga: USE_TZ = False perché...".

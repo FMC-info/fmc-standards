@@ -1,7 +1,7 @@
 ---
 name: nuovo-sito
-description: Crea un nuovo progetto FMC Django + Angular già conforme alle regole fmc-standards, partendo da un progetto di riferimento e, se c'è, da un HTML di riferimento per la grafica.
-argument-hint: "<nome-progetto> [riferimento=<progetto>] [html=<file, cartella o URL>]"
+description: Crea un nuovo progetto FMC Django + Angular già conforme alle regole fmc-standards, partendo dai materiali in design/ (HTML di riferimento, logo, foto, brief) e da un progetto di riferimento per le parti generiche.
+argument-hint: "<nome-progetto> [riferimento=<progetto>]"
 disable-model-invocation: true
 ---
 
@@ -9,39 +9,47 @@ disable-model-invocation: true
 
 Richiesta: $ARGUMENTS
 
-## 1. Domande
-Una volta sola, tutte insieme, solo quelle che mancano:
-- nome del cliente, dominio, tipo (sito pubblico, gestionale o entrambi), lingue (multilingua di default), servizi esterni previsti;
-- **progetto di riferimento**: un progetto FMC già standardizzato (con `.claude/standards/VERSION`) da cui prendere le parti generiche. Proponi quello con la versione delle regole più recente;
-- **HTML di riferimento** per la grafica, se c'è: un file, una cartella con `index.html` o un URL (per esempio un sito vetrina già fatto o un modello del cliente).
+## 0. Materiali
+Il progetto nuovo nasce in `C:\Users\Oratore\Documents\PyCharmProject\website_<nome>` (o accanto al progetto corrente). L'utente prepara prima la cartella dei materiali `website_<nome>/design/`:
 
-## 2. Piano
-Lancia `fmc:architect` con le risposte. Il piano deve dire:
-- la struttura iniziale secondo le tabelle "Dove va ogni cosa" di `${CLAUDE_PLUGIN_ROOT}/rules/django.md` e `angular.md`;
-- **cosa si prende dal progetto di riferimento** (sezione 3) e cosa si scrive da zero;
-- se c'è l'HTML: le sezioni e le pagine che ne derivano e i token di stile ricavati (sezione 5).
-Mostra il piano e attendi l'approvazione.
+```
+design/
+  reference/   index.html (e altre pagine) con css/, js/, img/, fonts/ come li usa l'HTML
+  logo/        logo, facoltativo
+  images/      foto vere che sostituiscono quelle del riferimento, facoltativo
+  brief.md     facoltativo: sezioni fisse e da database, dati aziendali, integrazioni, richieste extra
+```
+
+Se `design/reference/` non c'è, spiega all'utente cosa metterci e fermati. Un modello del brief è in `${CLAUDE_PLUGIN_ROOT}/templates/brief.md`: se manca, copialo in `design/brief.md` e chiedi all'utente di compilarlo (o raccogli le stesse informazioni in chat).
+
+## 1. Domande
+Una volta sola, tutte insieme, solo ciò che non si ricava da `design/brief.md` e dall'HTML: cliente, dominio, tipo (sito pubblico, gestionale o entrambi), lingue (multilingua di default), integrazioni, **progetto di riferimento** (un progetto FMC già standardizzato: proponi quello con la versione delle regole più recente).
+
+## 2. Piano dei contenuti (stop obbligatorio)
+Analizza l'HTML (sezioni in ordine, testi, immagini, form, meta e SEO) e compila `docs/content-plan.md` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/content-plan.md`. Per ogni sezione decidi, seguendo il brief:
+- **FISSA**: testo nel template Angular con `i18n`, tradotto nello XLIFF;
+- **DATABASE**: tabella Django con pagina di gestione e API, con i pubblici che la leggono (regola B03 di `django.md`), i campi tradotti e il contenuto iniziale preso dall'HTML con una migrazione di dati.
+Se il brief non lo dice: elenchi ripetuti (servizi, team, partner, FAQ, prezzi) → DATABASE; hero, testi istituzionali, inviti all'azione → FISSA.
+
+Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mostra all'utente piano e struttura e **attendi l'approvazione**: nessun codice prima.
 
 ## 3. Parti generiche dal progetto di riferimento
 - Se i pacchetti `fmc-django` e `@fmc/ui` esistono, installali a versione fissata e **non copiare** il loro codice.
-- Finché non esistono, copia dal progetto di riferimento solo le parti generiche che i pacchetti conterranno: `django/common/` (basi, permessi, viewset, paginazione, eccezioni, log), il meccanismo di autenticazione di `apps/account/` (non il modello Utente, che si scrive per il nuovo cliente), `apps/system/`, e lato Angular `core/auth/`, `core/http/`, `shared/ui/` (scheletri). Prima di copiare, controlla che ciò che copi rispetti le regole: se il riferimento ha una deroga in `PROGETTO.md`, nel progetto nuovo vale la regola, non la deroga.
+- Finché non esistono, copia dal progetto di riferimento solo le parti generiche che i pacchetti conterranno: `django/common/`, il meccanismo di autenticazione di `apps/account/` (non il modello Utente, che si scrive per il nuovo cliente), `apps/system/`, e lato Angular `core/auth/`, `core/http/`, `shared/ui/`. Se il riferimento ha una deroga in `PROGETTO.md`, nel progetto nuovo vale la regola, non la deroga.
 - Togli tutto ciò che è del cliente di riferimento: testi, dati, domini, immagini, codici e domini del log, valori nel `.env.example`.
 - Scrivi in `PROGETTO.md`, sezione Fatti: "Parti generiche copiate da <progetto> (regole <versione>) il <data>; da sostituire con `fmc-django` / `@fmc/ui` quando esistono".
 
 ## 4. Progetto
-- **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` commentato, `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato.
+- **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` commentato, `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato. Poi le tabelle del piano dei contenuti, ognuna come in `/fmc:nuova-entita`.
 - **Frontend** (`angular/`): `ng new` standalone, zoneless e strict seguendo le skill ufficiali di Angular, Tailwind v4 e (per i gestionali) PrimeNG, alias `@core` e `@shared`, `engines` + `.npmrc`, Vitest, i18n con sorgente italiano, proxy verso il backend.
-- **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole copiate in `.claude/standards/` con `VERSION`; `.gitattributes`, `.gitignore`, `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
+- **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole copiate in `.claude/standards/` con `VERSION`; `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
 
-## 5. Grafica dall'HTML di riferimento (se c'è)
-1. **Analisi.** Leggi l'HTML e i suoi CSS e ricava: palette, font, dimensioni dei testi, spaziature, raggi e ombre, larghezza del contenuto, punti di rottura; elenco delle sezioni e dei componenti ripetuti (barra di navigazione, schede, piè di pagina, form).
-2. **Token.** Scrivi i valori come token `--brand-*` nel blocco `@theme` di `src/styles.css` (e nel tema PrimeNG per i gestionali). Niente colori o font scritti a mano nei componenti.
-3. **Struttura.** Barra di navigazione e piè di pagina in `shared/layout/`, sezioni delle pagine in `features/public/<pagina>/`, componenti ripetuti in `shared/<tema>/`. Testi in italiano con `i18n`, immagini in `public/img/`. Non copiare il markup così com'è: rifallo con le utility di Tailwind e le classi `fmc-`.
-4. **Confronto.** Avvia il frontend e apri, nel browser disponibile in questa sessione (browser integrato o Claude in Chrome), l'HTML di riferimento e la pagina corrispondente del nuovo sito. Fai gli screenshot di tutti e due a larghezza desktop (1440 px) e mobile (390 px) e confrontali sezione per sezione: colori, font, spaziature, allineamenti, ordine dei blocchi, comportamento su mobile.
-5. **Correzione.** Correggi le differenze e ripeti il confronto, al massimo tre giri. Alla fine mostra all'utente gli screenshot affiancati e l'elenco delle differenze rimaste, con il motivo (per esempio una regola di accessibilità che impone un contrasto diverso).
+## 5. Grafica
+Lancia l'agente `fmc:stylist`, passandogli il percorso dello script di confronto `${CLAUDE_PLUGIN_ROOT}/scripts/visual-check.mjs`. Porta token, font, layout e sezioni da `design/reference/` e confronta gli screenshot fino a tre giri. Le sezioni DATABASE caricano i dati solo nel browser e si nascondono se vuote.
 
 ## 6. Verifica e commit
-- Lancia `fmc:tester`: il progetto deve passare lint, test e build.
-- Mostra il riepilogo e attendi l'approvazione prima del primo commit.
+- Lancia `fmc:tester`: il progetto deve passare ruff, test, `makemigrations --check`, lint, test e build del frontend.
+- Lancia `fmc:reviewer`.
+- Mostra il riepilogo (piano dei contenuti realizzato, screenshot affiancati, esito dei controlli, cosa resta da fare) e attendi l'approvazione prima del primo commit. `design/` si committa con il progetto.
 
 Usa sempre le ultime versioni stabili, verificandole prima di scriverle.

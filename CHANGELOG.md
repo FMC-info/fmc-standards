@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (2026-11-29)
+- Cartella `design/` nei progetti (`reference/`, `logo/`, `images/`, `brief.md`) per i materiali grafici (regola R06).
+- Agente `fmc:stylist` e comando `/fmc:importa-stile`: portano la grafica dell'HTML di riferimento nel progetto e la confrontano con gli screenshot.
+- Script `scripts/visual-check.mjs` (da project-skeleton): screenshot a 390, 768 e 1440 px con Chrome o Edge headless, blocco degli host esterni, controllo di scorrimento orizzontale, `h1` e `alt`.
+- `/fmc:nuovo-sito` parte dai materiali in `design/`, con piano dei contenuti (sezioni fisse o da database) da approvare prima del codice; modelli `templates/brief.md` e `templates/content-plan.md`.
+
 ## 0.1.4 (2026-11-29)
 - `/fmc:nuovo-sito`: parte da un progetto di riferimento già standardizzato (parti generiche copiate finché non esistono `fmc-django` e `@fmc/ui`, poi installate) e, se c'è, da un HTML di riferimento: ne ricava token e sezioni e confronta gli screenshot a desktop e mobile fino a tre giri.
 

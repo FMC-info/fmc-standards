@@ -23,7 +23,7 @@ Guida all'uso: [`docs/GUIDA.md`](docs/GUIDA.md).
 | `agents/` | Gli agenti, ciascuno con modello e livello di impegno |
 | `skills/` | I comandi `/fmc:...` |
 | `hooks/`, `scripts/` | I controlli automatici |
-| `templates/` | I modelli di `CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` per i progetti |
+| `templates/` | I modelli di `CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md`, del brief e del piano dei contenuti |
 
 ## Come si cambia una regola
 

@@ -28,5 +28,6 @@
 | Fatti del progetto e deroghe | `PROGETTO.md`, con la tabella Scelte e deroghe |
 | Stato del lavoro | `HANDOFF.md` corto; storico in `docs/HISTORY.md` |
 | Documentazione per persone | `docs/` |
+| Materiali grafici di riferimento (HTML e file collegati, logo, foto, brief) | `design/` (`reference/`, `logo/`, `images/`, `brief.md`); si committa, non entra nelle immagini Docker |
 
 (G10, G11, R01-R05, Q07)

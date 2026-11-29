@@ -23,3 +23,8 @@
 
 ## Font e asset
 - Font con `<link>` in `index.html`, asset in `public/`. (S08)
+
+## Grafica da un HTML di riferimento
+- L'HTML di riferimento e i suoi file stanno in `design/reference/`; logo e foto vere in `design/logo/` e `design/images/`. (R06)
+- Si porta nel progetto con `/fmc:importa-stile` (agente `fmc:stylist`): token `--brand-*` ricavati dall'HTML, markup rifatto con Tailwind e classi `fmc-`, mai HTML o CSS incollati, JavaScript del riferimento mai eseguito.
+- Il risultato si confronta con gli screenshot a 390, 768 e 1440 px (`scripts/visual-check.mjs` del plugin), che blocca ogni richiesta verso host esterni. Gli screenshot temporanei stanno in `.claude/visual-check/`, esclusa da Git.
