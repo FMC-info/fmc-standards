@@ -1,0 +1,14 @@
+{
+  "name": "fmc-standards",
+  "description": "FMC-info coding standards for Django + Angular projects",
+  "owner": {
+    "name": "FMC-info"
+  },
+  "plugins": [
+    {
+      "name": "fmc",
+      "source": ".",
+      "description": "FMC coding rules, agents, commands and automatic checks for Django + Angular projects"
+    }
+  ]
+}

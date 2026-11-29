@@ -1,0 +1,35 @@
+---
+name: standardizza
+description: Mette un progetto FMC esistente sotto le regole fmc-standards - copia le regole, crea CLAUDE.md, PROGETTO.md e HANDOFF.md, lancia il controllo di conformità e prepara le correzioni a fasi. Si usa una volta per progetto.
+disable-model-invocation: true
+---
+
+# /fmc:standardizza
+
+Porta il progetto corrente sotto le regole. Nulla viene modificato senza approvazione esplicita dell'utente.
+
+## 1. Controlli iniziali
+- Verifica di essere nella radice del progetto (`django/` e/o `angular/` presenti) e che `git status` sia pulito. Se ci sono modifiche non committate, fermati e chiedi se committarle prima.
+- Crea un ramo `fmc/standardizza` (`git switch -c fmc/standardizza`).
+
+## 2. Regole nel progetto
+- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md` in `.claude/standards/` con Bash (`cp`), e scrivi in `.claude/standards/VERSION` la versione del plugin letta da `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`.
+
+## 3. File del progetto
+Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
+- **`CLAUDE.md`** (radice), **`django/CLAUDE.md`**, **`angular/CLAUDE.md`**: se esistono già, NON sovrascriverli. Leggili e separa il contenuto in tre gruppi:
+  - regole generiche già coperte da `.claude/standards/` → si tolgono;
+  - fatti del progetto (cliente, domini, servizi, scelte particolari) → vanno in `PROGETTO.md`;
+  - regole che contraddicono gli standard → righe della tabella Scelte e deroghe di `PROGETTO.md`, da confermare con l'utente.
+  Poi riscrivi i `CLAUDE.md` dal modello.
+- **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`).
+- **`HANDOFF.md`**: se esiste ed è lungo, sposta lo storico in `docs/HISTORY.md` e lascia solo lo stato attuale.
+- **`.gitattributes`**: aggiungi `* text=auto eol=lf` e `*.sh eol=lf` se mancano.
+Mostra il diff completo di questa fase e attendi l'approvazione. Dopo l'approvazione fai il commit.
+
+## 4. Controllo di conformità
+Lancia l'agente `fmc:auditor` sull'intero progetto. Se il progetto è grande, lancia in parallelo un auditor per il backend e uno per il frontend.
+Salva il risultato in `docs/standardizzazione.md` e mostra all'utente il riepilogo: quante regole violate per area, e l'ordine delle fasi proposto.
+
+## 5. Correzioni
+Non correggere nulla in questo comando. Spiega all'utente che ogni fase si esegue con `/fmc:task` (es. `/fmc:task fase 1 di docs/standardizzazione.md`), una alla volta, con diff e approvazione.

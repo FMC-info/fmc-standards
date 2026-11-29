@@ -1,0 +1,14 @@
+---
+name: commit
+description: Prepara il commit di un progetto FMC - controlla che non ci siano segreti, scrive il messaggio e fa commit e push dopo l'approvazione dell'utente.
+disable-model-invocation: true
+---
+
+# /fmc:commit
+
+1. `git status` e `git diff --staged` / `git diff`: elenca i file che entrano nel commit.
+2. **Controllo segreti.** Fermati se nel diff ci sono: file `.env` (non `.env.example`), chiavi private, token (`ghp_`, `github_pat_`, `sk-`, `AKIA`), password scritte nel codice, file `.pyc`, `node_modules/`, `db.sqlite3`, cartelle `media/` con dati reali. Segnala il problema e non procedere.
+3. **Messaggio.** In italiano, prima riga sotto i 72 caratteri che dice cosa cambia; nel corpo il perché e le fasi coperte.
+4. Mostra all'utente file e messaggio e attendi l'approvazione esplicita.
+5. Dopo l'approvazione: `git add` dei soli file elencati, `git commit`, `git push` sul ramo corrente. Mai push forzati. Se il ramo corrente è `main` e il lavoro era lungo, chiedi prima se aprire un ramo.
+6. Riporta l'hash del commit e il ramo.
