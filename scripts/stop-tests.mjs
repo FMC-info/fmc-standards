@@ -5,7 +5,7 @@
 
 import path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
-import { dataDir, feedback, findPython, hash, isStandardized, isWindows, projectDir, readJson, readPayload, run, tail, toPosix, writeJson } from './lib.mjs';
+import { dataDir, feedback, findPython, hash, isStandardized, isWindows, projectDir, projectSettings, readJson, readPayload, run, tail, toPosix, writeJson } from './lib.mjs';
 
 const payload = readPayload();
 if (payload.stop_hook_active) process.exit(0);
@@ -33,6 +33,7 @@ const signature = hash(diff + mtimes.join('|'));
 const stateFile = path.join(dataDir(), `tests-${hash(root).slice(0, 12)}.json`);
 if (readJson(stateFile, {}).passed === signature) process.exit(0);
 
+const settings = projectSettings(root);
 const failures = [];
 
 // Django: test the apps that contain the changed files, or everything when
@@ -53,13 +54,15 @@ if (djangoFiles.length && existsSync(path.join(root, 'django', 'manage.py'))) {
   }
   if (runAll || labels.size) {
     const args = ['manage.py', 'test', '--noinput', ...(runAll ? [] : [...labels])];
-    const result = run(findPython(root), args, { cwd: path.join(root, 'django') });
+    const env = { ...process.env, ...(settings.djangoTestEnv || {}) };
+    const result = run(findPython(root), args, { cwd: path.join(root, 'django'), env });
     if (!result.ok && !result.missing) failures.push(`Django tests (${runAll ? 'all apps' : [...labels].join(', ')}):\n${tail(result.output)}`);
   }
 }
 
 // Angular: run the unit tests once if anything under angular/src changed.
-if (changed.some((f) => f.startsWith('angular/src/')) && existsSync(path.join(root, 'angular', 'node_modules'))) {
+const angularTests = settings.angularTests !== false;
+if (angularTests && changed.some((f) => f.startsWith('angular/src/')) && existsSync(path.join(root, 'angular', 'node_modules'))) {
   const result = run(isWindows ? 'npm.cmd' : 'npm', ['test', '--', '--watch=false'], { cwd: path.join(root, 'angular') });
   if (!result.ok && !result.missing) failures.push(`Angular tests:\n${tail(result.output)}`);
 }

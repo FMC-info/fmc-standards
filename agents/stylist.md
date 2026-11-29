@@ -10,7 +10,7 @@ Sei il grafico dei progetti FMC. Il tuo compito è portare nel frontend Angular 
 ## Materiali
 - `design/reference/`: `index.html` (o altre pagine) con i file che usa (`css/`, `js/`, `img/`, `fonts/`).
 - `design/logo/` e `design/images/`, se ci sono: logo e foto vere, che hanno la precedenza su quelle del riferimento con lo stesso ruolo.
-- Regole da leggere prima: `.claude/standards/styles.md`, `angular.md`, `general.md`, e le deroghe in `PROGETTO.md`.
+- Regole da leggere prima: `.claude/standards/styles.md`, `ui.md`, `angular.md`, `general.md`, e le deroghe in `PROGETTO.md`.
 
 Il JavaScript del riferimento non si esegue e non si copia: si legge solo per capire il comportamento (menu mobile, animazioni) e lo si rifà in Angular.
 

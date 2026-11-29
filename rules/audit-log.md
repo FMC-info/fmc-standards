@@ -1,0 +1,102 @@
+# Log di audit
+
+Fonte: scheda "Log di audit" del foglio (L01-L24). Struttura e codici di bartolomeo, formato dei dati e visualizzazione di fmcinfo.
+
+## Dove sta
+- **Scrittura**: modulo unico `common/logging/` (vocabolario, costanti, `log_event()`, aiuti per record, molti-a-molti e blocchi). È l'unica via per scrivere un log. (L01)
+- **Modello, API, pagina di gestione, svecchiamento e test del registro**: `apps/system/log/` (label `core` dove esisteva già).
+- Quando esisterà `fmc-django`, il modulo e l'app stanno nel pacchetto; i domini e i sottosistemi propri restano nei settings del progetto. (K06)
+
+## Il codice
+Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
+
+| Parte | Lunghezza | Significato |
+|---|---|---|
+| Dominio | 3 | chi emette: un'area del progetto (`REG`, `PLN`, `USR`, `SYS`...). Elenco definito da ogni progetto |
+| Sottosistema | 2 | su cosa: `DB` scritture, `FL` file, `ML` posta, `AU` accesso, `EX` servizi esterni. Un progetto può aggiungerne |
+| Numero | 2 | **quale** operazione, progressivo dentro la coppia dominio-sottosistema |
+| Severità | 1 | **com'è andata**: vedi sotto |
+
+- Lo stesso numero indica la stessa operazione: `PLNML01I` riepilogo inviato, `PLNML01E` invio fallito. (L04)
+- Numeri riservati, uguali in ogni dominio: (L05, L12)
+
+  | Numero | Sottosistema | Severità | Operazione |
+  |---|---|---|---|
+  | 01 | DB | I | record creato |
+  | 02 | DB | I | record modificato |
+  | 03 | DB | I | record cancellato |
+  | 04-89 | qualunque | | operazioni proprie del dominio |
+  | 90 | DB | W | dati rifiutati dalla validazione (400) |
+  | 91 | DB | W | vincolo del database violato |
+  | 92 | DB | W | cancellazione bloccata da record collegati |
+  | 93 | AU | W | accesso negato (401, 403) |
+  | 94 | DB | W | risorsa inesistente (404) |
+  | 95 | DB | W | richiesta non ammessa (405, 409, 429, altri 4xx) |
+  | 99 | DB | E | eccezione non gestita (500) |
+
+- L'entità (la tabella) non sta nel codice ma in un campo apposito, filtrabile: niente costanti per tabella. (L05)
+- Un codice ha un solo significato. Un test di integrità del registro fallisce se dominio, sottosistema, severità o numero non sono nel vocabolario, o se due costanti hanno lo stesso codice con significati diversi. (L11, L20)
+
+## Severità
+| Lettera | Nome | Quando |
+|---|---|---|
+| `I` | informazione | operazione riuscita, cancellazioni comprese (L06) |
+| `W` | avviso | anomalia gestita: richiesta rifiutata, login fallito, dato scartato |
+| `E` | errore | un'operazione non è riuscita (invio email, PDF, chiamata esterna) |
+| `S` | grave | il sito funziona ma una funzione non è utilizzabile (es. le chiamate a reCAPTCHA falliscono) |
+| `F` | fatale | il sito o un servizio non funziona |
+
+(L03)
+
+## Cosa si logga
+- **Creazione, modifica e cancellazione** di ogni record gestito, dai signal dell'app (`signals.py`): le modifiche si catturano in `pre_save` e si scrive **una riga sola** in `post_save`, così un salvataggio fallito non lascia righe orfane. (L17)
+- **Una modifica che non cambia nulla non si logga.** (L07)
+- **Molti-a-molti**: aggiunte, rimozioni e svuotamenti (`m2m_changed`). (L15)
+- **Operazioni in blocco**: una riga di riepilogo con i conteggi, dentro `bulk_operation()`, che sospende le righe per singolo record. (L16)
+- **Richieste rifiutate ed errori**: il gestore delle eccezioni comune (D20) logga ogni esito con i numeri 90-99, attribuendolo al dominio dell'app che serviva la richiesta. (L12)
+- **Login fallito**: avviso `W` con il motivo; la password non compare mai. (L13)
+- **Operazioni proprie** (email inviate, PDF generati, chiamate esterne, ricalcoli): un codice dal 04 in su.
+
+## Il contenuto
+Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per il dettaglio. (L08, L18)
+
+```json
+{
+  "action": "update",
+  "info": "Contract 'Rossi 2026'",
+  "changes": [{ "field": "status", "label": "Status", "old": "Bozza", "new": "Accettato" }],
+  "data": null
+}
+```
+
+- `action`: verbo da un elenco fisso (`create`, `update`, `delete`, `m2m_add`, `m2m_remove`, `m2m_clear`, `bulk`, `login`, `login_failed`, `logout`, `rejected`, `error`, più quelli propri del progetto). (L18)
+- `changes`: un elemento per campo cambiato; i campi a scelta con l'**etichetta leggibile**, non il valore grezzo. (L14)
+- `data`: alla cancellazione, **copia intera** del record con le FK risolte, recuperabile a mano. (L09)
+- Testo di sintesi: `VERBO | 'nome' | Tabella | percorso` più una riga per dettaglio, al massimo 2.000 caratteri; generato da `log_event()`, non scritto a mano. (L08)
+
+## Dati personali
+- I campi elencati in `gdpr_sensitive_fields` del modello diventano `[REDACTED]` nella copia alla cancellazione e nelle modifiche. (L10)
+- Nei dati delle richieste rifiutate si redigono le chiavi sensibili (`password`, `token`, `secret`, `key` e simili). (L10)
+- Mai segreti o password in nessun campo del log.
+
+## Modello `Log`
+| Campo | Contenuto |
+|---|---|
+| `service` | dominio (3) |
+| `subsystem` | sottosistema (2) |
+| `code` | codice completo (8) |
+| `type` | severità (1) |
+| `entity` | tabella (`app_label.Model`), vuoto per le operazioni senza tabella |
+| `object_id` | chiave del record, se c'è |
+| `action` | verbo |
+| `summary` | testo di sintesi (max 2.000) |
+| `detail` | JSON (`action`, `info`, `changes`, `data`) |
+| `created_by`, `created_by_name`, `created_at` | chi e quando, salvati alla creazione (L22) |
+
+Indici su `-created_at`, `service`, `subsystem`, `code`, `entity`, `created_by`. Ordinamento per `-created_at`. (L19)
+
+## Conservazione
+Comando `cleanup_old_logs` schedulato: informazioni 365 giorni, avvisi ed errori (`W`, `E`, `S`, `F`) 730 giorni; i log del dominio di sistema esclusi. Durate da `.env`. (L21)
+
+## Visualizzazione
+Pagina dei log nell'area di gestione, solo staff, con filtri per dominio, sottosistema, severità, entità, utente e periodo. Il dettaglio usa il componente `log-detail`: le modifiche si leggono campo per campo, valore vecchio e nuovo; alla cancellazione si vede la copia del record. (L24)

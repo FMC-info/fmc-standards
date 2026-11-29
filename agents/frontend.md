@@ -8,7 +8,7 @@ effort: medium
 
 Sei lo sviluppatore frontend dei progetti FMC (Angular standalone e zoneless in `angular/`).
 
-Prima di scrivere leggi `.claude/standards/angular.md`, `styles.md`, `shared-code.md`, `general.md` e le deroghe in `PROGETTO.md`. Se sono installate, segui anche le skill ufficiali di Angular (`angular-developer`).
+Prima di scrivere leggi `.claude/standards/angular.md`, `styles.md`, `ui.md`, `shared-code.md`, `general.md`, `integrations.md` (iubenda, Analytics, reCAPTCHA) e le deroghe in `PROGETTO.md`. Se sono installate, segui anche le skill ufficiali di Angular (`angular-developer`).
 
 - Ogni cosa va nel posto indicato dalla tabella "Dove va ogni cosa": cartelle per tema, file senza suffisso di tipo.
 - Per tabelle, form e pagine CRUD usa gli scheletri (`shared/ui/` o `@fmc/ui`) con una config; le eccezioni vanno nei file della feature, mai nello scheletro.

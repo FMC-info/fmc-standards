@@ -77,8 +77,9 @@
 - `requirements.txt` solo produzione con versioni esatte; `requirements-dev.txt` per gli strumenti di sviluppo. (D30)
 
 ## Email e file
-- Email con template a blocchi, invio dal signal dentro `try/except`, link al frontend con il dominio da `.env`. (D26)
-- File caricati: si rinominano invece di cancellarli; la pulizia la fa un comando schedulato. (D27)
+- **Email**: tutte partono da un modello base unico (intestazione con logo, colori `--brand-*`, piè di pagina con dati aziendali e link alla privacy), a blocchi. Il modello base sta in `common/templates/common/email/base.html` (poi nel pacchetto `fmc-django`); ogni email lo estende in `apps/<dominio>/templates/<dominio>/email/`. Invio dal signal dentro `try/except`, link al frontend con il dominio da `.env`. (D26)
+- **File caricati**: quando un file viene sostituito o il record cancellato, di default **il file vecchio si cancella**, per tenere pulito il server. Per i campi in cui serve conservare lo storico (documenti, contratti...) si dichiara la conservazione sul campo: il file si rinomina e si registra nella tabella di sistema `apps/system/files/` (percorso, file originale, record, data); il comando schedulato `cleanup_retained_files` lo cancella dopo `FILE_RETENTION_DAYS` giorni (da `.env`). (D27)
+- **Stato del sito**: `GET /api/health/` in `apps/system/`, `AllowAny`, risponde `200 {"status": "ok"}` se database e cache rispondono, altrimenti `503`; nessun altro dato. Lo usa `update-site.sh` dopo il riavvio. (P10)
 
 ## Migrazioni
 - Mai modificate a mano; mai cancellare database e migrazioni di un progetto in uso. (D29)

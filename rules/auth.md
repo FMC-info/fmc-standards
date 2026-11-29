@@ -3,7 +3,10 @@
 ## Meccanismo
 - Sessione Django + CSRF come standard unico. JWT solo per client che non sono un browser (app mobile, integrazioni). (D21)
 - Frontend senza token: protezione XSRF nativa di Angular. (A15)
-- Il pacchetto di autenticazione (`fmc_django.auth`) contiene: login e logout, cambio e recupero password, limite ai tentativi, doppia chiave. Lavora con il modello Utente del progetto senza imporlo. (AU01, K03)
+- Il pacchetto di autenticazione (`fmc_django.auth`) contiene: login e logout, registrazione, verifica dell'email, cambio e recupero password, limite ai tentativi, doppia chiave. Lavora con il modello Utente del progetto senza imporlo. (AU01, K03)
+- **Stessa struttura in tutti i siti, dettagli per progetto.** Il campo di accesso (`username` o `email`) e la registrazione (attiva o no) si scelgono nei settings del progetto (K06). Se l'accesso è con l'email, la registrazione chiede la verifica dell'email prima di attivare l'utente. (AU01)
+- Pagine del frontend uguali ovunque, nel pacchetto `@fmc/ui`: login, registrazione, verifica dell'email, recupero e nuova password, profilo, attivazione e disattivazione della doppia chiave. Ogni progetto cambia solo testi, logo e campo di accesso. (AU01)
+- Email di recupero password e di verifica dell'email dal modello base comune (`django.md`, Email). (AU01, D26)
 
 ## Doppia chiave
 - Facoltativa: ogni utente può attivarla dal proprio profilo. Dopo la password chiede il codice a 6 cifre da app (TOTP: Google Authenticator, Microsoft Authenticator...). (AU02)

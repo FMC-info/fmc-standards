@@ -4,16 +4,14 @@ Regole comuni e plugin Claude Code `fmc` per i progetti Django + Angular di FMC-
 
 ## Installazione (una volta sul PC)
 
-In Claude Code:
+Passi completi, anche per l'app desktop, in [`docs/GUIDA.md`](docs/GUIDA.md). In breve, da terminale:
 
 ```
 /plugin marketplace add FMC-info/fmc-standards
 /plugin install fmc@fmc-standards
 ```
 
-Poi una volta sola: `/model opus` (modello di base della sessione). Serve anche Node.js sul PC (c'è già per Angular).
-
-Guida all'uso: [`docs/GUIDA.md`](docs/GUIDA.md).
+poi `/plugin` → Marketplaces → `fmc-standards` → **Enable auto-update**. Serve Node.js sul PC (c'è già per Angular).
 
 ## Contenuto
 
@@ -27,6 +25,4 @@ Guida all'uso: [`docs/GUIDA.md`](docs/GUIDA.md).
 
 ## Come si cambia una regola
 
-1. Si modifica il file in `rules/` (e la riga del foglio delle regole).
-2. Si alza `version` in `.claude-plugin/plugin.json` e si scrive la modifica in `CHANGELOG.md`.
-3. Commit e push. In ogni progetto, `/fmc:aggiorna-standard` porta la versione nuova.
+Vedi `.claude/CLAUDE.md` di questo repository: le modifiche si accumulano e si pubblicano insieme, con un solo numero di versione.

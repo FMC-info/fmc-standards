@@ -4,7 +4,7 @@
 
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { feedback, firstExisting, isStandardized, isWindows, projectDir, readPayload, run, tail, toPosix } from './lib.mjs';
+import { feedback, firstExisting, isStandardized, isWindows, projectDir, readPayload, run, tail, toPosix, venvExecutable } from './lib.mjs';
 
 const payload = readPayload();
 const rawFile = payload.tool_input?.file_path;
@@ -18,12 +18,7 @@ const problems = [];
 if (file.endsWith('.py')) {
   const django = path.join(root, 'django');
   const cwd = existsSync(django) ? django : root;
-  const exe = isWindows ? 'ruff.exe' : 'ruff';
-  const ruff =
-    firstExisting([
-      path.join(django, '.venv', isWindows ? 'Scripts' : 'bin', exe),
-      path.join(root, '.venv', isWindows ? 'Scripts' : 'bin', exe),
-    ]) || 'ruff';
+  const ruff = venvExecutable(root, 'ruff') || 'ruff';
 
   const check = run(ruff, ['check', '--fix', '--quiet', rawFile], { cwd });
   if (!check.missing) {

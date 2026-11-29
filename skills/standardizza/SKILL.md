@@ -21,10 +21,12 @@ Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
   - regole generiche già coperte da `.claude/standards/` → si tolgono;
   - fatti del progetto (cliente, domini, servizi, scelte particolari) → vanno in `PROGETTO.md`;
   - regole che contraddicono gli standard → righe della tabella Scelte e deroghe di `PROGETTO.md`, da confermare con l'utente.
-  Poi riscrivi i `CLAUDE.md` dal modello.
+  Poi riscrivi i `CLAUDE.md` dal modello, sostituendo `{{PROJECT_NAME}}` con il nome del progetto e `{{STANDARDS_VERSION}}` con la versione delle regole.
 - **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`).
 - **`HANDOFF.md`**: se esiste ed è lungo, sposta lo storico in `docs/HISTORY.md` e lascia solo lo stato attuale.
 - **`.gitattributes`**: aggiungi `* text=auto eol=lf` e `*.sh eol=lf` se mancano.
+- **`.gitignore`**: aggiungi `.claude/visual-check/` se manca.
+- **`.claude/fmc.json`**: se i test del backend hanno bisogno di variabili particolari (per esempio `DB_ENGINE=` vuoto per usare SQLite al posto di PostgreSQL, come si vede dai comandi scritti nei vecchi `CLAUDE.md`), crealo con `{"djangoTestEnv": {"DB_ENGINE": ""}}`: lo usano i test lanciati a fine risposta. Con `"angularTests": false` i test Angular a fine risposta si spengono.
 Mostra il diff completo di questa fase e attendi l'approvazione. Dopo l'approvazione fai il commit.
 
 ## 4. Controllo di conformità

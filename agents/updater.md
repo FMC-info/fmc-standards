@@ -1,6 +1,6 @@
 ---
 name: updater
-description: Controlla le versioni nuove di Django, DRF, Angular, PrimeNG, Tailwind, DaisyUI, delle skill ufficiali di Angular e dei pacchetti fmc, e segnala cosa cambia per le regole FMC.
+description: Su richiesta, prima di aggiornare un progetto, controlla le versioni nuove di Django, DRF, Angular, PrimeNG, Tailwind, DaisyUI, delle skill ufficiali di Angular e dei pacchetti fmc, e segnala cosa cambia per le regole FMC.
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 model: haiku
 effort: low

@@ -51,12 +51,30 @@ export function firstExisting(candidates) {
   return candidates.find((c) => c && existsSync(c)) || null;
 }
 
+/** Candidate virtualenv folders: django/, the project root and the folder that contains it. */
+export function venvDirs(root) {
+  const django = path.join(root, 'django');
+  const parent = path.dirname(root);
+  return [django, root, parent].flatMap((dir) => [path.join(dir, '.venv'), path.join(dir, 'venv')]);
+}
+
+/** Executable inside the project's virtualenv, or null when there is none. */
+export function venvExecutable(root, name) {
+  const bin = isWindows ? path.join('Scripts', `${name}.exe`) : path.join('bin', name);
+  return firstExisting(venvDirs(root).map((v) => path.join(v, bin)));
+}
+
 /** Python interpreter of the project: its virtualenv first, then the system one. */
 export function findPython(root) {
-  const django = path.join(root, 'django');
-  const venvs = [path.join(django, '.venv'), path.join(django, 'venv'), path.join(root, '.venv'), path.join(root, 'venv')];
-  const bin = isWindows ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
-  return firstExisting(venvs.map((v) => path.join(v, bin))) || (isWindows ? 'python' : 'python3');
+  return venvExecutable(root, 'python') || (isWindows ? 'python' : 'python3');
+}
+
+/**
+ * Optional per-project hook settings in .claude/fmc.json, for example:
+ * { "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
+ */
+export function projectSettings(root) {
+  return readJson(path.join(root, '.claude', 'fmc.json'), {});
 }
 
 /** Directory for plugin state (kept across plugin updates). */

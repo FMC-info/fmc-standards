@@ -2,20 +2,23 @@
 
 ## 1. Preparazione (una volta sul PC)
 
-1. Apri Claude Code (terminale o app desktop) in una cartella qualsiasi.
-2. Installa il plugin:
+1. **Plugin.** Nel file `C:\Users\<utente>\.claude\settings.json` aggiungi (dentro le graffe esterne, con le virgole giuste):
+   ```json
+   "extraKnownMarketplaces": {
+     "fmc-standards": { "source": { "source": "github", "repo": "FMC-info/fmc-standards" } }
+   },
+   "enabledPlugins": { "fmc@fmc-standards": true }
    ```
-   /plugin marketplace add FMC-info/fmc-standards
-   /plugin install fmc@fmc-standards
-   ```
-3. Imposta il modello di base: `/model opus`. L'impegno medium è già quello predefinito di Opus.
-4. Installa le skill ufficiali di Angular (poi si aggiornano da sole ogni giorno):
+   Da terminale si può fare anche con `/plugin marketplace add FMC-info/fmc-standards` e `/plugin install fmc@fmc-standards`. Il file vale per il terminale e per la scheda Code dell'app desktop.
+2. **Aggiornamento automatico.** In una sessione: `/plugin` → scheda **Marketplaces** → `fmc-standards` → **Enable auto-update**. Senza questo passo il plugin non si aggiorna da solo (per i marketplace non ufficiali è spento di default). Con l'aggiornamento attivo, la prima sessione dopo l'uscita di una versione la scarica e la sessione successiva la usa.
+3. **Modello di base.** `"model": "opus"` in `settings.json`, oppure `/model opus` (nell'app desktop: Ctrl+Shift+I). L'impegno medium è già quello predefinito di Opus.
+4. **Skill ufficiali di Angular**, nel terminale (poi si aggiornano da sole una volta al giorno):
    ```
    npx skills add https://github.com/angular/skills -g -a claude-code
    ```
-5. Riavvia Claude Code.
+5. Chiudi e riapri Claude Code (o l'app desktop).
 
-Per controllare: `/plugin` mostra `fmc` attivo; `/agents` mostra gli agenti `fmc:...`.
+Per controllare: scrivendo `/` compaiono i comandi `fmc:...`; `/plugin` mostra `fmc` attivo. I plugin funzionano nelle sessioni locali, non in quelle cloud.
 
 ## 2. Mettere un progetto sotto le regole (una volta per progetto)
 
@@ -78,6 +81,12 @@ Per un sito nuovo, nella cartella `design/` aggiungi anche `brief.md` (sezioni f
 - **All'apertura**: le skill di Angular si aggiornano una volta al giorno; se le regole del progetto sono vecchie, Claude te lo dice.
 
 I controlli di stile e i test partono solo nei progetti già standardizzati.
+
+**Impostazioni per progetto** (facoltative), in `.claude/fmc.json` del progetto:
+```json
+{ "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
+```
+`djangoTestEnv` aggiunge variabili ai test lanciati a fine risposta (qui: SQLite al posto di PostgreSQL); `"angularTests": false` spegne i test Angular a fine risposta. Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
 
 ## 7. Cambiare modello o impegno per un lavoro
 

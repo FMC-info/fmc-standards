@@ -17,10 +17,12 @@ Regole comuni a tutti i progetti Django + Angular di FMC-info. Fonte delle decis
 | `django.md` | Lavoro nel backend: dove va ogni cosa e come si scrive |
 | `angular.md` | Lavoro nel frontend: dove va ogni cosa e come si scrive |
 | `styles.md` | CSS, Tailwind, DaisyUI, PrimeNG, siti vetrina statici |
+| `integrations.md` | iubenda (privacy, cookie, consenso), Google Analytics e altri tracker, reCAPTCHA, contenuti incorporati |
+| `ui.md` | Componenti comuni: pagina di gestione, tabella, form, finestre, menu, navbar, schede, pulsanti, stati |
 | `config.md` | Variabili `.env` e impostazioni |
 | `auth.md` | Login, sessione, doppia chiave, admin |
 | `shared-code.md` | Scheletri UI e pacchetti condivisi (`fmc-django`, `@fmc/ui`) |
 | `production.md` | Docker, immagini, rilascio, protezione del server |
 | `quality.md` | Test, lint, CI, accessibilità, SEO |
+| `audit-log.md` | Log di audit: codici, cosa si logga, formato, conservazione, pagina dei log |
 
-La regola del log di audit arriva in un file separato (`audit-log.md`), da scrivere.

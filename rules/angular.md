@@ -40,7 +40,7 @@
 - Una feature non importa un'altra feature; la config sta accanto al componente. (A07)
 - Signal per lo stato, RxJS solo per l'asincrono. (A12)
 - `any` vietato; eccezione nei componenti generici, dichiarata in ESLint e con una riga in cima al file. (A11)
-- Riusa gli scheletri: un'entità semplice è solo una config (vedi `shared-code.md`). (A10)
+- Riusa gli scheletri: un'entità semplice è solo una config (vedi `shared-code.md` e `ui.md`). (A10)
 
 ## HTTP e autenticazione
 - URL delle API relativi; in sviluppo il proxy li manda al backend. Niente `apiUrl` né `withCredentials`. (A14)
