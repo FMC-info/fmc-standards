@@ -60,7 +60,8 @@
 - `permission_classes` sempre esplicito. I nomi dei permessi sono questi tre in tutti i progetti; `IsStaffOrReadOnly` non si usa (ambiguo). (D14)
 - Il filtro del pubblico (record attivi, società dell'utente) sta nel `get_queryset()` della base, non nelle singole viste.
 - `PROGETTO.md` contiene la **tabella dei permessi**: per ogni tabella, chi legge, chi scrive e con quale filtro. Si aggiorna prima di aggiungere o cambiare un endpoint.
-- Prima di spostare, unire o cambiare il permesso di un endpoint si scrivono i **test dei permessi**: anonimo, cliente sul proprio record, cliente su un record di un'altra società, staff. Lo spostamento non cambia gli URL e i test restano verdi. (D14)
+- Gli URL della tabella sono esempi per i progetti nuovi (`/api/<dominio>/<pubblico>/<tabella>/`). Un progetto esistente tiene i suoi URL (es. `/api/manage/<tabella>/`) e scrive lo schema in `PROGETTO.md`. Per tenerli senza un router unico, l'`urls.py` dell'app espone una lista per pubblico (`urlpatterns`, `client_urlpatterns`, `manage_urlpatterns`) e `config/urls.py` le include ognuna sotto il suo prefisso.
+- Prima di spostare, unire o cambiare il permesso di un endpoint si scrivono i **test dei permessi**: anonimo, cliente sul proprio record, cliente su un record di un'altra società, staff. Spostare il codice non cambia gli URL e i test restano verdi. (D14)
 - Serializer con `fields` espliciti (mai `__all__`), mai password o token in uscita, validazione in `validate()`. (D13)
 - FK nei form generici: `<nome>_id` in scrittura, `<nome>` annidato in lettura. (D17)
 - Filtri con `filter_map` dichiarativo; booleani come `1`/`0`. (D16)

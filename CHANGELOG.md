@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.2 (2026-11-29)
+- B03: gli URL di esempio valgono per i progetti nuovi; un progetto esistente tiene i suoi e li scrive in `PROGETTO.md`. L'`urls.py` dell'app può esporre una lista per pubblico, inclusa da `config/urls.py` sotto il suo prefisso, così non serve un router unico.
+
 ## 0.1.1 (2026-11-29)
 - B03, D14, D15: un endpoint per tabella **e per pubblico** (pubblico, cliente, gestione), ognuno dalla sua base con filtro nel `get_queryset()`; nomi fissi dei permessi `PublicReadOnly`, `IsCompanyMember`, `IsStaff`; `IsStaffOrReadOnly` non si usa più.
 - Tabella dei permessi in `PROGETTO.md` e test dei permessi obbligatori prima di spostare o cambiare un endpoint.
