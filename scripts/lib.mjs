@@ -36,7 +36,7 @@ export function run(command, args, options = {}) {
   // A bare name like "npm.cmd" must stay unquoted: cmd.exe resolves %~dp0 inside a batch file
   // invoked by a quoted bare name to the current folder, so npm.cmd would look for npm in
   // angular/node_modules instead of the Node.js folder and fail.
-  const executable = needsShell && /\s/.test(command) ? `"${command}"` : command;
+  const executable = needsShell ? `"${command}"` : command;
   const result = spawnSync(executable, quoted, {
     encoding: 'utf8',
     shell: needsShell,
