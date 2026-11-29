@@ -57,7 +57,10 @@ function findBrowser() {
 
 function launch(exe) {
   const profile = mkdtempSync(join(tmpdir(), 'visual-check-'));
+  // Chrome refuses to start as root on Linux (containers, CI) unless the sandbox is off.
+  const rootOnLinux = process.platform === 'linux' && process.getuid?.() === 0;
   const proc = spawn(exe, [
+    ...(rootOnLinux ? ['--no-sandbox'] : []),
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--hide-scrollbars', '--force-device-scale-factor=1', 'about:blank',

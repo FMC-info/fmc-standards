@@ -1,0 +1,38 @@
+# Runs the hook tests on Linux and Windows: every script must work on both.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  hooks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ruff and Pillow
+        run: python -m pip install ruff pillow
+      - name: Syntax check
+        shell: bash
+        run: |
+          for f in scripts/*.mjs; do node --check "$f"; done
+          python -m py_compile scripts/generate-assets.py
+      - name: Hook tests
+        run: node --test tests/hooks.test.mjs
+      - name: Icon generator
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/site/design/logo"
+          python -c "from PIL import Image; Image.new('RGBA',(400,300),(20,20,20,255)).save(r'$RUNNER_TEMP/site/design/logo/logo_dark.png'); Image.new('RGBA',(400,300),(0,0,0,0)).save(r'$RUNNER_TEMP/site/design/logo/logo_transparent.png')"
+          python scripts/generate-assets.py --project "$RUNNER_TEMP/site"
+          test -f "$RUNNER_TEMP/site/angular/public/img/favicon.ico"

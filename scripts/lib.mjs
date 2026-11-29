@@ -32,7 +32,12 @@ export function toPosix(p) {
 export function run(command, args, options = {}) {
   const needsShell = isWindows && /\.(cmd|bat)$/i.test(command);
   const quoted = needsShell ? args.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)) : args;
-  const result = spawnSync(needsShell ? `"${command}"` : command, quoted, {
+  // Quote the command only when it contains spaces (a full path such as C:\Program Files\...).
+  // A bare name like "npm.cmd" must stay unquoted: cmd.exe resolves %~dp0 inside a batch file
+  // invoked by a quoted bare name to the current folder, so npm.cmd would look for npm in
+  // angular/node_modules instead of the Node.js folder and fail.
+  const executable = needsShell && /\s/.test(command) ? `"${command}"` : command;
+  const result = spawnSync(executable, quoted, {
     encoding: 'utf8',
     shell: needsShell,
     maxBuffer: 20 * 1024 * 1024,
@@ -42,6 +47,8 @@ export function run(command, args, options = {}) {
     ok: result.status === 0,
     missing: result.error?.code === 'ENOENT',
     status: result.status,
+    // Raw stdout, for output whose leading spaces matter (git status --porcelain).
+    stdout: result.stdout || '',
     output: `${result.stdout || ''}${result.stderr || ''}`.trim(),
   };
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Non ancora pubblicato
+- Corretto: i test a fine risposta saltavano quando il primo file modificato era una modifica non ancora aggiunta a git (caso più comune): l'output di `git status` veniva accorciato e il percorso del primo file perdeva una lettera. Riguardava Linux e Windows.
+- `visual-check.mjs`: Chrome parte anche come root su Linux (container, CI).
+- Test degli hook in `tests/hooks.test.mjs` e CI su Linux e Windows (`.github/workflows/test.yml`).
+- Comandi: lo script delle icone si lancia con `python` su Windows e `python3` su Linux.
+- Corretto: su Windows i test Angular a fine risposta fallivano sempre. `run()` metteva tra virgolette anche i comandi senza percorso come `npm.cmd`, e cmd.exe allora cercava npm in `angular/node_modules`. Ora le virgolette si mettono solo ai percorsi con spazi.
+
 ## 0.4.0 (2026-11-29)
 - `styles.md`: icone solo con Bootstrap Icons installata con npm, anche nel gestionale; PrimeIcons non si usa (C06).
 - `styles.md` e `ui.md`: nei progetti con sito pubblico e gestionale, DaisyUI nelle pagine pubbliche e PrimeNG nell'area riservata, con le stesse variabili `--brand-*`.

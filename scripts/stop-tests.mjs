@@ -13,10 +13,12 @@ if (payload.stop_hook_active) process.exit(0);
 const root = projectDir(payload);
 if (!isStandardized(root)) process.exit(0);
 const status = run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
-if (!status.ok || !status.output) process.exit(0);
+if (!status.ok || !status.stdout.trim()) process.exit(0);
 
-const changed = status.output
+// Porcelain lines are 'XY path': the first column can be a space, so never trim them.
+const changed = status.stdout
   .split(/\r?\n/)
+  .filter((line) => line.length > 3)
   .map((line) => toPosix(line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')))
   .filter(Boolean);
 

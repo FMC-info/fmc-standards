@@ -47,7 +47,7 @@ Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mo
 ## 5. Grafica
 Lancia l'agente `fmc:stylist`, passandogli il percorso dello script di confronto `${CLAUDE_PLUGIN_ROOT}/scripts/visual-check.mjs`. Porta token, font, layout e sezioni da `design/reference/` e confronta gli screenshot fino a tre giri. Le sezioni DATABASE caricano i dati solo nel browser e si nascondono se vuote.
 
-Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, genera favicon, icone e immagine per i social con `python "${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"` (serve Pillow nel virtualenv del progetto).
+Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, genera favicon, icone e immagine per i social con il Python del virtualenv del progetto (`python` su Windows, `python3` su Linux) `"${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"` (serve Pillow nel virtualenv del progetto).
 
 ## 6. Verifica e commit
 - Lancia `fmc:tester`: il progetto deve passare ruff, test, `makemigrations --check`, lint, test e build del frontend.
