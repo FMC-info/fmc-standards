@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 (2026-11-29)
+- D14: azioni anonime (login, reset password, contatti, registrazione) con `AllowAny` esplicito, solo POST, throttling obbligatorio e risposta con il solo esito; il reset non rivela se l'email esiste. `PublicReadOnly` resta sola lettura.
+- D22: throttling obbligatorio su ogni vista `AllowAny` che accetta scritture.
+- Modello di `PROGETTO.md`: elenco delle azioni anonime.
+
 ## 0.1.2 (2026-11-29)
 - B03: gli URL di esempio valgono per i progetti nuovi; un progetto esistente tiene i suoi e li scrive in `PROGETTO.md`. L'`urls.py` dell'app può esporre una lista per pubblico, inclusa da `config/urls.py` sotto il suo prefisso, così non serve un router unico.
 

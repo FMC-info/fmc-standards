@@ -57,7 +57,8 @@
   | Cliente | cliente | `IsCompanyMember` (login) | solo la società dell'utente | `/api/crm/client/contracts/` |
   | Gestione | gestione | `IsStaff` (lettura e scrittura) | nessuno | `/api/crm/manage/contracts/` |
 
-- `permission_classes` sempre esplicito. I nomi dei permessi sono questi tre in tutti i progetti; `IsStaffOrReadOnly` non si usa (ambiguo). (D14)
+- **Azioni anonime** (login, richiesta e conferma del reset password, form contatti, registrazione): non sono tabelle e non usano le basi qui sopra. Vista dedicata con `AllowAny` esplicito, solo `POST`, sempre con uno scope di throttling e rate da `.env`; la risposta contiene solo l'esito. La richiesta di reset risponde sempre allo stesso modo, che l'email esista o no. `PublicReadOnly` resta sola lettura e non si allarga mai. (D14, D22)
+- `permission_classes` sempre esplicito. I nomi dei permessi sono `PublicReadOnly`, `IsCompanyMember`, `IsStaff`, più `AllowAny` solo per le azioni anonime; `IsStaffOrReadOnly` non si usa (ambiguo). (D14)
 - Il filtro del pubblico (record attivi, società dell'utente) sta nel `get_queryset()` della base, non nelle singole viste.
 - `PROGETTO.md` contiene la **tabella dei permessi**: per ogni tabella, chi legge, chi scrive e con quale filtro. Si aggiorna prima di aggiungere o cambiare un endpoint.
 - Gli URL della tabella sono esempi per i progetti nuovi (`/api/<dominio>/<pubblico>/<tabella>/`). Un progetto esistente tiene i suoi URL (es. `/api/manage/<tabella>/`) e scrive lo schema in `PROGETTO.md`. Per tenerli senza un router unico, l'`urls.py` dell'app espone una lista per pubblico (`urlpatterns`, `client_urlpatterns`, `manage_urlpatterns`) e `config/urls.py` le include ognuna sotto il suo prefisso.
@@ -69,7 +70,7 @@
 - Paginazione con envelope `{count, results}`; metadata `OPTIONS` con le choices delle FK. (D19)
 - Gestore delle eccezioni comune: `400` per `ValidationError` e `ProtectedError` (con il numero di record collegati), `409` per le richieste di conferma, log di ogni esito. (D20)
 - In produzione solo `JSONRenderer`. (D24)
-- Throttling DRF con scope per vista e rate da `.env`; contatori nella cache su tabella del database del sito (`DatabaseCache`), mai condivisa fra siti. (D22)
+- Throttling DRF con scope per vista e rate da `.env`; contatori nella cache su tabella del database del sito (`DatabaseCache`), mai condivisa fra siti. Obbligatorio su ogni vista `AllowAny` che accetta scritture (login, reset password, contatti, registrazione). (D22)
 
 ## Settings e dipendenze
 - Settings divisi in `base`/`dev`/`prod`; `LOGGING` su console; `check --deploy` senza avvisi. (D08)

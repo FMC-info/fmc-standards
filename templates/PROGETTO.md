@@ -13,6 +13,11 @@ Chi legge e chi scrive ogni tabella esposta dalle API (regola B03 di `django.md`
 | Tabella | Pubblico (lettura) | Cliente | Gestione | Filtro |
 |---|---|---|---|---|
 
+Azioni anonime (`AllowAny`, solo POST, con throttling):
+
+| Azione | URL | Scope di throttling |
+|---|---|---|
+
 ## Scelte e deroghe
 Ogni eccezione alle regole di `.claude/standards/`, con il motivo. Senza una riga qui, vale la regola.
 
