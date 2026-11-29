@@ -7,6 +7,12 @@
 - Tipo: sito pubblico / gestionale / entrambi
 - Domini e sottosistemi del log:
 
+## Permessi delle tabelle
+Chi legge e chi scrive ogni tabella esposta dalle API (regola B03 di `django.md`). Si aggiorna prima di aggiungere o cambiare un endpoint.
+
+| Tabella | Pubblico (lettura) | Cliente | Gestione | Filtro |
+|---|---|---|---|---|
+
 ## Scelte e deroghe
 Ogni eccezione alle regole di `.claude/standards/`, con il motivo. Senza una riga qui, vale la regola.
 

@@ -1,8 +1,10 @@
 {
   "name": "fmc",
   "displayName": "FMC standards",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "FMC coding rules, agents, commands and automatic checks for Django + Angular projects",
-  "author": { "name": "FMC-info" },
+  "author": {
+    "name": "FMC-info"
+  },
   "repository": "https://github.com/FMC-info/fmc-standards"
 }

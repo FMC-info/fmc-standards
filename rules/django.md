@@ -6,7 +6,7 @@
 |---|---|
 | Impostazioni | `config/settings/base.py` (valori da `.env`), `dev.py`, `prod.py`. `config/` contiene solo configurazione |
 | URL radice (admin, lingue, include) | `config/urls.py`, con `i18n_patterns` per `/it/` e `/en/` |
-| Endpoint | `apps/<dominio>/urls.py` (router DRF), incluso da `config/urls.py` sotto `/api/<dominio>/` |
+| Endpoint | `apps/<dominio>/urls.py` (router DRF), incluso da `config/urls.py` sotto `/api/<dominio>/`; un prefisso per pubblico (vedi API) |
 | Modello di dominio | `apps/<dominio>/models.py` |
 | Base astratta comune (date e utente di creazione e modifica) | `common/models.py` |
 | Scelte di un campo | `apps/<dominio>/choices.py` come `TextChoices`/`IntegerChoices`; se servono a più app, `common/choices.py` |
@@ -16,7 +16,7 @@
 | ViewSet | `apps/<dominio>/api/views.py`, eredita da `common/viewsets.py` |
 | Effetto dopo un salvataggio (log, email, file) | `apps/<dominio>/signals.py`, mai in view o serializer |
 | Comunicazione fra app | Segnale dichiarato in `common/signals.py` |
-| Permesso riusabile | `common/permissions.py`; di un solo dominio in `apps/<dominio>/permissions.py` |
+| Permesso riusabile | `common/permissions.py` (`PublicReadOnly`, `IsCompanyMember`, `IsStaff`); di un solo dominio in `apps/<dominio>/permissions.py` |
 | Validatore riusabile | `common/validators.py` |
 | Utilità senza dominio | `common/utils/<area>.py` (`dates.py`, `files.py`...), mai un `utils.py` unico |
 | Servizio esterno | `common/integrations/<servizio>/`: un'interfaccia e un driver per fornitore; è l'unico codice che va in rete |
@@ -49,8 +49,18 @@
 - `USE_TZ = True`; `False` solo come deroga motivata. (D36)
 
 ## API
-- Un endpoint per tabella. Permesso scelto per tabella e sempre esplicito (`permission_classes`): `IsStaff` per le tabelle di gestione, `IsStaffOrReadOnly` per quelle pubbliche in lettura. (B03, D14)
-- Tre basi di endpoint in `common/viewsets.py`: pubblici, gestione, gestione leggibile dal cliente. Si usano quelle che servono. (D15)
+- **Un endpoint per tabella e per pubblico**, mai un endpoint unico che serve pubblici diversi. Si creano solo quelli che servono, ognuno dalla sua base in `common/viewsets.py` e con il suo prefisso: (B03, D15)
+
+  | Pubblico | Base | Permesso | Filtro nella base | Esempio |
+  |---|---|---|---|---|
+  | Sito pubblico | pubblica | `PublicReadOnly` (sola lettura, anche anonimi) | solo record attivi | `/api/company/team/` |
+  | Cliente | cliente | `IsCompanyMember` (login) | solo la società dell'utente | `/api/crm/client/contracts/` |
+  | Gestione | gestione | `IsStaff` (lettura e scrittura) | nessuno | `/api/crm/manage/contracts/` |
+
+- `permission_classes` sempre esplicito. I nomi dei permessi sono questi tre in tutti i progetti; `IsStaffOrReadOnly` non si usa (ambiguo). (D14)
+- Il filtro del pubblico (record attivi, società dell'utente) sta nel `get_queryset()` della base, non nelle singole viste.
+- `PROGETTO.md` contiene la **tabella dei permessi**: per ogni tabella, chi legge, chi scrive e con quale filtro. Si aggiorna prima di aggiungere o cambiare un endpoint.
+- Prima di spostare, unire o cambiare il permesso di un endpoint si scrivono i **test dei permessi**: anonimo, cliente sul proprio record, cliente su un record di un'altra società, staff. Lo spostamento non cambia gli URL e i test restano verdi. (D14)
 - Serializer con `fields` espliciti (mai `__all__`), mai password o token in uscita, validazione in `validate()`. (D13)
 - FK nei form generici: `<nome>_id` in scrittura, `<nome>` annidato in lettura. (D17)
 - Filtri con `filter_map` dichiarativo; booleani come `1`/`0`. (D16)
