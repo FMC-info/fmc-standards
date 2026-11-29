@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.4 (2026-11-29)
+- `/fmc:nuovo-sito`: parte da un progetto di riferimento già standardizzato (parti generiche copiate finché non esistono `fmc-django` e `@fmc/ui`, poi installate) e, se c'è, da un HTML di riferimento: ne ricava token e sezioni e confronta gli screenshot a desktop e mobile fino a tre giri.
+
 ## 0.1.3 (2026-11-29)
 - D14: azioni anonime (login, reset password, contatti, registrazione) con `AllowAny` esplicito, solo POST, throttling obbligatorio e risposta con il solo esito; il reset non rivela se l'email esiste. `PublicReadOnly` resta sola lettura.
 - D22: throttling obbligatorio su ogni vista `AllowAny` che accetta scritture.
