@@ -19,7 +19,7 @@ Ambito: $ARGUMENTS (se vuoto: tutto l'HTML di riferimento)
    Controlla anche che i file che l'HTML richiama esistano, e segnala quelli mancanti.
 2. **Ramo.** Se sei su `main`, crea `fmc/importa-stile`.
 3. **Grafica.** Lancia l'agente `fmc:stylist` con l'ambito richiesto e il percorso dello script di confronto: `${CLAUDE_PLUGIN_ROOT}/scripts/visual-check.mjs`.
-4. **Icone.** Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, rigenera favicon, icone e immagine per i social: `python "${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"`.
+4. **Icone.** Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, rigenera favicon, icone e immagine per i social con il Python del virtualenv del progetto (`python` su Windows, `python3` su Linux) `"${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"`.
 5. **Test.** Lancia `fmc:tester` (lint, test e build del frontend).
 6. **Revisione.** Lancia `fmc:reviewer` sul diff.
 7. **Approvazione.** Mostra all'utente gli screenshot finali affiancati, le differenze rimaste e il diff, con una spiegazione breve del codice nuovo. Attendi l'approvazione.

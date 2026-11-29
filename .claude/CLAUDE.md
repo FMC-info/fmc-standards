@@ -10,7 +10,7 @@ Le domande per l'utente stanno **solo** nella scheda **Domande** (ID, argomento,
 ## Pubblicazione
 - Le modifiche **non** si committano una alla volta: si accumulano in locale e si annotano in `CHANGELOG.md` sotto "Non ancora pubblicato".
 - Si pubblica solo quando l'utente dice "pubblica": un commit solo, `version` alzata una volta in `.claude-plugin/plugin.json` (minor per regole o strumenti nuovi, patch per correzioni), titolo del changelog con versione e data, push su `main`.
-- Prima di pubblicare: `claude plugin validate .` senza errori, `node --check scripts/*.mjs`, prova degli hook su un progetto finto quando cambiano gli script.
+- Prima di pubblicare: `claude plugin validate .` senza errori e `node --test tests/hooks.test.mjs` verde. La CI (`.github/workflows/test.yml`) ripete i test su Linux e su Windows: si pubblica solo con tutti e due verdi.
 
 ## Come è fatto
 | Cartella | Contenuto |
@@ -18,11 +18,13 @@ Le domande per l'utente stanno **solo** nella scheda **Domande** (ID, argomento,
 | `rules/` | Regole, una per area; `rules/README.md` è l'indice. Scritte per Claude: corte, imperative |
 | `agents/` | Agenti con `model` ed `effort` decisi nella scheda Strumenti |
 | `skills/` | Comandi `/fmc:...`, tutti con `disable-model-invocation: true` |
-| `hooks/hooks.json`, `scripts/` | Controlli automatici in Node.js (devono funzionare su Windows) |
+| `hooks/hooks.json`, `scripts/` | Controlli automatici e script: **devono funzionare su Linux e su Windows** |
+| `tests/` | Test degli hook su progetti finti, eseguiti dalla CI su Linux e Windows |
 | `templates/` | Modelli dei file di progetto, del brief e del piano dei contenuti |
 | `docs/GUIDA.md` | Guida all'uso per l'utente |
 
 ## Scrittura
 - Regole, agenti, comandi e guida in italiano; script con codice, messaggi e commenti in inglese.
+- Script per Linux e Windows: percorsi con `path`, mai separatori scritti a mano; `.cmd` su Windows lanciati con la shell e senza virgolette sui nomi senza percorso; output di comandi da analizzare mai passato a `trim()` se gli spazi iniziali contano; ogni correzione a uno script porta un test in `tests/`.
 - Ogni strumento nuovo (agente, comando, controllo) va prima proposto nella scheda Strumenti del foglio.
 - Gli hook di formattazione e test agiscono solo nei progetti con `.claude/standards/`; i blocchi di sicurezza ovunque.
