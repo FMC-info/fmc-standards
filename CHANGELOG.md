@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2026-11-29)
+- `styles.md`: icone solo con Bootstrap Icons installata con npm, anche nel gestionale; PrimeIcons non si usa (C06).
+- `styles.md` e `ui.md`: nei progetti con sito pubblico e gestionale, DaisyUI nelle pagine pubbliche e PrimeNG nell'area riservata, con le stesse variabili `--brand-*`.
+- `styles.md`: scritto in chiaro che Bootstrap non si usa più (C01) e si toglie nella fase grafica.
+
 ## 0.3.0 (2026-11-29)
 - Nuova regola `audit-log.md` dalla scheda Log di audit (L01-L24): codici di 8 caratteri dominio-sottosistema-numero-severità, numeri riservati 01-03 e 90-99, severità I/W/E/S/F, una riga sola per salvataggio, niente log delle modifiche vuote, JSON con copia intera alla cancellazione, redazione dei dati personali, conservazione per severità, pagina dei log con `log-detail`.
 - Il modello di `django/CLAUDE.md` rimanda alla regola del log.

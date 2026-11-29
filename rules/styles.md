@@ -3,8 +3,10 @@
 ## Framework grafico
 - Base comune Tailwind CSS v4: configurazione nel CSS (`@theme`), niente `tailwind.config.js`, CSS puro (niente SCSS). (C01, F13)
 - Siti vetrina: DaisyUI. Gestionali Angular: PrimeNG integrato con Tailwind (`tailwindcss-primeui`). (C01)
+- **Progetti con sito pubblico e gestionale nella stessa app**: DaisyUI nelle pagine pubbliche, PrimeNG nell'area riservata (caricata solo quando ci si entra), stesse variabili `--brand-*` per tutte e due. Mai componenti PrimeNG nelle pagine pubbliche né DaisyUI nel gestionale. (C01, C03, U01)
 - Versione di PrimeNG fissata in `package.json`; si aggiorna solo per scelta, in una fase dedicata. (C04)
 - Prima le utility del framework; CSS personalizzato solo se serve. (S01)
+- **Bootstrap non si usa più**, né con npm né da CDN. Nei progetti che lo hanno ancora si toglie nella fase grafica, insieme alle classi che dipendono da lui. (C01)
 
 ## Installazione
 - Angular: `ng add tailwindcss`, oppure `npm install tailwindcss @tailwindcss/postcss postcss` + `.postcssrc.json` + `@import "tailwindcss";` in `src/styles.css`. (V04)
@@ -23,6 +25,11 @@
 
 ## Font e asset
 - Font con `<link>` in `index.html`, asset in `public/`. (S08)
+
+## Icone
+- Una sola libreria in siti e gestionali: **Bootstrap Icons**, installata con npm (`bootstrap-icons`) e importata in `src/styles.css`; mai da CDN. Non dipende dal CSS di Bootstrap. (C06)
+- Nel gestionale le icone PrimeNG si passano come classi Bootstrap Icons (`icon: 'bi bi-plus'`) o con i template dei componenti; PrimeIcons non si installa.
+- Un'icona da sola ha `aria-label` (o `aria-hidden="true"` se è decorativa accanto a un testo).
 
 ## Grafica da un HTML di riferimento
 - L'HTML di riferimento e i suoi file stanno in `design/reference/`; logo e foto vere in `design/logo/` e `design/images/`. (R06)

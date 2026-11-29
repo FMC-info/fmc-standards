@@ -5,6 +5,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 ## Base
 - **Gestionale**: gli scheletri si costruiscono sui componenti PrimeNG (`p-table`, `p-dialog`, `p-drawer`, `p-menu`, `p-toast`), con il tema `--brand-*`. Nei progetti che hanno ancora tabelle e finestre scritte a mano, si riscrivono nella fase grafica. (U01)
 - **Siti pubblici**: componenti DaisyUI. (U01)
+- Nei progetti con tutte e due le parti, ognuna usa la sua libreria con le stesse variabili `--brand-*` (vedi `styles.md`).
 - Gli scheletri gestiscono grafica e comportamento; la feature passa solo una configurazione. Le eccezioni stanno nei file della feature (opzioni della config, `ng-template` per celle e azioni, CSS locale), mai nello scheletro. (K01, K02)
 
 ## Pagina di gestione: `shared/ui/crud-page/`
