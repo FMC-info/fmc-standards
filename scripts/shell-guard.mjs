@@ -17,7 +17,17 @@ if (!command.trim()) process.exit(0);
 
 const root = projectDir(payload);
 const agent = String(payload.agent_type || '');
+/**
+ * One spelling for a path: forward slashes, Git Bash / MSYS drives (/c/Users) as C:/Users, and on
+ * Windows case-insensitive. Used to recognise a copy from the plugin however the path is written.
+ */
+function samePath(p) {
+  const posix = toPosix(String(p).replace(/^["']|["']$/g, '')).replace(/^\/([a-zA-Z])\//, (_, d) => `${d.toUpperCase()}:/`);
+  const drive = posix.replace(/^([a-z]):\//, (_, d) => `${d.toUpperCase()}:/`);
+  return /^[A-Z]:\//.test(drive) ? drive.toLowerCase() : drive;
+}
 const pluginRoot = toPosix(process.env.CLAUDE_PLUGIN_ROOT || path.resolve(import.meta.dirname, '..'));
+const pluginPrefix = `${samePath(pluginRoot)}/`;
 const text = toPosix(command);
 
 /** Ask the user before running the command (permission prompt with the reason). */
@@ -140,7 +150,7 @@ for (const segment of segments(text)) {
   if (['cp', 'copy-item', 'mv', 'move-item', 'install'].includes(name)) {
     const target = words[words.length - 1];
     const sources = words.slice(1, -1);
-    const fromPlugin = ['cp', 'copy-item', 'install'].includes(name) && sources.length > 0 && sources.every((s) => s.replace(/^["']|["']$/g, '').startsWith(`${pluginRoot}/`));
+    const fromPlugin = ['cp', 'copy-item', 'install'].includes(name) && sources.length > 0 && sources.every((s) => samePath(s).startsWith(pluginPrefix));
     writes = writes || (STANDARDS.test(target) && !fromPlugin) || (name.startsWith('m') && sources.some((s) => STANDARDS.test(s)));
   } else if (WRITE_COMMANDS.test(segment) && !/^(cat|head|tail|grep|rg|ls|find|diff|wc|node|less|more|type|get-content)$/.test(name)) {
     writes = true;

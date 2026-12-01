@@ -248,6 +248,27 @@ test('shell-guard checks .claude/standards command by command', () => {
   }
 });
 
+test('shell-guard recognises a copy from the plugin however the path is written', () => {
+  const root = makeProject();
+  const env = { CLAUDE_PLUGIN_ROOT: 'C:\\Users\\Oratore\\.claude\\plugins\\fmc' };
+  const run = (command) => runHook('shell-guard.mjs', { tool_name: 'Bash', tool_input: { command } }, root, env).status;
+  for (const source of [
+    'C:/Users/Oratore/.claude/plugins/fmc/rules/VERSION',
+    'C:\\Users\\Oratore\\.claude\\plugins\\fmc\\rules\\VERSION',
+    '/c/Users/Oratore/.claude/plugins/fmc/rules/VERSION',
+    'c:/users/oratore/.claude/plugins/fmc/rules/VERSION',
+  ]) {
+    assert.equal(run(`cp "${source}" .claude/standards/VERSION`), 0, source);
+  }
+  assert.equal(run('cp /c/Users/Oratore/Downloads/VERSION .claude/standards/VERSION'), 2);
+});
+
+test('rules/VERSION matches the plugin version', () => {
+  const root = path.resolve(scripts, '..');
+  const manifest = JSON.parse(readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(readFileSync(path.join(root, 'rules', 'VERSION'), 'utf8').trim(), manifest.version);
+});
+
 test('shell-guard blocks secrets typed into a command', () => {
   const root = makeProject();
   assert.equal(shell(root, 'export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789').status, 2);
