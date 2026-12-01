@@ -1,7 +1,10 @@
-"""Rule D14: every DRF view declares permission_classes explicitly.
+"""Rule D14: every DRF view declares its permissions explicitly.
 
 Copied from fmc-standards (templates/tests/). A view that relies on the default from
 REST_FRAMEWORK settings fails here, so a forgotten permission never ships silently.
+Explicit means permission_classes, or get_permissions() when the permission depends on the
+action (e.g. read for clients, write for staff), set in the view or in one of the project's
+own base classes. DRF's own views (the API root of DefaultRouter) are not project code.
 """
 
 from django.test import SimpleTestCase
@@ -21,17 +24,21 @@ def views(patterns, prefix=""):
 
 
 def declares_permissions(view_class) -> bool:
-    """True if the view or one of the project's own base classes sets permission_classes."""
+    """True if the view or one of the project's own base classes sets its permissions."""
     return any(
-        "permission_classes" in vars(cls)
+        "permission_classes" in vars(cls) or "get_permissions" in vars(cls)
         for cls in view_class.__mro__
         if not cls.__module__.startswith(("rest_framework", "django"))
     )
 
 
+def is_project_view(view_class) -> bool:
+    return not view_class.__module__.startswith(("rest_framework", "django"))
+
+
 class ExplicitPermissionsTest(SimpleTestCase):
     def test_every_api_view_declares_permission_classes(self):
         missing = sorted(
-            {f"{route} -> {cls.__module__}.{cls.__name__}" for route, cls in views(get_resolver().url_patterns) if not declares_permissions(cls)}
+            {f"{route} -> {cls.__module__}.{cls.__name__}" for route, cls in views(get_resolver().url_patterns) if is_project_view(cls) and not declares_permissions(cls)}
         )
         self.assertEqual(missing, [], "Views without explicit permission_classes (D14)")
