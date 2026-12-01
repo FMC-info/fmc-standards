@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 (2026-12-01)
+Correzioni trovate da `/fmc:aggiorna-standard` su fmcinfo.
+- Nuovo `rules/VERSION`, uguale alla versione del plugin (lo verifica un test). Le skill lo **copiano** in `.claude/standards/` come le regole. Prima chiedevano di scriverlo a mano, ma il controllo dei comandi lo bloccava giustamente.
+- `shell-guard`: la copia dal plugin si riconosce con il percorso scritto in qualunque forma (`C:/Users/...`, `C:\\Users\\...`, `/c/Users/...` di Git Bash, maiuscole o minuscole su Windows). Prima `/c/Users/...` veniva respinto.
+
 ## 0.7.0 (2026-12-01)
 Correzioni dal rapporto della sessione che ha fatto le fasi 3-11 di fmcinfo: solo quello che vale per tutti i progetti.
 

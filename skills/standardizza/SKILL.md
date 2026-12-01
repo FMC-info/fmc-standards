@@ -14,7 +14,7 @@ Porta il progetto corrente sotto le regole. Nulla viene modificato senza approva
 - Crea un ramo `fmc/standardizza` (`git switch -c fmc/standardizza`).
 
 ## 2. Regole nel progetto
-- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs` in `.claude/standards/` con Bash (`cp`), e scrivi in `.claude/standards/VERSION` la versione del plugin letta da `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`.
+- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md`, `${CLAUDE_PLUGIN_ROOT}/rules/VERSION` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs` in `.claude/standards/` con Bash (`cp`). `.claude/standards/` si cambia solo copiando dal plugin: non scrivere i file a mano, il controllo dei comandi lo blocca.
 
 ## 3. File del progetto
 Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
