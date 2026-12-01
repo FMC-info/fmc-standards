@@ -3,6 +3,7 @@
 
 import path from 'node:path';
 import { feedback, projectDir, readPayload, run, toPosix } from './lib.mjs';
+import { findSecret, SECRET_PATTERNS, TEST_FILE } from './secrets.mjs';
 
 const payload = readPayload();
 const input = payload.tool_input || {};
@@ -31,25 +32,14 @@ if (/\/migrations\/\d{4}_[^/]+\.py$/.test(file)) {
   }
 }
 
-// 4. Secrets written into code.
+// 4. Secrets written into code. Token-shaped secrets are blocked everywhere; a password or key
+//    assigned in code is allowed only in test files, factories and fixtures (fake credentials, D34).
 const texts = [input.content, input.new_string, input.new_source, ...(input.edits || []).map((e) => e.new_string)].filter(Boolean);
-const secretPatterns = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
-  [/\b(ghp|gho|ghs|ghu)_[A-Za-z0-9]{30,}/, 'GitHub token'],
-  [/\bgithub_pat_[A-Za-z0-9_]{30,}/, 'GitHub token'],
-  [/\bsk-[A-Za-z0-9_-]{20,}/, 'API key'],
-  [/\bAKIA[0-9A-Z]{16}\b/, 'AWS access key'],
-  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, 'Slack token'],
-  [/\b(SECRET_KEY|PASSWORD|PASSWD|API_KEY|TOKEN)\s*[:=]\s*['"][^'"\s]{8,}['"]/i, 'hard-coded secret'],
-];
-const isExample = /\.env\.example$|\/tests?\/|test_[^/]*\.py$|\.spec\.ts$/.test(file);
-if (!isExample) {
-  for (const text of texts) {
-    for (const [pattern, label] of secretPatterns) {
-      if (pattern.test(text)) {
-        feedback(`Blocked: the change contains what looks like a ${label}. Secrets go only in .env and are read through config/settings/ (rule G06).`);
-      }
-    }
+for (const text of texts) {
+  const tokenLabel = SECRET_PATTERNS.find(([pattern]) => pattern.test(text))?.[1];
+  const label = tokenLabel || (TEST_FILE.test(file) ? null : findSecret(text));
+  if (label) {
+    feedback(`Blocked: the change contains what looks like a ${label}. Secrets go only in .env and are read through config/settings/ (rule G06). Fake credentials for tests belong in tests/, testing.py, factories.py or fixtures/.`);
   }
 }
 

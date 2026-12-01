@@ -29,7 +29,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - `Esc` chiude e il focus torna al pulsante che l'ha aperta; si chiude anche con un clic fuori.
 
 ## Menu laterale del gestionale
-- Una sola configurazione: `features/admin/admin-menu.config.ts`, con gruppi e voci (etichetta, icona, percorso, permesso richiesto). Il layout admin la legge; una voce senza permesso non si vede. (U06)
+- Una sola configurazione, accanto al componente del layout admin (es. `features/layouts/admin/admin-menu.config.ts`), con gruppi e voci (etichetta, icona, percorso, permesso richiesto). Il layout admin la legge; una voce senza permesso non si vede. (U06)
 - Su mobile il menu diventa un pannello apribile (`p-drawer`), con `aria-expanded` sul pulsante.
 
 ## Barra di navigazione del sito

@@ -1,42 +1,43 @@
-// PostToolUse formatter (rules H01, H02): fixes style on the file just edited and
-// reports to Claude only what cannot be fixed automatically.
-// Tools that are not installed are skipped silently.
+// PostToolUse formatter (rules H01, H02): formats the file just edited and reports only real
+// syntax errors. Everything that depends on work still in progress (unused or not-yet-imported
+// names, import order) is checked once at the end of the reply by stop-tests.mjs, so an import
+// written before its use is not removed and a use written before its import is not flagged.
+// Only files in the project's django/ and angular/ folders are touched; missing tools are skipped.
 
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { feedback, firstExisting, isStandardized, isWindows, projectDir, readPayload, run, tail, toPosix, venvExecutable } from './lib.mjs';
+import { feedback, firstExisting, isInside, isStandardized, isWindows, projectDir, readPayload, runRetry, tail, venvExecutable } from './lib.mjs';
 
 const payload = readPayload();
 const rawFile = payload.tool_input?.file_path;
 if (!rawFile || !existsSync(rawFile)) process.exit(0);
 
-const file = toPosix(rawFile);
 const root = projectDir(payload);
 if (!isStandardized(root)) process.exit(0);
+const file = path.resolve(rawFile);
 const problems = [];
 
-if (file.endsWith('.py')) {
-  const django = path.join(root, 'django');
-  const cwd = existsSync(django) ? django : root;
+if (file.endsWith('.py') && isInside(root, file, ['django'])) {
+  const cwd = path.join(root, 'django');
   const ruff = venvExecutable(root, 'ruff') || 'ruff';
-
-  const check = run(ruff, ['check', '--fix', '--quiet', rawFile], { cwd });
-  if (!check.missing) {
-    run(ruff, ['format', '--quiet', rawFile], { cwd });
-    if (!check.ok && check.output) problems.push(`ruff:\n${tail(check.output, 40)}`);
+  const format = runRetry(ruff, ['format', '--quiet', file], { cwd });
+  if (!format.missing) {
+    // E9: the file does not parse. Nothing else here: see the comment at the top.
+    const syntax = runRetry(ruff, ['check', '--no-fix', '--quiet', '--select', 'E9', file], { cwd });
+    if (!syntax.ok && syntax.output) problems.push(`ruff (syntax):\n${tail(syntax.output, 40)}`);
   }
 }
 
-if (/\/angular\/.*\.(ts|html)$/.test(file)) {
+if (/\.(ts|html)$/.test(file) && isInside(root, file, ['angular/src'])) {
   const angular = path.join(root, 'angular');
   const eslint = firstExisting([path.join(angular, 'node_modules', '.bin', isWindows ? 'eslint.cmd' : 'eslint')]);
   if (eslint) {
-    const lint = run(eslint, ['--fix', rawFile], { cwd: angular });
+    const lint = runRetry(eslint, ['--fix', file], { cwd: angular });
     if (!lint.ok && lint.output) problems.push(`eslint:\n${tail(lint.output, 40)}`);
   }
 }
 
 if (problems.length) {
-  feedback(`Style problems left in ${path.basename(file)} after the automatic fixes. Fix them:\n\n${problems.join('\n\n')}`);
+  feedback(`Problems left in ${path.basename(file)} after formatting. Fix them:\n\n${problems.join('\n\n')}`);
 }
 process.exit(0);

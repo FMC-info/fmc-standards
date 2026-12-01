@@ -16,15 +16,15 @@
 | ViewSet | `apps/<dominio>/api/views.py`, eredita da `common/viewsets.py` |
 | Effetto dopo un salvataggio (log, email, file) | `apps/<dominio>/signals.py`, mai in view o serializer |
 | Comunicazione fra app | Segnale dichiarato in `common/signals.py` |
-| Permesso riusabile | `common/permissions.py` (`PublicReadOnly`, `IsCompanyMember`, `IsStaff`); di un solo dominio in `apps/<dominio>/permissions.py` |
+| Permesso riusabile | `common/permissions.py` (`PublicReadOnly`, `IsClient`, `IsStaff`); di un solo dominio in `apps/<dominio>/permissions.py` |
 | Validatore riusabile | `common/validators.py` |
 | Utilità senza dominio | `common/utils/<area>.py` (`dates.py`, `files.py`...), mai un `utils.py` unico |
-| Servizio esterno | `common/integrations/<servizio>/`: un'interfaccia e un driver per fornitore; è l'unico codice che va in rete |
+| Servizio esterno | `common/integrations/<servizio>/`: è l'unico codice che va in rete. Con un solo fornitore basta un modulo; interfaccia + un driver per fornitore quando arriva il secondo (D31) |
 | Scrittura del log | `common/logging/` (vedi `audit-log.md`) |
 | Eccezioni, middleware, paginazione, metadata | `common/exceptions.py`, `middleware.py`, `paginations.py`, `metadata.py` |
 | PDF | Contenuto in `apps/<dominio>/pdf.py` (ReportLab); aiuti comuni in `common/utils/pdf.py` |
 | Email | Classe in `apps/<dominio>/emails.py`; testi in `apps/<dominio>/templates/<dominio>/email/` |
-| Template e statici di un'app | `apps/<app>/templates/<app>/`, `apps/<app>/static/<app>/` |
+| Template e statici di un'app | `apps/<app>/templates/<app>/`, `apps/<app>/static/<app>/`. `common` è un'app installata (`INSTALLED_APPS`, con il suo `AppConfig`), così i suoi template e comandi si trovano senza `DIRS` |
 | Comando di manutenzione | `apps/<dominio>/management/commands/`; quelli di sistema in `apps/system/` |
 | App tecniche (log, impostazioni, manutenzione) | `apps/system/<app>/`, label invariato. Vietati nomi vaghi (`core`, `backend`, `misc`) |
 | Utenti e autenticazione | `apps/account/` (il modello Utente è del progetto) |
@@ -36,7 +36,11 @@
 (B01-B27, D01, D03, D10, D11, D12, D31, D32, D33, D34, V05-V08)
 
 ## App e dipendenze
-- Le app non si importano mai fra loro. Le FK verso un'altra app usano il riferimento per stringa (`ForeignKey('registry.Customer')`); ogni scambio passa da un segnale in `common/signals.py`. `get_model()` non si usa. (D02)
+- Le app non si importano mai fra loro. Le FK verso un'altra app usano il riferimento per stringa (`ForeignKey('registry.Customer')`); ogni scambio passa da un segnale in `common/signals.py`. (D02)
+  - Vietati anche gli equivalenti dinamici: `apps.get_model()`, `get_app_config()`, `get_registered_model()`, `import_module()`, `import_string()` verso un'altra app.
+  - Una lista di scelta con i record di un'altra app (es. il cliente in un contratto) arriva dalla FK per stringa (metadati `OPTIONS`) o dall'API dell'altra app, non da un import.
+  - Eccezione: i test possono importare le factory di altre app.
+  - `common` non importa nessuna app. Lo controlla il test `test_dependencies.py` (vedi `quality.md`).
 - Se un'app si sposta, `AppConfig.label` resta invariato e si scrive nel docstring dell'`AppConfig`. Poi si cercano e si aggiornano tutti i riferimenti per stringa e si lancia `makemigrations --check`. (D04, D05, D29)
 
 ## Dove va la logica
@@ -54,14 +58,17 @@
   | Pubblico | Base | Permesso | Filtro nella base | Esempio |
   |---|---|---|---|---|
   | Sito pubblico | pubblica | `PublicReadOnly` (sola lettura, anche anonimi) | solo record attivi | `/api/company/team/` |
-  | Cliente | cliente | `IsCompanyMember` (login) | solo la società dell'utente | `/api/crm/client/contracts/` |
+  | Cliente | cliente | `IsClient` (login) | solo i record dell'utente o della sua società (campo proprietario nella base) | `/api/crm/client/contracts/` |
   | Gestione | gestione | `IsStaff` (lettura e scrittura) | nessuno | `/api/crm/manage/contracts/` |
 
+- La base pubblica eredita da `ReadOnlyModelViewSet`: una scrittura risponde `405` senza codice in più.
 - **Azioni anonime** (login, richiesta e conferma del reset password, form contatti, registrazione): non sono tabelle e non usano le basi qui sopra. Vista dedicata con `AllowAny` esplicito, solo `POST`, sempre con uno scope di throttling e rate da `.env`; la risposta contiene solo l'esito. La richiesta di reset risponde sempre allo stesso modo, che l'email esista o no. `PublicReadOnly` resta sola lettura e non si allarga mai. (D14, D22)
-- `permission_classes` sempre esplicito. I nomi dei permessi sono `PublicReadOnly`, `IsCompanyMember`, `IsStaff`, più `AllowAny` solo per le azioni anonime; `IsStaffOrReadOnly` non si usa (ambiguo). (D14)
+- Le email delle azioni anonime (reset, registrazione, contatti) partono **fuori dalla richiesta**, dopo il commit (`transaction.on_commit` + thread, poi `django.tasks` quando disponibile): così il tempo di risposta non rivela se l'email esiste. (D14)
+- `GET` con `AllowAny` ammesso anche per `/api/health/` e per gli endpoint pubblici di sola lettura che non sono tabelle (es. dati aziendali, configurazione pubblica). (D14)
+- `permission_classes` sempre esplicito. I nomi dei permessi sono `PublicReadOnly`, `IsClient`, `IsStaff`, più `AllowAny` solo per le azioni anonime e i casi sopra; `IsStaffOrReadOnly` non si usa (ambiguo). (D14)
 - Il filtro del pubblico (record attivi, società dell'utente) sta nel `get_queryset()` della base, non nelle singole viste.
 - `PROGETTO.md` contiene la **tabella dei permessi**: per ogni tabella, chi legge, chi scrive e con quale filtro. Si aggiorna prima di aggiungere o cambiare un endpoint.
-- Gli URL della tabella sono esempi per i progetti nuovi (`/api/<dominio>/<pubblico>/<tabella>/`). Un progetto esistente tiene i suoi URL (es. `/api/manage/<tabella>/`) e scrive lo schema in `PROGETTO.md`. Per tenerli senza un router unico, l'`urls.py` dell'app espone una lista per pubblico (`urlpatterns`, `client_urlpatterns`, `manage_urlpatterns`) e `config/urls.py` le include ognuna sotto il suo prefisso.
+- Gli URL della tabella valgono per gli endpoint nuovi (`/api/<dominio>/<pubblico>/<tabella>/`), anche nei progetti esistenti. Un progetto esistente tiene gli URL che ha già (es. `/api/manage/<tabella>/`) e scrive lo schema in `PROGETTO.md`. Per tenerli senza un router unico, l'`urls.py` dell'app espone una lista per pubblico (`urlpatterns`, `client_urlpatterns`, `manage_urlpatterns`) e `config/urls.py` le include ognuna sotto il suo prefisso.
 - Prima di spostare, unire o cambiare il permesso di un endpoint si scrivono i **test dei permessi**: anonimo, cliente sul proprio record, cliente su un record di un'altra società, staff. Spostare il codice non cambia gli URL e i test restano verdi. (D14)
 - Serializer con `fields` espliciti (mai `__all__`), mai password o token in uscita, validazione in `validate()`. (D13)
 - FK nei form generici: `<nome>_id` in scrittura, `<nome>` annidato in lettura. (D17)
@@ -70,16 +77,27 @@
 - Paginazione con envelope `{count, results}`; metadata `OPTIONS` con le choices delle FK. (D19)
 - Gestore delle eccezioni comune: `400` per `ValidationError` e `ProtectedError` (con il numero di record collegati), `409` per le richieste di conferma, log di ogni esito. (D20)
 - In produzione solo `JSONRenderer`. (D24)
-- Throttling DRF con scope per vista e rate da `.env`; contatori nella cache su tabella del database del sito (`DatabaseCache`), mai condivisa fra siti. Obbligatorio su ogni vista `AllowAny` che accetta scritture (login, reset password, contatti, registrazione). (D22)
+- Throttling DRF con scope per vista e rate da `.env`; contatori nella cache su tabella del database del sito (`DatabaseCache`), mai condivisa fra siti. La tabella si crea con `createcachetable`, lanciato dall'entrypoint e nella preparazione dei test. Obbligatorio su ogni vista `AllowAny` che accetta scritture (login, reset password, contatti, registrazione). (D22)
+- **Login con due limiti insieme**: per indirizzo IP (`THROTTLE_LOGIN_IP`, default `5/min`), contro chi prova molte password da un computer solo, e per nome utente (`THROTTLE_LOGIN_USER`, default `10/hour`), contro chi prova le password di un account da tanti indirizzi diversi (botnet). Il contatore per utente conta il nome inviato, anche se l'utente non esiste, e la risposta è la stessa in tutti i casi, così non rivela quali account esistono. Un blocco per utente finisce da solo alla scadenza della finestra; intanto il recupero password resta disponibile. (D22)
 
 ## Settings e dipendenze
 - Settings divisi in `base`/`dev`/`prod`; `LOGGING` su console; `check --deploy` senza avvisi. (D08)
+- Il modulo si sceglie con `DJANGO_SETTINGS_MODULE`, mai dal valore di `DEBUG`: `manage.py` → `config.settings.dev`, `wsgi.py` e `asgi.py` → `config.settings.prod`; test e CI lo dichiarano esplicitamente. Così un `DEBUG=True` dimenticato sul server accende solo il debug, non la configurazione di sviluppo (email in console, cookie non `Secure`, niente protezioni). (D08)
 - `requirements.txt` solo produzione con versioni esatte; `requirements-dev.txt` per gli strumenti di sviluppo. (D30)
 
 ## Email e file
-- **Email**: tutte partono da un modello base unico (intestazione con logo, colori `--brand-*`, piè di pagina con dati aziendali e link alla privacy), a blocchi. Il modello base sta in `common/templates/common/email/base.html` (poi nel pacchetto `fmc-django`); ogni email lo estende in `apps/<dominio>/templates/<dominio>/email/`. Invio dal signal dentro `try/except`, link al frontend con il dominio da `.env`. (D26)
+- **Email**: tutte partono da un modello base unico (intestazione con logo, colori del marchio come costanti in cima al modello base, perché i client email ignorano le variabili CSS, piè di pagina con dati aziendali e link alla privacy), a blocchi. Il modello base sta in `common/templates/common/email/base.html` (poi nel pacchetto `fmc-django`); ogni email lo estende in `apps/<dominio>/templates/<dominio>/email/`. Invio dal signal dentro `try/except`, link al frontend con il dominio da `.env`. (D26)
+- **Mail sistemistica**: la casella di default di ogni sito, nel `.env` (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`...). Funziona sempre, anche a database vuoto: invia le email dell'account (reset, verifica, doppia chiave), gli errori agli `ADMINS` e tutto ciò per cui l'applicazione non ha una casella sua. (D37)
+- **Posta dell'applicazione**: quando il sito invia email di lavoro (report, analisi, riepiloghi, avvisi ai clienti), casella, mittente e destinatari si impostano dal gestionale, nelle Impostazioni (D38). Finché non sono compilati si usa la mail sistemistica. Il backend di posta comune mette il mittente in copia (prova dell'invio) e ha l'interruttore **simula invio**: le email partono davvero ma arrivano al mittente invece che al destinatario, per provarle in produzione senza disturbare nessuno. (D37)
+- **Impostazioni dal gestionale**: app standard `apps/system/settings/` (label `settings`), una riga sola letta da `get_settings()`, pagina Impostazioni nell'area di gestione, solo staff. Contiene ciò che lo staff deve poter cambiare senza uno sviluppatore: posta dell'applicazione, credenziali dei servizi del cliente (FTP, calendari...), valori di default dei moduli. Restano **solo nel `.env`** le cose che servono per avviare il sito: `SECRET_KEY`, database, mail sistemistica, chiavi delle integrazioni del sito (reCAPTCHA), indirizzi dei servizi aggiuntivi. Le modifiche si loggano senza i valori dei campi segreti. (D38)
+- **Segreti nel database** (password, client secret, token salvati nelle Impostazioni o in altri modelli): (D38)
+  - si salvano **cifrati** con un campo comune di `common/fields.py` (`EncryptedTextField`, Fernet della libreria `cryptography`) e la chiave `SETTINGS_ENCRYPTION_KEY` del `.env`: un backup o una copia del database non li rivela. Per cambiare chiave si mette la nuova in testa e la vecchia dopo (`SETTINGS_ENCRYPTION_KEY=nuova,vecchia`) e un comando li ricifra; senza la chiave i segreti vanno reinseriti;
+  - nell'API sono **solo in scrittura** (`write_only`), tutti: si impostano, non si rileggono mai. Un campo inviato vuoto lascia il valore salvato; la risposta dice solo se il valore c'è (`<campo>_set: true`);
+  - mai nel log, nei messaggi di errore o nelle risposte; nel log della modifica compare solo il nome del campo.
+  - Un test delle regole fallisce se un serializer espone in lettura un campo cifrato.
 - **File caricati**: quando un file viene sostituito o il record cancellato, di default **il file vecchio si cancella**, per tenere pulito il server. Per i campi in cui serve conservare lo storico (documenti, contratti...) si dichiara la conservazione sul campo: il file si rinomina e si registra nella tabella di sistema `apps/system/files/` (percorso, file originale, record, data); il comando schedulato `cleanup_retained_files` lo cancella dopo `FILE_RETENTION_DAYS` giorni (da `.env`). (D27)
 - **Stato del sito**: `GET /api/health/` in `apps/system/`, `AllowAny`, risponde `200 {"status": "ok"}` se database e cache rispondono, altrimenti `503`; nessun altro dato. Lo usa `update-site.sh` dopo il riavvio. (P10)
 
 ## Migrazioni
-- Mai modificate a mano; mai cancellare database e migrazioni di un progetto in uso. (D29)
+- Compatibili con la versione precedente del codice: un campo o una tabella si rimuove in un rilascio successivo a quello in cui il codice smette di usarli; un campo nuovo obbligatorio nasce con un default o in due passi. Così il ritorno indietro è solo un cambio di immagine (P11).
+- Mai modificate a mano una volta committate; mai cancellare database e migrazioni di un progetto in uso. Una migrazione di dati appena generata (`makemigrations --empty`) si completa a mano prima del commit. (D29)

@@ -1,5 +1,157 @@
 # Changelog
 
+## 0.6.0 (2026-12-01)
+- **Controllo veloce delle regole** (`scripts/check-rules.mjs`, X02). Controlla senza intelligenza artificiale, in pochi secondi:
+  - nomi italiani nel codice Python e TypeScript;
+  - colori scritti a mano e classi custom senza `fmc-`;
+  - `fields = "__all__"`, `os.environ` fuori dai settings;
+  - import con `../`, `any`, pulsanti senza `type`;
+  - script e librerie da CDN in `index.html`, token nel browser;
+  - `print`/`console.log` dimenticati.
+
+  Ogni problema ha file:riga e codice della regola. Parte a fine risposta sui file cambiati (blocca solo gli errori), nella CI con `--all` e prima del rilascio con `--since`. Eccezioni in `.claude/fmc.json` (`allowWords`, `ignore`, `skipRules`). Provato su tutto fmcinfo: 397 file in meno di un secondo, nessun falso positivo, solo le violazioni già note (colori e prefissi da sistemare nella fase grafica, Bootstrap Icons da CDN).
+- **`/fmc:verifica` per aree** (C10): dopo check-rules e test lancia in parallelo un revisore per ogni area toccata (modelli, API, log/email/integrazioni, componenti, stili, testi, configurazione), con le sole regole dell'area. Con `rilascio` controlla tutto dall'ultimo rilascio.
+- **Blocco del rilascio** (H07): `/fmc:rilascio` lancia `/fmc:verifica rilascio` insieme al release-checker e si ferma se trova errori o problemi gravi.
+- `/fmc:standardizza`, `/fmc:nuovo-sito` e `/fmc:aggiorna-standard` copiano `check-rules.mjs` in `.claude/standards/` e aggiungono il passo alla CI. `quality.md`: nuova Q13.
+- Test degli hook: 37 (check-rules e blocco a fine risposta).
+- `django.md`, D22: il login ha due limiti insieme, per indirizzo IP (`THROTTLE_LOGIN_IP`, 5 al minuto) e per nome utente (`THROTTLE_LOGIN_USER`, 10 all'ora, contro gli attacchi da molti indirizzi); la risposta non rivela se l'account esiste. Idea presa da bartolomeo.
+- `config.md`, E04: in `.env.example` ogni chiave ha sopra il suo commento (cosa fa, default, valori di sviluppo e produzione, valori ammessi); il modello `templates/django/.env.example` è riscritto così.
+- Nuovo modello di test `templates/tests/test_env_example.py`. Fallisce in tre casi:
+  - una chiave è senza commento;
+  - una variabile letta in `config/settings/` manca dal file;
+  - una chiave del file non la legge nessuno (né i settings né `docker-entrypoint.sh`).
+- `auth.md`, doppia chiave (risposta Q17):
+  - codice da app (TOTP) e passkey (WebAuthn), tutti e due predisposti e accendibili con `MFA_TOTP_ACT` e `MFA_PASSKEY_ACT`;
+  - per superuser, staff e utenti il `.env` dice se è obbligatoria (`MFA_REQUIRED_*`) e quali metodi sono ammessi (`MFA_METHODS_*`: `totp`, `passkey` o tutti e due, a scelta dell'utente);
+  - un utente può registrare tutti e due i metodi e più passkey;
+  - recupero con codici di riserva, seconda passkey o sblocco dello staff.
+- `django.md`, nuove D37 e D38 (risposta Q15):
+  - **mail sistemistica** nel `.env`, che funziona sempre;
+  - **posta dell'applicazione** impostabile dal gestionale, con mittente in copia e simulazione dell'invio;
+  - app standard **Impostazioni** (`apps/system/settings/`, riga singola);
+  - **segreti nel database cifrati** (`EncryptedTextField`, chiave `SETTINGS_ENCRYPTION_KEY` con rotazione), solo in scrittura nell'API, mai nel log.
+- `config.md`, nuova E06: ogni sito, nuovo o standardizzato, ha tutte le funzioni standard predisposte, spente dal loro interruttore finché non servono.
+- Variabili dei servizi chiamate per integrazione (`GEOCODER_*`), non per fornitore.
+- Nuovo modello di test `templates/tests/test_secret_fields.py`: fallisce se un serializer espone in lettura un campo cifrato.
+- Modello `.env.example`: mail sistemistica, `SETTINGS_ENCRYPTION_KEY`, blocco della doppia chiave.
+- `django.md`, D08 (risposta Q16): i settings si scelgono con `DJANGO_SETTINGS_MODULE` (`manage.py` → dev, `wsgi`/`asgi` → prod), mai dal valore di `DEBUG`.
+- `production.md`, nuova P13: il server dell'applicazione si sceglie nel `.env` con `APP_SERVER` (`gunicorn` per WSGI, `daphne` per ASGI/Channels). P02: l'immagine non ha `CMD` e il compose non ha `command:`; avvia tutto `docker-entrypoint.sh`, che fa migrate, `createcachetable`, `collectstatic` e `clearsessions` e poi avvia il server. Modello in `templates/django/docker-entrypoint.sh`.
+- `config.md`:
+  - E04: struttura fissa del `.env.example`, a blocchi per area, con un commento per ogni chiave; modello `templates/django/.env.example` ricavato da fmcinfo;
+  - E05: tutto si regola dal `.env` con un riavvio, ogni funzione spegnibile ha un interruttore `<NOME>_ACT`;
+  - E03: il codice usa solo `settings.<NOME>`.
+- `/fmc:standardizza` confronta `.env.example` ed entrypoint con i modelli; `/fmc:nuovo-sito` parte dai modelli.
+- `production.md`, nuova P12: i servizi aggiuntivi di un sito (es. Photon in bartolomeo) si dichiarano nella tabella Servizi di `PROGETTO.md` e si installano con gli script in `deploy/services/<servizio>/` (`compose.yml`, `install.sh`, `README.md`). Il codice usa il servizio solo da `common/integrations/` con l'indirizzo dal `.env`, e il sito funziona anche senza. Quando un secondo sito lo usa, diventa un'istanza condivisa sul server e gli script passano in fmc-standards.
+- Modello di `PROGETTO.md`: tabella Servizi, con la colonna **Stato in produzione** (`da installare`, `installato <versione> il <data>`, `da togliere`).
+- Un servizio aggiunto, cambiato o tolto durante il lavoro normale aggiorna nello stesso commit la tabella e gli script; lo fanno l'agente `backend` e `/fmc:task`, lo controlla il `reviewer`.
+- `fmc:release-checker` confronta versione dichiarata e stato in produzione e dice cosa installare, aggiornare o togliere; un servizio usato ma non dichiarato blocca il rilascio. `/fmc:rilascio` registra lo stato dopo l'installazione.
+- `/fmc:nuovo-sito` e `/fmc:standardizza` chiedono e registrano i servizi aggiuntivi.
+
+## 0.5.0 (2026-12-01, non pubblicata da sola: inclusa nella 0.6.0)
+Correzioni dalla verifica della sessione di fmcinfo.
+
+**Controlli automatici**
+- Nuovo `shell-guard.mjs` su Bash e PowerShell:
+  - blocca lettura e scrittura del `.env`, modifiche a `.claude/standards/` e alle migrazioni committate fatte con comandi (`sed -i`, `>`, `mv`, `rm`...);
+  - blocca i segreti nei comandi, `git add -A` / `git add .` e il push forzato;
+  - chiede conferma per commit e push su `main` e per i comandi che buttano via lavoro;
+  - limita gli agenti di sola lettura a comandi che leggono (riconosciuti da `agent_type`).
+- Segreti: modelli in comune (`secrets.mjs`).
+  - Le password finte sono ammesse in `testing.py`, `factories.py`, `conftest.py` e `fixtures/`.
+  - Riconosciuti anche i nomi camelCase (`apiKey`, `dbPassword`) e le chiavi Google.
+  - Non sono più segnalati i nomi pubblici (`siteKey`, `publicKey`).
+- `post-edit`:
+  - a ogni modifica fa solo `ruff format` e il controllo di sintassi (E9);
+  - non cancella più un import scritto prima del suo uso;
+  - agisce solo sui file in `django/` e `angular/src/`.
+- `stop-tests`:
+  - a fine risposta fa `ruff check --fix` sui file Python cambiati;
+  - lancia tutta la suite Django per qualunque modifica in `django/`; la scelta per app saltava `core/`, `api/` e le app annidate;
+  - lancia i test Angular anche per le modifiche alla configurazione;
+  - aspetta finché ci sono agenti in esecuzione (nuovi hook `SubagentStart`/`SubagentStop`, `agents-tracker.mjs`).
+- Su Windows i comandi ritentano una volta quando il file è occupato (os error 1224/32, EBUSY).
+- Test degli hook passati da 15 a 28.
+
+**Regole**
+- `workflow.md`:
+  - modo autonomo, solo su richiesta e con limiti (Q08);
+  - domande chiuse prima del piano (Q09);
+  - nelle rinomine i test cambiano import e preparazione, mai le asserzioni senza approvazione (Q10);
+  - spostamenti grandi con `git mv` o script, con test prima e dopo (Q11);
+  - definizione di "script", che hanno commenti in inglese (G12);
+  - D28: le migrazioni successive rimaste non applicate si riportano.
+- `general.md`:
+  - G01: anche gli URL in inglese; quelli esistenti in italiano passano all'inglese con un redirect;
+  - `PROGETTO.md` contiene solo ciò che il codice non dice.
+- `quality.md`:
+  - D34: il test che conta le query usa record variati;
+  - test delle regole in `common/tests/`;
+  - ogni test nuovo deve fallire se il codice si rompe (Q12).
+- `django.md`:
+  - D02: vietati anche gli equivalenti dinamici (`get_model`, `import_module`...); liste di scelta via FK per stringa o API; i test possono importare factory di altre app.
+  - `IsCompanyMember` diventa `IsClient`, che filtra per proprietario.
+  - La base pubblica usa `ReadOnlyModelViewSet`, quindi le scritture rispondono 405.
+  - `GET` con `AllowAny` ammesso per health ed endpoint pubblici di sola lettura (D14).
+  - Le email delle azioni anonime partono fuori dalla richiesta (D14).
+  - Gli URL nuovi seguono B03 anche nei progetti esistenti.
+  - `createcachetable` nell'entrypoint e nei test (D22).
+  - D31: con un solo fornitore basta un modulo.
+  - D29: una migrazione di dati nuova si completa a mano prima del commit.
+  - `common` è un'app installata.
+  - Colori delle email come costanti nel modello base.
+- `integrations.md`:
+  - I02: in `index.html` solo i font, le icone da `styles.css` (C06);
+  - `RECAPTCHA_SITE_KEY` ammessa nel `.env`.
+- `audit-log.md`:
+  - 404 e 429 di anonimi solo su console;
+  - L09: la copia alla cancellazione riguarda i dati, non i file;
+  - sintesi con `Model #id` per i record con dati personali.
+- `quality.md`: la CI controlla anche la formattazione (`ruff format --check`, `prettier --check`), con ruff e Prettier a versione fissata (Q02, D35).
+- `production.md`: `limit_req` solo sugli URL delle azioni anonime.
+- `ui.md`: la config del menu admin sta accanto al layout (U06).
+- `angular.md`: il prerender produce i meta generici; il JSON-LD dell'azienda arriva dall'API a runtime.
+
+**Rilascio in produzione** (risposte Q10-Q13)
+- Nuovo agente `fmc:release-checker` (Sonnet, impegno medio): legge tutto ciò che è cambiato dall'ultimo tag `release-*` e riporta migrazioni distruttive o non compatibili, variabili nuove del `.env`, dipendenze cambiate, stato della CI e `check --deploy`.
+- Nuovo comando `/fmc:rilascio`: rapporto da approvare, prova delle migrazioni sul server, tag `release-AAAA-MM-GG-HHMM`, build delle immagini, comando di aggiornamento da lanciare a mano, controllo di `/api/health/`, `HANDOFF.md`.
+- `shell-guard` (H06): conferma obbligatoria per tag, push dei tag, `ssh`/`scp`/`rsync` remoto, `update-site.sh`, `docker push`/`login`.
+- `production.md`:
+  - tag `release-...` (P06);
+  - prova delle migrazioni sul server (P08);
+  - backup prima di `migrate`, `update-site.sh` per ora lanciato a mano (P09);
+  - ritorno indietro con l'immagine precedente (P11).
+- `django.md`: migrazioni compatibili con la versione precedente del codice (P11).
+
+**Pacchetti condivisi** (risposta Q9)
+- `shared-code.md`: `fmc-django` e `@fmc/ui` in repository pubblici (K04); si creano dopo la standardizzazione di fmcinfo (K08).
+
+**Interfaccia** (risposta Q14)
+- `styles.md`: PrimeNG ammesso in una pagina pubblica con grafici o tabelle, caricato solo da quella pagina; grafica di login e recupero password scelta per sito in `PROGETTO.md`, DaisyUI se non indicato (C07).
+
+**Agenti e comandi**
+- `tester`:
+  - impegno medio;
+  - lancia tutta la suite e `ruff format --check`;
+  - riporta i numeri presi dall'output;
+  - prova che ogni test nuovo fallisce col codice rotto.
+- Agenti di lettura: ogni affermazione con prova (`percorso:riga` dalla radice o output).
+- `architect`: le domande aperte si chiudono prima della fase 1.
+- `/fmc:task`:
+  - i lavori piccoli si fanno senza agenti;
+  - controllo dell'ambiente all'inizio;
+  - fino a 3 giri di correzione;
+  - seconda revisione dopo correzioni grandi;
+  - modo autonomo.
+- `/fmc:standardizza`:
+  - controllo dell'ambiente;
+  - copia i test delle regole;
+  - `PROGETTO.md` con soli fatti.
+- Nuovi modelli di test delle regole in `templates/tests/`:
+  - `test_dependencies.py` (D02);
+  - `test_permissions.py` (D14);
+  - `test_translations.py` (G02);
+  - copiati da `/fmc:standardizza` e `/fmc:nuovo-sito`.
+
 ## 0.4.1 (2026-11-29)
 - Corretto: i test a fine risposta saltavano quando il primo file modificato era una modifica non ancora aggiunta a git (caso più comune): l'output di `git status` veniva accorciato e il percorso del primo file perdeva una lettera. Riguardava Linux e Windows.
 - `visual-check.mjs`: Chrome parte anche come root su Linux (container, CI).

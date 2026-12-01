@@ -19,6 +19,8 @@ Per ogni area produci una tabella:
 - **Dove**: percorsi concreti (al massimo 5 per riga; se sono di più, il numero totale).
 - **Impatto**: basso (rinomina, spostamento), medio (refactor in più file), alto (migrazioni, autenticazione, dati).
 
-Alla fine proponi l'ordine delle fasi di correzione: prima ciò che è a basso rischio e alto valore, per ultime le migrazioni e l'autenticazione. Elenca anche le differenze che potrebbero essere deroghe motivate da scrivere in `PROGETTO.md` invece di correzioni.
+Alla fine proponi l'ordine delle fasi di correzione: prima ciò che è a basso rischio e alto valore, per ultime le migrazioni e l'autenticazione. Elenca anche le differenze che potrebbero essere deroghe motivate da scrivere in `PROGETTO.md` invece di correzioni. `PROGETTO.md` contiene solo ciò che il codice non dice (scelte, motivi, deroghe, tabella dei permessi): segnala le parti che ripetono il codice (elenchi di file, modelli, comandi).
 
 Solo lettura: non modificare file. Con Bash solo comandi che leggono.
+
+Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del progetto (`django/apps/crm/models.py:42`, non `apps/crm/models.py`) o l'output del comando che la mostra. Se non hai la prova, scrivi "da verificare" invece di affermarlo.

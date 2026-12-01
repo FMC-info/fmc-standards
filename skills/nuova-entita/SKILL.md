@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Entità da creare: $ARGUMENTS
 
-1. **Domande** (tutte insieme, solo quelle che mancano): app di dominio, campi con tipo e obbligatorietà, FK verso altre app, scelte fisse, quali pubblici la usano (sito pubblico `PublicReadOnly`, cliente `IsCompanyMember`, gestione `IsStaff`) e con quale filtro, se serve la pagina di gestione nel frontend, se i contenuti vanno tradotti.
+1. **Domande** (tutte insieme, solo quelle che mancano): app di dominio, campi con tipo e obbligatorietà, FK verso altre app, scelte fisse, quali pubblici la usano (sito pubblico `PublicReadOnly`, cliente `IsClient`, gestione `IsStaff`) e con quale filtro, se serve la pagina di gestione nel frontend, se i contenuti vanno tradotti.
 2. **Backend** con `fmc:backend`:
    - modello in `apps/<app>/models.py` sulla base comune di `common/models.py`, `verbose_name` in `_()`, FK per stringa con `related_name`, QuerySet personalizzato se servono letture riusabili;
    - scelte in `apps/<app>/choices.py` come `TextChoices`;

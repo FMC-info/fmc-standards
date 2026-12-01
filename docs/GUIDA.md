@@ -59,8 +59,9 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | Comando | Quando |
 |---|---|
 | `/fmc:nuova-entita Contratto crm` | Aggiungere una tabella: modello, API, permesso, test e pagina di gestione |
-| `/fmc:verifica` | Sapere se le modifiche non committate sono a posto (test + regole) |
 | `/fmc:commit` | Fare il commit di modifiche fatte a mano o fuori da `/fmc:task` |
+| `/fmc:verifica [rilascio]` | Controllo delle regole: script veloce, test e un revisore per ogni area toccata; con `rilascio` tutto dall'ultimo rilascio |
+| `/fmc:rilascio` | Portare in produzione il lavoro approvato su main: rapporto dei rischi (agente release-checker), tag `release-...`, build delle immagini, comando per il server, controllo finale |
 | `/fmc:aggiorna-standard` | Quando Claude ti avvisa che le regole del progetto sono più vecchie del plugin |
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
@@ -75,9 +76,11 @@ Per un sito nuovo, nella cartella `design/` aggiungi anche `brief.md` (sezioni f
 
 ## 6. Cosa succede da solo
 
-- **Prima di ogni modifica**: Claude non può scrivere nel `.env`, mettere password o token nel codice, modificare una migrazione già committata o cambiare `.claude/standards/`. Se ci prova viene bloccato e gli viene detto cosa fare.
-- **Dopo ogni modifica**: ruff (Python) o eslint (Angular) sistemano lo stile del file; se resta un errore Claude lo vede e lo corregge.
-- **Alla fine di ogni risposta**: se ha modificato file, partono i test delle app toccate. Se falliscono, Claude continua finché non li sistema o ti spiega perché falliscono.
+- **Prima di ogni modifica**: Claude non può scrivere nel `.env`, mettere password o token nel codice, modificare una migrazione già committata o cambiare `.claude/standards/`. Se ci prova viene bloccato e gli viene detto cosa fare. Le password finte sono ammesse nei test, in `testing.py`, `factories.py` e `fixtures/`.
+- **Prima di ogni comando** (Bash o PowerShell): gli stessi divieti valgono anche per i comandi (niente `cat .env`, `sed -i` su una migrazione committata...). Inoltre `git add -A` / `git add .` e il push forzato sono bloccati; un commit o un push su `main` e i comandi che buttano via lavoro (`reset --hard`, `clean -f`, `branch -D`...) ti chiedono conferma. Gli agenti di sola lettura (explorer, architect, reviewer, auditor, updater) possono lanciare solo comandi che leggono.
+- **Dopo ogni modifica**: ruff formatta il file Python e segnala solo gli errori di sintassi; eslint sistema i file Angular. Import inutilizzati e ordine degli import si controllano a fine risposta, così un import scritto prima del suo uso non viene cancellato.
+- **Alla fine di ogni risposta**: se ha modificato file, `ruff check --fix` sui file Python cambiati, il controllo veloce delle regole (`check-rules`: nomi italiani, colori scritti a mano, `any`, import con `../`...), poi tutta la suite di test Django (per qualunque modifica in `django/`) e i test Angular (per qualunque modifica in `angular/`, configurazione compresa). Se falliscono, Claude continua finché non li sistema o ti spiega perché falliscono. Finché un agente sta ancora lavorando i test aspettano.
+- **Verso la produzione**: creare o inviare un tag, `ssh`/`scp` verso il server, `update-site.sh` e `docker push` ti chiedono sempre conferma.
 - **All'apertura**: le skill di Angular si aggiornano una volta al giorno; se le regole del progetto sono vecchie, Claude te lo dice.
 
 I controlli di stile e i test partono solo nei progetti già standardizzati.

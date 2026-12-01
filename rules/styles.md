@@ -3,7 +3,9 @@
 ## Framework grafico
 - Base comune Tailwind CSS v4: configurazione nel CSS (`@theme`), niente `tailwind.config.js`, CSS puro (niente SCSS). (C01, F13)
 - Siti vetrina: DaisyUI. Gestionali Angular: PrimeNG integrato con Tailwind (`tailwindcss-primeui`). (C01)
-- **Progetti con sito pubblico e gestionale nella stessa app**: DaisyUI nelle pagine pubbliche, PrimeNG nell'area riservata (caricata solo quando ci si entra), stesse variabili `--brand-*` per tutte e due. Mai componenti PrimeNG nelle pagine pubbliche né DaisyUI nel gestionale. (C01, C03, U01)
+- **Progetti con sito pubblico e gestionale nella stessa app**: DaisyUI nelle pagine pubbliche, PrimeNG nell'area riservata (caricata solo quando ci si entra), stesse variabili `--brand-*` per tutte e due. Mai DaisyUI nel gestionale. (C01, C03, U01)
+  - Una pagina pubblica che mostra grafici o tabelle complesse può usare i componenti PrimeNG, caricati solo da quella pagina (rotta lazy): mai nel pacchetto iniziale del sito. (C07)
+  - Login e recupero password: grafica pubblica (DaisyUI) o dell'area riservata (PrimeNG), si sceglie per ogni sito e si scrive in `PROGETTO.md`. Senza indicazione, DaisyUI. (C07)
 - Versione di PrimeNG fissata in `package.json`; si aggiorna solo per scelta, in una fase dedicata. (C04)
 - Prima le utility del framework; CSS personalizzato solo se serve. (S01)
 - **Bootstrap non si usa più**, né con npm né da CDN. Nei progetti che lo hanno ancora si toglie nella fase grafica, insieme alle classi che dipendono da lui. (C01)

@@ -53,6 +53,31 @@ export function run(command, args, options = {}) {
   };
 }
 
+/** Pause the hook synchronously (hooks are short scripts, there is nothing else to do). */
+export function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Like run(), but tries once more after a short pause when Windows reports the file as busy
+ * (os error 1224 / 32, EBUSY): an editor or antivirus often holds a file just written.
+ */
+export function runRetry(command, args, options = {}) {
+  const first = run(command, args, options);
+  const busy = /os error (1224|32)|EBUSY|being used by another process|user-mapped section/i;
+  if (first.ok || first.missing || !busy.test(first.output)) return first;
+  sleep(700);
+  return run(command, args, options);
+}
+
+/** True when the file is inside one of the given folders of the project (no ../ escapes). */
+export function isInside(root, file, folders) {
+  return folders.some((folder) => {
+    const relative = path.relative(path.join(root, folder), file);
+    return relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+  });
+}
+
 /** First path in the list that exists, or null. */
 export function firstExisting(candidates) {
   return candidates.find((c) => c && existsSync(c)) || null;
