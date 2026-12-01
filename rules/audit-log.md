@@ -32,6 +32,8 @@ Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
   | 93 | AU | W | accesso negato (401, 403) |
   | 94 | DB | W | risorsa inesistente (404) |
   | 95 | DB | W | richiesta non ammessa (405, 409, 429, altri 4xx) |
+
+  `404` e `429` di utenti **anonimi** vanno solo sulla console, non nel database: sono soprattutto scanner e bot e riempirebbero il log. (L12)
   | 99 | DB | E | eccezione non gestita (500) |
 
 - L'entità (la tabella) non sta nel codice ma in un campo apposito, filtrabile: niente costanti per tabella. (L05)
@@ -71,8 +73,8 @@ Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per
 
 - `action`: verbo da un elenco fisso (`create`, `update`, `delete`, `m2m_add`, `m2m_remove`, `m2m_clear`, `bulk`, `login`, `login_failed`, `logout`, `rejected`, `error`, più quelli propri del progetto). (L18)
 - `changes`: un elemento per campo cambiato; i campi a scelta con l'**etichetta leggibile**, non il valore grezzo. (L14)
-- `data`: alla cancellazione, **copia intera** del record con le FK risolte, recuperabile a mano. (L09)
-- Testo di sintesi: `VERBO | 'nome' | Tabella | percorso` più una riga per dettaglio, al massimo 2.000 caratteri; generato da `log_event()`, non scritto a mano. (L08)
+- `data`: alla cancellazione, **copia intera dei dati** del record con le FK risolte, recuperabile a mano. I file caricati non si copiano: si registra il percorso (il file segue D27). (L09)
+- Testo di sintesi: `VERBO | 'nome' | Tabella | percorso` (per i record con dati personali, `Model #id` al posto del nome) più una riga per dettaglio, al massimo 2.000 caratteri; generato da `log_event()`, non scritto a mano. (L08)
 
 ## Dati personali
 - I campi elencati in `gdpr_sensitive_fields` del modello diventano `[REDACTED]` nella copia alla cancellazione e nelle modifiche. (L10)

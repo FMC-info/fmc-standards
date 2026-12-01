@@ -10,6 +10,7 @@ Porta il progetto corrente sotto le regole. Nulla viene modificato senza approva
 
 ## 1. Controlli iniziali
 - Verifica di essere nella radice del progetto (`django/` e/o `angular/` presenti) e che `git status` sia pulito. Se ci sono modifiche non committate, fermati e chiedi se committarle prima.
+- Controlla l'ambiente in un solo giro: virtualenv con `python` e `ruff`, `node` e `angular/node_modules`, `docker` e `gh` se presenti nel progetto. Riporta cosa manca prima di proseguire.
 - Crea un ramo `fmc/standardizza` (`git switch -c fmc/standardizza`).
 
 ## 2. Regole nel progetto
@@ -22,7 +23,8 @@ Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
   - fatti del progetto (cliente, domini, servizi, scelte particolari) → vanno in `PROGETTO.md`;
   - regole che contraddicono gli standard → righe della tabella Scelte e deroghe di `PROGETTO.md`, da confermare con l'utente.
   Poi riscrivi i `CLAUDE.md` dal modello, sostituendo `{{PROJECT_NAME}}` con il nome del progetto e `{{STANDARDS_VERSION}}` con la versione delle regole.
-- **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`).
+- **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`). Solo ciò che il codice non dice: niente elenchi di file, modelli o comandi.
+- **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/` (crea `__init__.py` se manca), senza sovrascrivere file esistenti con lo stesso nome. Lanciali: se falliscono, i problemi trovati vanno nel controllo di conformità (passo 4), non si correggono qui.
 - **`HANDOFF.md`**: se esiste ed è lungo, sposta lo storico in `docs/HISTORY.md` e lascia solo lo stato attuale.
 - **`.gitattributes`**: aggiungi `* text=auto eol=lf` e `*.sh eol=lf` se mancano.
 - **`.gitignore`**: aggiungi `.claude/visual-check/` se manca.

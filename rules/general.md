@@ -1,7 +1,7 @@
 # Regole generali
 
 ## Lingua
-- Codice in inglese: variabili, funzioni, classi, file, app, stringhe interne, docstring, migrazioni. Commenti in italiano. (G01)
+- Codice in inglese: variabili, funzioni, classi, file, app, stringhe interne, docstring, migrazioni, **URL** (API e pagine). Commenti in italiano. Un progetto esistente con URL delle pagine in italiano li porta in inglese con un redirect permanente dai vecchi, per non perdere link e indicizzazione. (G01)
 - Se nel codice trovi nomi italiani (`cliente`, `fattura`), segnalalo e proponi il nome inglese.
 - Backend sempre multilingua: stringhe per l'utente in inglese dentro `_()`. Claude aggiorna i `.po` (`makemessages`) e li compila (`compilemessages`). (G02)
 - Frontend multilingua di default: sorgente in italiano con `i18n`, file XLIFF, id `@@chiave`. Monolingua (testi nei template, niente i18n) solo come deroga in `PROGETTO.md`. (G03)
@@ -25,7 +25,7 @@
 |---|---|
 | Regole comuni | `.claude/standards/` (questa cartella) |
 | Istruzioni per Claude | `CLAUDE.md` corto; `django/CLAUDE.md` e `angular/CLAUDE.md` solo con le eccezioni |
-| Fatti del progetto e deroghe | `PROGETTO.md`, con la tabella Scelte e deroghe |
+| Fatti del progetto e deroghe | `PROGETTO.md`, con la tabella Scelte e deroghe; solo ciò che il codice non dice (scelte, motivi, eccezioni, tabella dei permessi), mai l'elenco di file o modelli |
 | Stato del lavoro | `HANDOFF.md` corto; storico in `docs/HISTORY.md` |
 | Documentazione per persone | `docs/` |
 | Materiali grafici di riferimento (HTML e file collegati, logo, foto, brief) | `design/` (`reference/`, `logo/`, `images/`, `brief.md`); si committa, non entra nelle immagini Docker |

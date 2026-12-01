@@ -42,6 +42,7 @@ Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mo
 ## 4. Progetto
 - **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` commentato, `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato. Poi le tabelle del piano dei contenuti, ognuna come in `/fmc:nuova-entita`.
 - **Frontend** (`angular/`): `ng new` standalone, zoneless e strict seguendo le skill ufficiali di Angular, Tailwind v4 e (per i gestionali) PrimeNG, alias `@core` e `@shared`, `engines` + `.npmrc`, Vitest, i18n con sorgente italiano, proxy verso il backend.
+- **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/`.
 - **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole copiate in `.claude/standards/` con `VERSION`; `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
 
 ## 5. Grafica

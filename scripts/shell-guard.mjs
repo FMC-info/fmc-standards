@@ -1,0 +1,143 @@
+// PreToolUse guard for Bash and PowerShell (rules H03, Q03, G06, D29).
+// guard.mjs covers the file-editing tools; this one covers what a shell command could do instead:
+// - read-only agents (explorer, architect, reviewer, auditor, updater) may only run reading commands;
+// - nobody reads or writes the real .env, rewrites .claude/standards/ or edits committed migrations;
+// - commits add files one by one, never `git add -A`; no force push; anything that touches main,
+//   throws work away or reaches production (tags, ssh, update-site.sh, docker push) is shown to the
+//   user for approval first.
+// The checks are heuristics on the command text: they stop accidents, not a determined attacker.
+
+import path from 'node:path';
+import { feedback, projectDir, readPayload, run, toPosix } from './lib.mjs';
+import { findSecret } from './secrets.mjs';
+
+const payload = readPayload();
+const command = String(payload.tool_input?.command || '');
+if (!command.trim()) process.exit(0);
+
+const root = projectDir(payload);
+const agent = String(payload.agent_type || '');
+const pluginRoot = toPosix(process.env.CLAUDE_PLUGIN_ROOT || path.resolve(import.meta.dirname, '..'));
+const text = toPosix(command);
+
+/** Ask the user before running the command (permission prompt with the reason). */
+function ask(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason },
+    }),
+  );
+  process.exit(0);
+}
+
+/** Split a command line into simple commands (pipes, &&, ||, ;, new lines). */
+function segments(line) {
+  return line
+    .split(/\|\||&&|[|;\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Output redirection to a file (2>&1 and >/dev/null are fine). */
+const writesFile = (s) => /(^|[^0-9&])>{1,2}\s*(?!&|\/dev\/null|\$null|nul\b)[^\s]/i.test(s.replace(/\d?>&\d/g, ''));
+
+const WRITE_COMMANDS = /\b(tee|sed\s+-i|perl\s+-i|mv|cp|rm|rmdir|unlink|truncate|dd|install|chmod|chown|touch|Set-Content|Add-Content|Out-File|New-Item|Remove-Item|Move-Item|Copy-Item|Rename-Item|Clear-Content)\b/i;
+const changesFiles = (s) => writesFile(s) || WRITE_COMMANDS.test(s);
+
+// --- 1. Read-only agents -----------------------------------------------------------------
+const READ_ONLY_AGENTS = /(^|:)(explorer|architect|reviewer|auditor|updater)$/;
+const READ_COMMANDS = new Set([
+  'ls', 'dir', 'cat', 'type', 'head', 'tail', 'wc', 'grep', 'egrep', 'rg', 'find', 'sort', 'uniq', 'cut', 'tr',
+  'echo', 'pwd', 'stat', 'file', 'tree', 'diff', 'which', 'where', 'basename', 'dirname', 'realpath', 'test', '[',
+  'get-childitem', 'gci', 'get-content', 'gc', 'select-string', 'get-item', 'measure-object', 'select-object',
+  'format-table', 'format-list', 'where-object', 'sort-object', 'test-path', 'resolve-path', 'get-location',
+]);
+const READ_GIT = new Set(['diff', 'log', 'show', 'status', 'ls-files', 'grep', 'blame', 'rev-parse', 'describe', 'shortlog', 'cat-file', 'ls-tree', 'branch', 'tag', 'remote', 'config']);
+
+if (READ_ONLY_AGENTS.test(agent)) {
+  const refuse = (why) =>
+    feedback(`Blocked: ${agent} is read-only and may run only reading commands (${why}). Report what you need instead of running it.`);
+  if (/\$\(|`/.test(command)) refuse('no command substitution');
+  for (const segment of segments(command)) {
+    const words = segment.replace(/^\s*(?:[A-Za-z_]\w*=\S*\s+)*/, '').split(/\s+/);
+    const name = (words[0] || '').toLowerCase().replace(/^.*[\\/]/, '');
+    if (writesFile(segment)) refuse('no output redirection to files');
+    if (name === 'git') {
+      const sub = (words.find((w, i) => i > 0 && !w.startsWith('-')) || '').toLowerCase();
+      const mutating = /\s(-d|-D|-m|-M|--delete|--move|--set-upstream|--unset|--add)\b/.test(segment) || /config\s+(?!--get|--list|-l)\S/.test(segment);
+      if (!READ_GIT.has(sub) || mutating) refuse(`git ${sub || ''} is not a reading command`.trim());
+      continue;
+    }
+    if (name === 'find' && /\s-(exec|execdir|delete|ok|fprint|fls)\b/.test(segment)) refuse('find without -exec or -delete');
+    if (!READ_COMMANDS.has(name)) refuse(`"${words[0]}" is not in the list of reading commands`);
+  }
+  process.exit(0);
+}
+
+// --- 2. Protected files -------------------------------------------------------------------
+// The real .env holds secrets: no command reads or writes it (.env.example is fine).
+if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(text)) {
+  feedback('Blocked: the command touches a real .env file, which holds secrets and only the user reads or edits. Use .env.example, or ask the user for the value you need (G06).');
+}
+
+// .claude/standards/ changes only by copying from the plugin (/fmc:standardizza, /fmc:aggiorna-standard).
+if (/\.claude\/standards\b/.test(text) && changesFiles(text) && !text.includes(`${pluginRoot}/rules`)) {
+  feedback('Blocked: .claude/standards/ is a copy of fmc-standards and is only refreshed from the plugin rules. Change the rule in fmc-standards, or record an exception in PROGETTO.md.');
+}
+
+// Committed migrations are never edited by hand (D29).
+if (changesFiles(text)) {
+  for (const match of text.matchAll(/[\w./-]*migrations\/\d{4}_[\w-]+\.py/g)) {
+    const tracked = run('git', ['ls-files', '--error-unmatch', match[0]], { cwd: root });
+    if (tracked.ok) feedback(`Blocked: ${match[0]} is a committed migration and must not be edited by hand. Create a new migration instead (D29).`);
+  }
+}
+
+// Secrets written through a command.
+const secret = findSecret(command);
+if (secret) feedback(`Blocked: the command contains what looks like a ${secret}. Secrets go only in .env (G06).`);
+
+// --- 3. Production (H06) -----------------------------------------------------------------
+// Anything that reaches the server or the image registry waits for the user's yes.
+for (const segment of segments(text)) {
+  const name = (segment.split(/\s+/)[0] || '').replace(/^.*[\\/]/, '').toLowerCase();
+  const remoteCopy = name === 'rsync' && /\s[\w.-]+@?[\w.-]*:/.test(segment);
+  if (['ssh', 'scp', 'sftp'].includes(name) || remoteCopy || /update-site\.sh/.test(segment) || /^docker\s+(push|login)\b/.test(segment)) {
+    ask(`"${segment.slice(0, 80)}" reaches the production server or registry (H06): confirm with the user first. Never in autonomous mode (Q08).`);
+  }
+}
+
+// --- 4. Git ------------------------------------------------------------------------------
+for (const segment of segments(text)) {
+  if (!/^\s*git\b/.test(segment)) continue;
+  const args = segment.replace(/^\s*git\s+(?:-C\s+\S+\s+|-c\s+\S+\s+)*/, '');
+
+  if (/^add\b/.test(args) && /(\s-A\b|\s--all\b|\s\.\s*$|\s\.\/?\s*$|\s:\/\s*$|\s-u\b|\s--update\b)/.test(` ${args.slice(3)} `)) {
+    feedback('Blocked: add the files one by one, the same ones you listed to the user before the commit (Q03). git add -A, -u and "." can pick up files nobody reviewed.');
+  }
+  if (/^push\b/.test(args) && /(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)/.test(` ${args} `)) {
+    feedback('Blocked: force push rewrites shared history. Push a new commit instead.');
+  }
+  // H06: tags start the production build (P06).
+  if (/^tag\b/.test(args) && !/^tag\s*$|^tag\s+(-l|--list|-n\d*|--contains|--points-at|-v|--verify)\b/.test(args)) {
+    ask('Creating or deleting a tag can start the production build (P06): confirm that the user approved this release.');
+  }
+  if (/^push\b/.test(args) && /(\s--tags\b|\s--follow-tags\b|refs\/tags\/|\srelease-\S+)/.test(` ${args}`)) {
+    ask('Pushing a tag starts the build of the production images (P06): confirm that the user approved this release.');
+  }
+  if (/^push\b/.test(args)) {
+    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
+    if (/\b(main|master)\b/.test(args) || (!/\s\S+\s+\S+/.test(` ${args.slice(4)}`) && /^(main|master)$/.test(current))) {
+      ask('Push to main: confirm that the user approved this change for main.');
+    }
+  }
+  if (/^commit\b/.test(args)) {
+    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
+    if (/^(main|master)$/.test(current)) ask('Commit on main: confirm that the user saw the files and the message (Q03).');
+  }
+  if (/^(reset\s+--hard|clean\s+-\w*f|checkout\s+--\s|checkout\s+\.\s*$|restore\s+(?!--staged)|stash\s+(drop|clear)|branch\s+-D|rebase)\b/.test(args)) {
+    ask(`"git ${args.split(/\s+/).slice(0, 2).join(' ')}" can throw away work: confirm with the user first.`);
+  }
+}
+
+process.exit(0);

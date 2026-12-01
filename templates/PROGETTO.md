@@ -1,5 +1,7 @@
 # {{PROJECT_NAME}}: fatti e deroghe
 
+Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di file, modelli o comandi (si leggono dal codice e invecchiano).
+
 ## Fatti
 - Cliente e scopo:
 - Dominio e ambienti:

@@ -4,10 +4,10 @@ Righe I01-I07 della scheda Struttura. iubenda e tracker valgono per i siti pubbl
 
 ## Dove sta il codice
 - Frontend: `core/consent/` (iubenda, Consent Database, initializer degli script), `core/analytics/` (Google Analytics e altri tracker), `core/recaptcha/`. (I01)
-- Backend: `common/integrations/recaptcha/`, l'unico codice che chiama Google (D31).
+- Backend: `common/integrations/recaptcha/`, l'unico codice che chiama Google (D31: un modulo, finché il fornitore è uno).
 
 ## Script esterni: un solo `index.html`
-- `index.html` non contiene script di servizi esterni. Contiene solo font e icone, che si caricano per primi. (I02)
+- `index.html` non contiene script di servizi esterni. Contiene solo i font, che si caricano per primi; le icone arrivano da `src/styles.css` (C06). (I02)
 - Gli ID sono valori pubblici e stanno in `src/environments/`, mai nel `.env`: vuoti in `environment.ts` (sviluppo, `ng serve`), compilati in `environment.prod.ts` (`ng build`). In sviluppo quindi nessun servizio esterno (G07).
   ```ts
   iubenda: { siteId: 0, cookiePolicyId: 0, consentPublicKey: '' },
@@ -28,7 +28,7 @@ Righe I01-I07 della scheda Struttura. iubenda e tracker valgono per i siti pubbl
 
 ## reCAPTCHA
 - reCAPTCHA Enterprise a punteggio, invisibile, su **ogni form che inserisce dati senza richiedere il login** (contatti, registrazione, richieste pubbliche...). Si aggiunge al limite di richieste, non lo sostituisce (D14, D22). (I05)
-- Chiave del sito in `environments` (pubblica). Chiave API, ID del progetto Google Cloud e punteggio minimo nel `.env` (`RECAPTCHA_API_KEY`, `RECAPTCHA_PROJECT_ID`, `RECAPTCHA_MIN_SCORE`); `RECAPTCHA_ACT=False` in sviluppo.
+- Chiave del sito in `environments` (pubblica); può stare anche nel `.env` (`RECAPTCHA_SITE_KEY`) quando il backend la espone al frontend o la usa per la verifica. Chiave API, ID del progetto Google Cloud e punteggio minimo nel `.env` (`RECAPTCHA_API_KEY`, `RECAPTCHA_PROJECT_ID`, `RECAPTCHA_MIN_SCORE`); `RECAPTCHA_ACT=False` in sviluppo.
 - Lo script si carica solo nelle pagine con un form protetto, non all'avvio dell'app.
 - Il frontend manda il token con i dati; il serializer lo verifica tramite `common/integrations/recaptcha/`. Token rifiutato o punteggio basso: `400` e log `W`. Google che non risponde: log `S` (grave) e il form si blocca, perché senza verifica non si accettano inserimenti anonimi.
 

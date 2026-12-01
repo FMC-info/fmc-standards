@@ -1,17 +1,23 @@
-// Stop hook (rule H05): when Claude finishes a reply that changed files, runs the
-// tests of the Django apps and of the Angular project that were touched.
-// On failure Claude receives the error and keeps working; the same state is never
-// tested twice, and a reply that is already fixing a failure is not re-tested.
+// Stop hook (rule H05): when Claude finishes a reply that changed files,
+// 1. runs the full ruff check (with fixes) on the changed Python files: unused imports and
+//    import order are checked here, once the work is complete, not at every edit;
+// 2. runs the whole Django test suite if anything under django/ changed;
+// 3. runs the Angular tests if anything under angular/ changed (code or configuration).
+// It waits while subagents are still running (their files are half written), never tests the
+// same state twice, and does not re-test a reply that is already fixing a failure.
 
 import path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
-import { dataDir, feedback, findPython, hash, isStandardized, isWindows, projectDir, projectSettings, readJson, readPayload, run, tail, toPosix, writeJson } from './lib.mjs';
+import { runningAgents } from './agents-tracker.mjs';
+import { dataDir, feedback, findPython, hash, isStandardized, isWindows, projectDir, projectSettings, readJson, readPayload, run, runRetry, tail, toPosix, venvExecutable, writeJson } from './lib.mjs';
 
 const payload = readPayload();
 if (payload.stop_hook_active) process.exit(0);
 
 const root = projectDir(payload);
 if (!isStandardized(root)) process.exit(0);
+if (runningAgents(payload.session_id).length) process.exit(0);
+
 const status = run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
 if (!status.ok || !status.stdout.trim()) process.exit(0);
 
@@ -19,12 +25,33 @@ if (!status.ok || !status.stdout.trim()) process.exit(0);
 const changed = status.stdout
   .split(/\r?\n/)
   .filter((line) => line.length > 3)
-  .map((line) => toPosix(line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')))
-  .filter(Boolean);
+  .map((line) => ({ code: line.slice(0, 2), file: toPosix(line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')) }))
+  .filter(({ file }) => file);
 
-// Skip if this exact state was already tested successfully.
-const diff = run('git', ['diff', 'HEAD'], { cwd: root }).output;
-const mtimes = changed.map((f) => {
+const IGNORED_ANGULAR = /^angular\/(node_modules|dist|\.angular|coverage)\//;
+const inDjango = (f) => f.startsWith('django/');
+const inAngular = (f) => f.startsWith('angular/') && !IGNORED_ANGULAR.test(f);
+const existing = changed.filter(({ code }) => !code.includes('D')).map(({ file }) => file);
+const djangoChanged = changed.some(({ file }) => inDjango(file));
+const angularChanged = changed.some(({ file }) => inAngular(file));
+
+const failures = [];
+
+// 1. Full ruff check on the changed Python files (fixes first, then what is left).
+const pyFiles = existing.filter((f) => inDjango(f) && f.endsWith('.py')).map((f) => path.join(root, f));
+if (pyFiles.length) {
+  const ruff = venvExecutable(root, 'ruff') || 'ruff';
+  const cwd = path.join(root, 'django');
+  const fix = runRetry(ruff, ['check', '--fix', '--quiet', ...pyFiles], { cwd });
+  if (!fix.missing) {
+    runRetry(ruff, ['format', '--quiet', ...pyFiles], { cwd });
+    if (!fix.ok && fix.output) failures.push(`ruff:\n${tail(fix.output, 40)}`);
+  }
+}
+
+// Skip the tests if this exact state was already tested successfully (after the fixes above).
+const diff = run('git', ['diff', 'HEAD'], { cwd: root }).stdout;
+const mtimes = existing.map((f) => {
   try {
     return `${f}:${statSync(path.join(root, f)).mtimeMs}`;
   } catch {
@@ -33,44 +60,25 @@ const mtimes = changed.map((f) => {
 });
 const signature = hash(diff + mtimes.join('|'));
 const stateFile = path.join(dataDir(), `tests-${hash(root).slice(0, 12)}.json`);
-if (readJson(stateFile, {}).passed === signature) process.exit(0);
+if (!failures.length && readJson(stateFile, {}).passed === signature) process.exit(0);
 
 const settings = projectSettings(root);
-const failures = [];
 
-// Django: test the apps that contain the changed files, or everything when
-// shared code (common/, config/) changed.
-const djangoFiles = changed.filter((f) => f.startsWith('django/'));
-if (djangoFiles.length && existsSync(path.join(root, 'django', 'manage.py'))) {
-  const runAll = djangoFiles.some((f) => /^django\/(common|config)\//.test(f));
-  const labels = new Set();
-  for (const f of djangoFiles) {
-    let dir = path.posix.dirname(f);
-    while (dir.startsWith('django/apps/')) {
-      if (existsSync(path.join(root, dir, 'apps.py'))) {
-        labels.add(dir.slice('django/'.length).replaceAll('/', '.'));
-        break;
-      }
-      dir = path.posix.dirname(dir);
-    }
-  }
-  if (runAll || labels.size) {
-    const args = ['manage.py', 'test', '--noinput', ...(runAll ? [] : [...labels])];
-    const env = { ...process.env, ...(settings.djangoTestEnv || {}) };
-    const result = run(findPython(root), args, { cwd: path.join(root, 'django'), env });
-    if (!result.ok && !result.missing) failures.push(`Django tests (${runAll ? 'all apps' : [...labels].join(', ')}):\n${tail(result.output)}`);
-  }
+// 2. Django: the whole suite. Choosing apps by folder missed core/, api/ and cross-app effects.
+if (djangoChanged && existsSync(path.join(root, 'django', 'manage.py'))) {
+  const env = { ...process.env, ...(settings.djangoTestEnv || {}) };
+  const result = runRetry(findPython(root), ['manage.py', 'test', '--noinput'], { cwd: path.join(root, 'django'), env });
+  if (!result.ok && !result.missing) failures.push(`Django tests:\n${tail(result.output)}`);
 }
 
-// Angular: run the unit tests once if anything under angular/src changed.
-const angularTests = settings.angularTests !== false;
-if (angularTests && changed.some((f) => f.startsWith('angular/src/')) && existsSync(path.join(root, 'angular', 'node_modules'))) {
-  const result = run(isWindows ? 'npm.cmd' : 'npm', ['test', '--', '--watch=false'], { cwd: path.join(root, 'angular') });
+// 3. Angular: code under src/ and the configuration files (angular.json, package.json, tsconfig...).
+if (settings.angularTests !== false && angularChanged && existsSync(path.join(root, 'angular', 'node_modules'))) {
+  const result = runRetry(isWindows ? 'npm.cmd' : 'npm', ['test', '--', '--watch=false'], { cwd: path.join(root, 'angular') });
   if (!result.ok && !result.missing) failures.push(`Angular tests:\n${tail(result.output)}`);
 }
 
 if (failures.length) {
-  feedback(`Tests fail after your changes. Fix them before finishing, or tell the user why they fail:\n\n${failures.join('\n\n')}`);
+  feedback(`Checks fail after your changes. Fix them before finishing, or tell the user why they fail:\n\n${failures.join('\n\n')}`);
 }
 
 writeJson(stateFile, { passed: signature });
