@@ -1,7 +1,7 @@
 ---
 name: verifica
-description: Controlla un progetto FMC contro le regole - controllo veloce check-rules, test, poi un revisore per ogni area toccata dal diff (modifiche non committate, o tutto dall'ultimo rilascio con "rilascio") - e riporta un elenco unico dal più grave. Non corregge nulla.
-argument-hint: "[rilascio]"
+description: Controlla un progetto FMC contro le regole - controllo veloce check-rules, test, poi un revisore per ogni area toccata dal diff (modifiche non committate, tutto dall'ultimo rilascio con "rilascio", o tutto da un ramo come main) - e riporta un elenco unico dal più grave. Non corregge nulla.
+argument-hint: "[rilascio | <ramo, tag o commit>]"
 disable-model-invocation: true
 ---
 
@@ -9,7 +9,8 @@ disable-model-invocation: true
 
 Cosa si controlla: $ARGUMENTS
 - vuoto: le modifiche non ancora committate;
-- `rilascio`: tutto ciò che è cambiato dall'ultimo tag `release-*` (`git describe --tags --abbrev=0 --match "release-*"`; se non c'è, tutto il progetto).
+- `rilascio`: tutto ciò che è cambiato dall'ultimo tag `release-*` (`git describe --tags --abbrev=0 --match "release-*"`; se non c'è, tutto il progetto);
+- un ramo, un tag o un commit (es. `main`): tutto ciò che è cambiato da lì, cioè `git diff $(git merge-base <ref> HEAD)..HEAD` più le modifiche non committate. È il controllo da fare prima di unire un ramo su `main`.
 
 ## 1. Controlli veloci (senza agenti, in parallelo)
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs"` (con `--since <tag>` per il rilascio): nomi italiani, colori scritti a mano, classi senza `fmc-`, `__all__`, `os.environ`, `../`, `any`, pulsanti senza `type`, script esterni. Le eccezioni del progetto stanno in `.claude/fmc.json` (`checkRules`).

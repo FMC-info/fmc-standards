@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # /fmc:commit
 
+Prima di ogni push, unione su `main` o rilascio leggi la sezione **In attesa** di `HANDOFF.md`: se c'è un fermo che riguarda l'azione, fermati e ricordalo all'utente (Q14). Se l'utente ti dice di aspettare, scrivilo subito lì, con data e motivo.
+
 1. `git status` e `git diff --staged` / `git diff`: elenca i file che entrano nel commit.
 2. **Controllo segreti.** Fermati se nel diff ci sono: file `.env` (non `.env.example`), chiavi private, token (`ghp_`, `github_pat_`, `sk-`, `AKIA`), password scritte nel codice, file `.pyc`, `node_modules/`, `db.sqlite3`, cartelle `media/` con dati reali. Segnala il problema e non procedere.
 3. **Messaggio.** In italiano, prima riga sotto i 72 caratteri che dice cosa cambia; nel corpo il perché e le fasi coperte.
