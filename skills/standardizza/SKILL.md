@@ -35,7 +35,7 @@ Mostra il diff completo di questa fase e attendi l'approvazione. Dopo l'approvaz
 
 ## 4. Controllo di conformità
 Lancia l'agente `fmc:auditor` sull'intero progetto. Se il progetto è grande, lancia in parallelo un auditor per il backend e uno per il frontend.
-Salva il risultato in `docs/standardizzazione.md` e mostra all'utente il riepilogo: quante regole violate per area, e l'ordine delle fasi proposto.
+Salva il risultato dell'auditor così com'è in `docs/standardizzazione.md` (se ha consegnato solo un riassunto, richiedigli le tabelle complete prima di salvare) e mostra all'utente il riepilogo: quante regole violate per area, e l'ordine delle fasi proposto.
 
 ## 5. Correzioni
 Non correggere nulla in questo comando. Spiega all'utente che ogni fase si esegue con `/fmc:task` (es. `/fmc:task fase 1 di docs/standardizzazione.md`), una alla volta, con diff e approvazione.

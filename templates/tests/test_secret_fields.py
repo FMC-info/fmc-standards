@@ -46,5 +46,9 @@ class SecretFieldsTest(SimpleTestCase):
             if not secrets:
                 continue
             fields = cls().fields
-            exposed += [f"{cls.__module__}.{cls.__name__}.{name}" for name in secrets if name in fields and not fields[name].write_only]
+            exposed += [
+                f"{cls.__module__}.{cls.__name__}.{name}"
+                for name in secrets
+                if name in fields and not fields[name].write_only
+            ]
         self.assertEqual(sorted(exposed), [], "Encrypted fields readable through the API (D38): make them write_only")

@@ -20,13 +20,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # Same ruff version as the projects' requirements-dev.txt, so the templates format the same way.
       - name: Install ruff and Pillow
-        run: python -m pip install ruff pillow
+        run: python -m pip install ruff==0.14.5 pillow
       - name: Syntax check
         shell: bash
         run: |
           for f in scripts/*.mjs; do node --check "$f"; done
           python -m py_compile scripts/generate-assets.py
+      - name: Templates pass the projects' ruff (D35)
+        run: |
+          ruff check --config templates/django/ruff.toml templates/tests
+          ruff format --check --config templates/django/ruff.toml templates/tests
+      - name: Entrypoint template syntax
+        if: runner.os == 'Linux'
+        run: sh -n templates/django/docker-entrypoint.sh
       - name: Hook tests
         run: node --test tests/hooks.test.mjs
       - name: Icon generator

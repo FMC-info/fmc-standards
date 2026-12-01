@@ -62,4 +62,6 @@ class EnvExampleTest(SimpleTestCase):
 
     def test_env_example_keys_are_used(self):
         unused = sorted(set(env_keys()) - read_variables())
-        self.assertEqual(unused, [], "Keys in .env.example that nothing reads (E02): remove them or read them in config/settings/")
+        self.assertEqual(
+            unused, [], "Keys in .env.example that nothing reads (E02): remove them or read them in config/settings/"
+        )

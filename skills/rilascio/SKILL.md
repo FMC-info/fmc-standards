@@ -20,6 +20,7 @@ In parallelo:
 Mostra all'utente i due rapporti così come sono. **Se `/fmc:verifica` riporta errori o problemi gravi, il rilascio si ferma qui**: proponi le correzioni con `/fmc:task` e rilancia `/fmc:rilascio` dopo. Gli avvisi li mostri e chiedi se procedere.
 - `NON PRONTO`: fermati e proponi le correzioni (con `/fmc:task`).
 - Variabili `.env` nuove: chiedi all'utente di aggiungerle al `.env` del server e aspetta la sua conferma.
+- Migrazioni irreversibili (dal rapporto): partono da sole all'avvio dell'immagine. Prima del tag l'utente fa il backup del database di produzione e te lo conferma; senza conferma il rilascio si ferma.
 - Servizi aggiuntivi da installare, aggiornare o togliere (P12, dal rapporto): per ognuno scrivi all'utente il comando `deploy/services/<servizio>/install.sh` da lanciare sul server **prima** del rilascio e aspetta che ti confermi che il servizio risponde. Quelli `da togliere` si tolgono dopo il passo 7.
 - Attendi l'approvazione esplicita del rapporto.
 

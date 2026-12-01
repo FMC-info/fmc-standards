@@ -27,6 +27,10 @@ Servizi che girano in un container proprio oltre a backend, frontend, nginx e Po
 - **Quando un secondo sito lo usa** diventa condiviso: una sola istanza sul server in `~/sites/shared-<servizio>/` (come `shared-nginx`), con gli script spostati in fmc-standards (`templates/services/<servizio>/`) e l'integrazione nel pacchetto `fmc-django` (I07, K03). I siti cambiano solo l'indirizzo nel `.env` (`GEOCODER_URL`) e la riga di `PROGETTO.md` (istanza condivisa).
 - Un servizio nuovo, tolto o con l'immagine cambiata si riporta nel rapporto prima del rilascio e si installa sul server **prima** del rilascio del codice che lo usa.
 
+## Log di accesso (P14)
+- I token nei link (reset della password, attivazione) non devono mai finire in un log. Il log di accesso di gunicorn non scrive né la query string né il referer (`--access-logformat` del modello `docker-entrypoint.sh`); il `log_format` di nginx del sito usa `$uri` (senza query) al posto di `$request` e non scrive `$http_referer`.
+- I servizi di terze parti (Analytics, tracciamenti) non si caricano sulle pagine con un token nell'indirizzo.
+
 ## Build e rilascio
 - GitHub Actions costruisce e pubblica le immagini quando si crea un tag `release-AAAA-MM-GG-HHMM` (es. `release-2026-12-01-1530`), solo con la CI verde. Le note di rilascio si scrivono dai commit dall'ultimo tag. Nessun token sul PC; `create_docker.cmd` va dismesso. (P06)
 - `.env` solo sul server, permessi `600`, escluso dall'immagine (`.dockerignore`). (P07, G06)
