@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2 (2026-12-01)
+- `workflow.md`, nuova Q14: i fermi dell'utente ("aspetta", "non inviare", "non unire su main") si scrivono subito nella sezione In attesa di `HANDOFF.md`. `/fmc:task`, `/fmc:commit` e `/fmc:rilascio` la leggono prima di ogni push, unione o rilascio. Motivo: in fmcinfo un "aspetta" dato in una conversazione non era noto alla successiva, e i commit sono stati inviati.
+- `audit-log.md`, L10: si oscurano anche i dati derivati, cioè i campi che contengono un dato oscurato in altra forma (link della mappa con le coordinate, URL con l'indirizzo).
+- Modello `HANDOFF.md`: sezione In attesa.
+- `shared-code.md`, K08 (decisione del 01/12/2026): i pacchetti `fmc-django` e `@fmc/ui` nascono all'inizio della fase 14 di fmcinfo. Il codice comune delle fasi 14-16 (log, autenticazione, Impostazioni) si scrive direttamente nei pacchetti; in sviluppo si usano dalla cartella locale.
+- `/fmc:verifica <ramo>` (es. `main`): controlla tutto ciò che è cambiato da quel ramo, da usare prima di un'unione su `main`.
+
 ## 0.7.1 (2026-12-01)
 Correzioni trovate da `/fmc:aggiorna-standard` su fmcinfo.
 - Nuovo `rules/VERSION`, uguale alla versione del plugin (lo verifica un test). Le skill lo **copiano** in `.claude/standards/` come le regole. Prima chiedevano di scriverlo a mano, ma il controllo dei comandi lo bloccava giustamente.

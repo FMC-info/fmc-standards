@@ -9,6 +9,7 @@ disable-model-invocation: true
 Regole: `.claude/standards/production.md` (P06-P11). Nessun passo verso il server, il registro o i tag parte senza un sì esplicito dell'utente (H06), e mai in modo autonomo (Q08). Al primo passo che non torna ti fermi e lo dici.
 
 ## 1. Punto di partenza
+- Prima di ogni push, unione su `main` o rilascio leggi la sezione **In attesa** di `HANDOFF.md`: se c'è un fermo che riguarda l'azione, fermati e ricordalo all'utente (Q14). Se l'utente ti dice di aspettare, scrivilo subito lì, con data e motivo.
 - Ramo `main`, `git status` pulito, `git fetch` e nessun commit da scaricare o da inviare. Se non è così, fermati.
 - Nome del sito e del dominio da `PROGETTO.md`.
 

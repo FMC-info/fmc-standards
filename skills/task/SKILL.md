@@ -13,6 +13,7 @@ Segui questi passi. Tieni la conversazione principale corta: il lavoro di lettur
 
 **Lavoro piccolo** (1-3 file di una sola app, niente migrazioni, permessi o autenticazione): fallo direttamente nella conversazione principale, senza agenti; restano obbligatori test, diff e approvazione (passi 4, 6, 7).
 
+0. **Fermi.** Prima di ogni push, unione su `main` o rilascio leggi la sezione **In attesa** di `HANDOFF.md`: se c'è un fermo che riguarda l'azione, fermati e ricordalo all'utente (Q14). Se l'utente ti dice di aspettare, scrivilo subito lì, con data e motivo.
 0. **Ripresa.** Se `HANDOFF.md` dice che un lavoro è in corso o `git status` mostra modifiche non committate, è una ripresa: leggi In corso di `HANDOFF.md` e l'ultimo commit, ricontrolla la fase lasciata a metà (diff e test) prima di proseguire, e dillo all'utente.
 0. **Ambiente.** Prima di tutto controlla, in un solo giro di comandi: `git status` (pulito, o modifiche note all'utente), ramo corrente, virtualenv del progetto con `python` e `ruff`, `node` e `angular/node_modules`, e se il lavoro li richiede `docker` e `gh`. Se manca qualcosa, dillo subito e chiedi come procedere invece di scoprirlo a metà.
 
