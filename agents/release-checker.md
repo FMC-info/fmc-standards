@@ -17,14 +17,19 @@ Non modifichi file e non lanci nulla verso il server. Con Bash usi solo comandi 
    - compatibilità con la versione precedente (P11): un campo rimosso in questo rilascio deve essere già inutilizzato dal codice del rilascio precedente;
    - `makemigrations --check --dry-run` deve dire che non manca nulla.
 4. **Variabili `.env`.** `git diff <tag>..HEAD -- '*.env.example'`: elenca le chiavi nuove o rinominate. Vanno aggiunte al `.env` del server **prima** del rilascio: scrivilo in grassetto.
-5. **Dipendenze.** Cambiamenti in `requirements*.txt`, `package.json`, `package-lock.json`, `Dockerfile`, `entrypoint`: versioni nuove, pacchetti aggiunti o tolti.
-6. **CI.** `gh run list --branch main --limit 5` (o `--commit <sha>`): la CI dell'ultimo commit di main deve essere verde. Se `gh` non c'è, dillo.
-7. **Configurazione di produzione.** `check --deploy` con le impostazioni di produzione. Se fallisce solo perché sul PC mancano variabili del `.env` di produzione, riporta quali e non considerarlo un errore.
+5. **Servizi aggiuntivi** (P12). Leggi la tabella Servizi di `PROGETTO.md` e confronta, riga per riga, l'immagine dichiarata con lo **stato in produzione**:
+   - `da installare`, oppure versione installata diversa da quella dichiarata → **da installare o aggiornare sul server prima del rilascio**, con il comando `deploy/services/<servizio>/install.sh`;
+   - `da togliere` → da togliere dal server dopo il rilascio del codice che non lo usa più;
+   - stato uguale alla versione dichiarata → niente da fare.
+   Controlla anche che ogni riga abbia `deploy/services/<servizio>/` con `compose.yml`, `install.sh` e `README.md`, e cerca i servizi **usati ma non dichiarati**: integrazioni in `common/integrations/` che chiamano un indirizzo del `.env`, container nuovi in qualunque `compose*.yml`, variabili `*_URL` o `*_HOST` nuove in `.env.example`. Un servizio non dichiarato è un **bloccante**.
+6. **Dipendenze.** Cambiamenti in `requirements*.txt`, `package.json`, `package-lock.json`, `Dockerfile`, `entrypoint`: versioni nuove, pacchetti aggiunti o tolti.
+7. **CI.** `gh run list --branch main --limit 5` (o `--commit <sha>`): la CI dell'ultimo commit di main deve essere verde. Se `gh` non c'è, dillo.
+8. **Configurazione di produzione.** `check --deploy` con le impostazioni di produzione. Se fallisce solo perché sul PC mancano variabili del `.env` di produzione, riporta quali e non considerarlo un errore.
 
 Rapporto, in quest'ordine:
 - **Esito**: `PRONTO`, `PRONTO CON AVVISI` o `NON PRONTO`, in una riga.
 - **Bloccanti** (migrazione distruttiva non compatibile, CI rossa, migrazioni mancanti).
-- **Da fare sul server prima del rilascio** (variabili `.env`, altro).
+- **Da fare sul server prima del rilascio** (variabili `.env`, servizi da installare o aggiornare, altro).
 - **Avvisi** (dipendenze, migrazioni lunghe su tabelle grandi, `RunPython` senza ritorno).
 - **Contenuto**: commit inclusi, raggruppati per argomento, già scritti come note di rilascio.
 

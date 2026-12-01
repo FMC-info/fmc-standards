@@ -20,7 +20,7 @@ Segui questi passi. Tieni la conversazione principale corta: il lavoro di lettur
 3. **Scrivere.** Per ogni fase lancia `fmc:backend` e/o `fmc:frontend` con le istruzioni della fase. Se i due lati sono indipendenti, lanciali in parallelo.
 4. **Testare.** Lancia `fmc:tester`. Se qualcosa fallisce, rimanda la correzione all'agente che ha scritto il codice e ritesta, finché è verde; **al massimo 3 giri**, poi fermati e riporta all'utente l'errore, cosa hai provato e cosa proponi.
 5. **Rivedere (attività invasive).** Se la fase tocca più file o app, migrazioni, autenticazione e permessi, pacchetti condivisi o produzione, lancia `fmc:reviewer` e fai correggere i problemi segnalati. Se le correzioni sono più di qualche riga, **rilancia il reviewer** sul diff corretto: una correzione può introdurre un problema nuovo.
-6. **Approvare.** Mostra all'utente il diff completo della fase (`git diff`) e una spiegazione breve del codice nuovo. Attendi l'approvazione.
+6. **Approvare.** Mostra all'utente il diff completo della fase (`git diff`) e una spiegazione breve del codice nuovo. Se la fase aggiunge, cambia o toglie un servizio in un container proprio, dillo esplicitamente: andrà installato sul server al prossimo rilascio (P12). Attendi l'approvazione.
 7. **Committare.** Dopo l'approvazione segui `/fmc:commit` per il commit della fase. Poi passa alla fase successiva.
 
 Se l'utente ha chiesto il **modo autonomo** (`workflow.md`, Q08): lavora su un ramo, fai il commit di ogni fase con test verdi senza fermarti per l'approvazione, e chiedi una sola approvazione finale prima di portare il ramo su `main`. Mai migrazioni distruttive, deploy, push su `main` o modifiche al `.env` in modo autonomo.

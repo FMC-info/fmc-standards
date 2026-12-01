@@ -2,10 +2,30 @@
 
 ## Immagini
 - Due immagini per progetto: `<progetto>-backend` e `<progetto>-frontend`. (P01)
-- Backend (`django/Dockerfile`): Python slim con versione fissata, utente non root, entrypoint (`clearsessions`); all'avvio `migrate`, `collectstatic` e gunicorn. (P02)
+- Backend (`django/Dockerfile`): Python slim con versione fissata, utente non root, senza `CMD`: avvia tutto `docker-entrypoint.sh` (modello in `templates/django/` del plugin), che fa `migrate`, `createcachetable`, `collectstatic` (saltabili con `RUN_MIGRATIONS=False`), `clearsessions` e poi il server dell'applicazione. Il compose del server non definisce né `command:` né `entrypoint:`. (P02)
+- **Server dell'applicazione** scelto nel `.env` con `APP_SERVER`: `gunicorn` (WSGI, `config.wsgi`, default) oppure `daphne` (ASGI, `config.asgi`, solo per WebSocket e Django Channels). Il server scelto sta in `requirements.txt` a versione fissata; se manca l'entrypoint si ferma con un messaggio chiaro. Cambiare server richiede solo il `.env` e un riavvio. `WEB_CONCURRENCY` (worker di gunicorn) e `APP_PORT` dal `.env`. La scelta si scrive nei Fatti di `PROGETTO.md`. (P13)
 - Frontend (`angular/Dockerfile`): due stadi, build con Node, poi solo i file compilati, copiati nel volume del nginx condiviso. (P03)
 - Registro privato `ghcr.io/fmc-info`. (P04)
 - Tag: data e ora + hash breve del commit, `AAAA-MM-GG-HHMM-<hash>` (es. `2026-11-29-0530-a1b2c3d`). (P05)
+
+## Servizi aggiuntivi di un sito
+Servizi che girano in un container proprio oltre a backend, frontend, nginx e PostgreSQL condivisi (es. Photon per bartolomeo, un motore di ricerca, una coda). (P12)
+- **Si dichiarano** nella tabella Servizi di `PROGETTO.md`: servizio, immagine con versione fissata, a cosa serve, istanza (del sito o condivisa sul server), dati e volumi, memoria e disco, variabili del `.env`, **stato in produzione**. Un servizio che non è nella tabella non si installa; un sito senza righe non ne ha.
+- **In qualunque momento**, non solo alla nascita del sito: il lavoro che introduce un servizio (o ne cambia l'immagine, o lo toglie) aggiorna nello stesso commit la riga di `PROGETTO.md` e gli script in `deploy/services/`. Il revisore lo controlla.
+- **Lo stato in produzione** dice cosa c'è davvero sul server, ed è ciò che il controllo prima del rilascio confronta con la tabella:
+  - `da installare`: dichiarato, non ancora sul server (lo scrive chi aggiunge il servizio o cambia l'immagine);
+  - `installato <immagine:versione> il <data>`: lo scrive `/fmc:rilascio` dopo che l'utente ha installato e il servizio risponde;
+  - `da togliere`: non serve più; la riga si cancella solo dopo che il container è stato tolto dal server.
+  Al rilascio si installa ogni riga `da installare` e ogni riga la cui versione installata è diversa da quella dichiarata, e si toglie ogni riga `da togliere`.
+- **Si installano con script nel repository**, in `deploy/services/<servizio>/`:
+  - `compose.yml`: il container, con immagine a versione fissata, rete del server, volumi con nome, limite di memoria, `restart: unless-stopped`;
+  - `install.sh`: crea volumi e dati iniziali (es. l'estratto di Photon per l'Italia) e avvia il container; si può rilanciare senza danni;
+  - `README.md`: requisiti (RAM, disco, tempo del primo avvio), come si aggiorna, come si toglie.
+  Script in inglese e LF (G09, G12). Per ora li lancia l'utente sul server, come `update-site.sh`.
+- **Il codice parla col servizio solo da `common/integrations/<servizio>/`** (D31), con le variabili del `.env` chiamate per integrazione e non per fornitore (`GEOCODER_ACT`, `GEOCODER_DRIVER=photon`, `GEOCODER_URL`, `GEOCODER_TIMEOUT`), scritte in `.env.example`. Indirizzo vuoto o servizio che non risponde: la funzione si spegne o mostra un avviso, il resto del sito funziona; il guasto si logga `S`.
+- **In sviluppo** il servizio si avvia in locale con lo stesso `compose.yml`, oppure resta spento (indirizzo vuoto): mai l'istanza di produzione (G07).
+- **Quando un secondo sito lo usa** diventa condiviso: una sola istanza sul server in `~/sites/shared-<servizio>/` (come `shared-nginx`), con gli script spostati in fmc-standards (`templates/services/<servizio>/`) e l'integrazione nel pacchetto `fmc-django` (I07, K03). I siti cambiano solo l'indirizzo nel `.env` (`GEOCODER_URL`) e la riga di `PROGETTO.md` (istanza condivisa).
+- Un servizio nuovo, tolto o con l'immagine cambiata si riporta nel rapporto prima del rilascio e si installa sul server **prima** del rilascio del codice che lo usa.
 
 ## Build e rilascio
 - GitHub Actions costruisce e pubblica le immagini quando si crea un tag `release-AAAA-MM-GG-HHMM` (es. `release-2026-12-01-1530`), solo con la CI verde. Le note di rilascio si scrivono dai commit dall'ultimo tag. Nessun token sul PC; `create_docker.cmd` va dismesso. (P06)

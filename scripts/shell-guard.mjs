@@ -81,7 +81,7 @@ if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(text)
 }
 
 // .claude/standards/ changes only by copying from the plugin (/fmc:standardizza, /fmc:aggiorna-standard).
-if (/\.claude\/standards\b/.test(text) && changesFiles(text) && !text.includes(`${pluginRoot}/rules`)) {
+if (/\.claude\/standards\b/.test(text) && changesFiles(text) && !text.includes(`${pluginRoot}/`)) {
   feedback('Blocked: .claude/standards/ is a copy of fmc-standards and is only refreshed from the plugin rules. Change the rule in fmc-standards, or record an exception in PROGETTO.md.');
 }
 

@@ -36,4 +36,4 @@ Righe I01-I07 della scheda Struttura. iubenda e tracker valgono per i siti pubbl
 - Mappe, video e altri iframe esterni restano bloccati da iubenda finché non c'è il consenso: al loro posto un riquadro con il pulsante per acconsentire. (I06)
 
 ## Ricerca degli indirizzi
-- Geocoding con Photon: integrazione in `common/integrations/geocoding/` (interfaccia + driver, D31) e campo di ricerca con suggerimenti in `@fmc/ui`. Nasce da bartolomeo; diventa comune quando serve a un secondo progetto, e da lì in poi si usa solo quella. (I07)
+- Geocoding con Photon: integrazione in `common/integrations/geocoding/` (interfaccia + driver, D31) e campo di ricerca con suggerimenti in `@fmc/ui`. Nasce da bartolomeo; diventa comune quando serve a un secondo progetto, e da lì in poi si usa solo quella. Photon è un servizio aggiuntivo: si dichiara e si installa come dice P12 di `production.md` (oggi solo in bartolomeo). (I07)

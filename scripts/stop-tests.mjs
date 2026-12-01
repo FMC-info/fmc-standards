@@ -1,6 +1,7 @@
 // Stop hook (rule H05): when Claude finishes a reply that changed files,
 // 1. runs the full ruff check (with fixes) on the changed Python files: unused imports and
 //    import order are checked here, once the work is complete, not at every edit;
+//    then check-rules.mjs on the changed files (Italian names, colors, any, ../ imports...);
 // 2. runs the whole Django test suite if anything under django/ changed;
 // 3. runs the Angular tests if anything under angular/ changed (code or configuration).
 // It waits while subagents are still running (their files are half written), never tests the
@@ -47,6 +48,13 @@ if (pyFiles.length) {
     runRetry(ruff, ['format', '--quiet', ...pyFiles], { cwd });
     if (!fix.ok && fix.output) failures.push(`ruff:\n${tail(fix.output, 40)}`);
   }
+}
+
+// 1b. Fast rule check on the changed files (check-rules.mjs, X02): only errors block.
+const rules = run(process.execPath, [path.join(import.meta.dirname, 'check-rules.mjs')], { cwd: root });
+if (!rules.ok && !rules.missing) {
+  const errors = rules.stdout.split(/\r?\n/).filter((line) => line.startsWith('ERROR')).join('\n');
+  failures.push(`Rule check (check-rules):\n${tail(errors, 40)}`);
 }
 
 // Skip the tests if this exact state was already tested successfully (after the fixes above).

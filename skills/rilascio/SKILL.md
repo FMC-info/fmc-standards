@@ -12,10 +12,15 @@ Regole: `.claude/standards/production.md` (P06-P11). Nessun passo verso il serve
 - Ramo `main`, `git status` pulito, `git fetch` e nessun commit da scaricare o da inviare. Se non è così, fermati.
 - Nome del sito e del dominio da `PROGETTO.md`.
 
-## 2. Rapporto dei rischi
-Lancia `fmc:release-checker` e mostra il rapporto all'utente così com'è.
+## 2. Rapporto dei rischi e controllo delle regole (H07)
+In parallelo:
+- `fmc:release-checker` (migrazioni, `.env`, servizi, dipendenze, CI);
+- `/fmc:verifica rilascio`: check-rules, test e un revisore per ogni area toccata dall'ultimo rilascio.
+
+Mostra all'utente i due rapporti così come sono. **Se `/fmc:verifica` riporta errori o problemi gravi, il rilascio si ferma qui**: proponi le correzioni con `/fmc:task` e rilancia `/fmc:rilascio` dopo. Gli avvisi li mostri e chiedi se procedere.
 - `NON PRONTO`: fermati e proponi le correzioni (con `/fmc:task`).
 - Variabili `.env` nuove: chiedi all'utente di aggiungerle al `.env` del server e aspetta la sua conferma.
+- Servizi aggiuntivi da installare, aggiornare o togliere (P12, dal rapporto): per ognuno scrivi all'utente il comando `deploy/services/<servizio>/install.sh` da lanciare sul server **prima** del rilascio e aspetta che ti confermi che il servizio risponde. Quelli `da togliere` si tolgono dopo il passo 7.
 - Attendi l'approvazione esplicita del rapporto.
 
 ## 3. Prova delle migrazioni sui dati di produzione (P08)
@@ -38,4 +43,4 @@ Per ora lo fa l'utente a mano. Scrivigli il comando esatto da lanciare su FMCpro
 - Se qualcosa non va: riporta cosa non risponde e prepara il comando per tornare all'immagine precedente (P11). Il backup del database si ripristina solo se tornare all'immagine precedente non basta, e solo su richiesta dell'utente.
 
 ## 8. Chiusura
-Aggiorna `HANDOFF.md` (data, tag del rilascio, cosa è andato in produzione, eventuali passi fatti a mano) e proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.
+Aggiorna `HANDOFF.md` (data, tag del rilascio, cosa è andato in produzione, eventuali passi fatti a mano) e lo **stato in produzione** della tabella Servizi di `PROGETTO.md`: `installato <immagine:versione> il <data>` per ogni servizio installato o aggiornato, riga cancellata per ogni servizio tolto. Poi proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.

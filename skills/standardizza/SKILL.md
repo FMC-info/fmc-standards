@@ -14,7 +14,7 @@ Porta il progetto corrente sotto le regole. Nulla viene modificato senza approva
 - Crea un ramo `fmc/standardizza` (`git switch -c fmc/standardizza`).
 
 ## 2. Regole nel progetto
-- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md` in `.claude/standards/` con Bash (`cp`), e scrivi in `.claude/standards/VERSION` la versione del plugin letta da `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`.
+- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs` in `.claude/standards/` con Bash (`cp`), e scrivi in `.claude/standards/VERSION` la versione del plugin letta da `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`.
 
 ## 3. File del progetto
 Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
@@ -23,9 +23,10 @@ Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
   - fatti del progetto (cliente, domini, servizi, scelte particolari) → vanno in `PROGETTO.md`;
   - regole che contraddicono gli standard → righe della tabella Scelte e deroghe di `PROGETTO.md`, da confermare con l'utente.
   Poi riscrivi i `CLAUDE.md` dal modello, sostituendo `{{PROJECT_NAME}}` con il nome del progetto e `{{STANDARDS_VERSION}}` con la versione delle regole.
-- **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`). Solo ciò che il codice non dice: niente elenchi di file, modelli o comandi.
+- **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (servizi aggiuntivi compresi: container in compose, script, variabili come `GEOCODER_URL`) (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`). Solo ciò che il codice non dice: niente elenchi di file, modelli o comandi.
 - **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/` (crea `__init__.py` se manca), senza sovrascrivere file esistenti con lo stesso nome. Lanciali: se falliscono, i problemi trovati vanno nel controllo di conformità (passo 4), non si correggono qui.
 - **`HANDOFF.md`**: se esiste ed è lungo, sposta lo storico in `docs/HISTORY.md` e lascia solo lo stato attuale.
+- **`.env.example` e avvio dell'immagine**: confronta `django/.env.example` con `${CLAUDE_PLUGIN_ROOT}/templates/django/.env.example` (struttura E04, interruttori `_ACT` E05) e `django/docker-entrypoint.sh` con il modello (`APP_SERVER`, P13): le differenze vanno nel controllo di conformità, non si correggono qui. Nel controllo entra anche ogni funzione standard che manca (E06: doppia chiave, Impostazioni, mail sistemistica, segreti cifrati), da aggiungere spenta.
 - **`.gitattributes`**: aggiungi `* text=auto eol=lf` e `*.sh eol=lf` se mancano.
 - **`.gitignore`**: aggiungi `.claude/visual-check/` se manca.
 - **`.claude/fmc.json`**: se i test del backend hanno bisogno di variabili particolari (per esempio `DB_ENGINE=` vuoto per usare SQLite al posto di PostgreSQL, come si vede dai comandi scritti nei vecchi `CLAUDE.md`), crealo con `{"djangoTestEnv": {"DB_ENGINE": ""}}`: lo usano i test lanciati a fine risposta. Con `"angularTests": false` i test Angular a fine risposta si spengono.

@@ -23,7 +23,7 @@ design/
 Se `design/reference/` non c'è, spiega all'utente cosa metterci e fermati. Un modello del brief è in `${CLAUDE_PLUGIN_ROOT}/templates/brief.md`: se manca, copialo in `design/brief.md` e chiedi all'utente di compilarlo (o raccogli le stesse informazioni in chat).
 
 ## 1. Domande
-Una volta sola, tutte insieme, solo ciò che non si ricava da `design/brief.md` e dall'HTML: cliente, dominio, tipo (sito pubblico, gestionale o entrambi), lingue (multilingua di default), integrazioni, **progetto di riferimento** (un progetto FMC già standardizzato: proponi quello con la versione delle regole più recente).
+Una volta sola, tutte insieme, solo ciò che non si ricava da `design/brief.md` e dall'HTML: cliente, dominio, tipo (sito pubblico, gestionale o entrambi), lingue (multilingua di default), integrazioni, servizi aggiuntivi in container propri (P12: per ognuno riga in `PROGETTO.md` e script in `deploy/services/`, o l'istanza condivisa se esiste già), **progetto di riferimento** (un progetto FMC già standardizzato: proponi quello con la versione delle regole più recente).
 
 ## 2. Piano dei contenuti (stop obbligatorio)
 Analizza l'HTML (sezioni in ordine, testi, immagini, form, meta e SEO) e compila `docs/content-plan.md` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/content-plan.md`. Per ogni sezione decidi, seguendo il brief:
@@ -40,10 +40,10 @@ Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mo
 - Scrivi in `PROGETTO.md`, sezione Fatti: "Parti generiche copiate da <progetto> (regole <versione>) il <data>; da sostituire con `fmc-django` / `@fmc/ui` quando esistono".
 
 ## 4. Progetto
-- **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` commentato, `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato. Poi le tabelle del piano dei contenuti, ognuna come in `/fmc:nuova-entita`.
+- **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/.env.example` (solo i blocchi che servono, E04-E05), `docker-entrypoint.sh` dal modello con il server scelto in `APP_SERVER` (P13), `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato. Tutte le funzioni standard predisposte e spente dove non servono (E06): doppia chiave con codice e passkey, `apps/system/settings/` con i segreti cifrati, mail sistemistica e posta dell'applicazione (D37, D38). Poi le tabelle del piano dei contenuti, ognuna come in `/fmc:nuova-entita`.
 - **Frontend** (`angular/`): `ng new` standalone, zoneless e strict seguendo le skill ufficiali di Angular, Tailwind v4 e (per i gestionali) PrimeNG, alias `@core` e `@shared`, `engines` + `.npmrc`, Vitest, i18n con sorgente italiano, proxy verso il backend.
 - **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/`.
-- **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole copiate in `.claude/standards/` con `VERSION`; `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
+- **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole e `check-rules.mjs` copiati in `.claude/standards/` con `VERSION`; `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
 
 ## 5. Grafica
 Lancia l'agente `fmc:stylist`, passandogli il percorso dello script di confronto `${CLAUDE_PLUGIN_ROOT}/scripts/visual-check.mjs`. Porta token, font, layout e sezioni da `design/reference/` e confronta gli screenshot fino a tre giri. Le sezioni DATABASE caricano i dati solo nel browser e si nascondono se vuote.

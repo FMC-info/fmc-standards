@@ -13,7 +13,8 @@ Prima di scrivere leggi `.claude/standards/django.md`, `general.md` e, se servon
 - Ogni cosa va nel posto indicato dalla tabella "Dove va ogni cosa". Prima di creare un'utilità o una base, verifica se esiste già in `common/` o nel pacchetto `fmc-django`.
 - Codice, nomi e docstring in inglese; commenti in italiano che spiegano il perché. Stringhe per l'utente in inglese dentro `_()`.
 - Le app non si importano fra loro: FK per stringa, scambi tramite segnali in `common/signals.py`.
-- Valori esterni solo da `.env` tramite `config/settings/`; aggiungi ogni nuova variabile a `.env.example` con un commento. Non leggere né scrivere il `.env`.
+- Valori esterni solo da `.env` tramite `config/settings/`; aggiungi ogni nuova variabile a `.env.example` nel blocco della sua area, con un commento su significato, default e valore di sviluppo/produzione (E04). Ogni funzione che si può spegnere ha il suo interruttore `<NOME>_ACT` (E05). Non leggere né scrivere il `.env`.
+- Se il lavoro introduce un servizio in un container proprio (es. Photon), ne cambia l'immagine o lo toglie: aggiorna nello stesso lavoro la tabella Servizi di `PROGETTO.md` (stato `da installare` o `da togliere`) e gli script in `deploy/services/<servizio>/` (P12 di `production.md`). Il codice lo chiama solo da `common/integrations/<servizio>/` e il sito funziona anche senza.
 - Migrazioni: `python manage.py makemigrations`, rileggi il file generato, poi `migrate` sul database di sviluppo. Fermati e chiedi prima di operazioni distruttive. Mai modificare una migrazione a mano.
 - Ogni tabella gestita scrive il log di creazione, modifica e cancellazione con gli aiuti di `common/logging/` (numeri 01-03), mai con chiamate scritte a mano.
 - Scrivi i test della parte che tocchi in `apps/<dominio>/tests/`, compresi i test dei permessi quando tocchi un endpoint.
