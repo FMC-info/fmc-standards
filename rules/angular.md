@@ -45,6 +45,7 @@
 ## HTTP e autenticazione
 - URL delle API relativi; in sviluppo il proxy li manda al backend. Niente `apiUrl` né `withCredentials`. (A14)
 - Nessun token nel frontend: sessione + protezione XSRF nativa di Angular. (A15)
+- **Richieste che si sovrappongono**: quando una richiesta nuova sostituisce la precedente (filtri, ricerca, cambio pagina o record, salvataggio seguito da ricarica), la precedente si annulla (`switchMap`, oppure un contatore che scarta le risposte vecchie): una risposta lenta non deve sovrascrivere quella più recente. (A18)
 - Errori HTTP gestiti da un interceptor globale; un callback di errore vuoto ha un commento che spiega il perché. (A16)
 - Guard funzionali nella cartella del tema (`core/auth/`), usate in `canActivate`. (A17)
 - Nel frontend nessuna password né chiave privata: il suo codice è pubblico. (F17)

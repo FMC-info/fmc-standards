@@ -26,7 +26,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 
 ## Finestre
 - Una sola finestra per tipo, in `shared/ui/`: conferma di cancellazione (con il numero di record collegati restituito dal `400` di `ProtectedError`), conferma `409`, dettaglio del record, dettaglio del log (`log-detail`). (U05)
-- `Esc` chiude e il focus torna al pulsante che l'ha aperta; si chiude anche con un clic fuori.
+- All'apertura il focus va dentro la finestra (sul primo campo o sul pulsante principale) e `Tab` non esce finché resta aperta (`<dialog>` con `showModal()` lo fa da solo). `Esc` chiude e il focus torna al pulsante che l'ha aperta; si chiude anche con un clic fuori. (U05)
 
 ## Menu laterale del gestionale
 - Una sola configurazione, accanto al componente del layout admin (es. `features/layouts/admin/admin-menu.config.ts`), con gruppi e voci (etichetta, icona, percorso, permesso richiesto). Il layout admin la legge; una voce senza permesso non si vede. (U06)

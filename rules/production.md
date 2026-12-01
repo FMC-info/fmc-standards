@@ -32,13 +32,18 @@ Servizi che girano in un container proprio oltre a backend, frontend, nginx e Po
 - I servizi di terze parti (Analytics, tracciamenti) non si caricano sulle pagine con un token nell'indirizzo.
 
 ## Build e rilascio
-- GitHub Actions costruisce e pubblica le immagini quando si crea un tag `release-AAAA-MM-GG-HHMM` (es. `release-2026-12-01-1530`), solo con la CI verde. Le note di rilascio si scrivono dai commit dall'ultimo tag. Nessun token sul PC; `create_docker.cmd` va dismesso. (P06)
+- GitHub Actions costruisce e pubblica le immagini quando si crea un tag `release-AAAA-MM-GG-HHMM` (es. `release-2026-12-01-1530`), solo con la CI verde. Le note di rilascio si scrivono dai commit dall'ultimo tag. Nessun token sul PC; `create_docker.cmd` va dismesso. Il workflow, prima di costruire, verifica che il commit del tag sia già su `main` (`git merge-base --is-ancestor "$GITHUB_SHA" origin/main`) e altrimenti si ferma: un tag messo per errore su un altro ramo non pubblica immagini né sposta `latest`. (P06)
 - `.env` solo sul server, permessi `600`, escluso dall'immagine (`.dockerignore`). (P07, G06)
 - Prima del deploy: immagini reali su un database temporaneo partendo dallo stato di produzione; migrazioni di dati quando servono. La prova si fa **sul server**: copia del database del sito in un database temporaneo, `migrate` con l'immagine nuova, esito, cancellazione del temporaneo. I dati personali non escono dal server e il PC non ha dati di produzione (G07). Finché lo script non c'è, la prova la fa l'utente a mano. (P08, Q05)
 - Rilascio con `update-site.sh` su FMCprod01: backup del database, scarica l'immagine, riavvia, controlla. Per ora lo lancia l'utente a mano; Claude prepara il comando, poi controlla il risultato. (P09)
 - **Ritorno indietro**: `update-site.sh` accetta il tag dell'immagine precedente. Le migrazioni restano compatibili con la versione precedente del codice (prima si aggiunge; la rimozione di campi e tabelle arriva in un rilascio successivo), così basta rimettere l'immagine vecchia senza toccare il database. Il ripristino del backup è l'ultima risorsa. (P11)
 - Il flusso si esegue con `/fmc:rilascio`; i comandi verso il server, il registro e i tag chiedono sempre conferma (H06) e non partono mai in modo autonomo (Q08).
 - Il controllo dopo il riavvio chiama `/api/health/` (deve rispondere `200` entro pochi tentativi); se non risponde lo script lo segnala e non considera il rilascio riuscito. (P10)
+
+## Header di sicurezza (P15)
+- Il file nginx del sito aggiunge a ogni risposta, comprese quelle dei file statici del frontend: `Content-Security-Policy` con almeno `frame-ancestors 'none'` (più `X-Frame-Options: DENY` per i browser vecchi), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security` sul blocco HTTPS. Così nessun altro sito può incorniciare le pagine (clickjacking) e il browser non indovina i tipi dei file.
+- La CSP completa (script, stili, font, immagini, connessioni) elenca solo le origini usate dalle integrazioni accese (iubenda, Google, mappe); si prova prima in `Content-Security-Policy-Report-Only` e si guarda la console del browser su tutte le pagine.
+- `add_header` dentro un `location` cancella quelli del blocco `server`: gli header si mettono in un file incluso (`include snippets/security-headers.conf`) in ogni `location` che ne aggiunge altri.
 
 ## Protezione del server
 - Il blocco degli IP malevoli vale per tutti i siti e sta sul server, prima di Django: `limit_req` di nginx (solo sugli URL delle azioni anonime: login, reset, contatti, registrazione) + fail2ban che legge i log di nginx e banna l'IP nel firewall. Il limite ai tentativi dentro Django resta per sito (`django.md`). (D22)

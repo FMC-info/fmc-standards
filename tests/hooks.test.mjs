@@ -209,6 +209,57 @@ test('shell-guard lets read-only agents use git -C and nested reading commands',
   }
 });
 
+test('shell-guard judges git flags by subcommand for read-only agents', () => {
+  const root = makeProject();
+  const reviewer = { agent_type: 'fmc:reviewer', agent_id: 'r1' };
+  // -M and -m mean "detect renames" and "show merges" for diff and log: reading.
+  for (const command of [
+    'git diff -M main...HEAD --stat',
+    'git log -m --oneline -5',
+    'git diff --find-renames main',
+    'git branch -a',
+    'git branch --contains main',
+    'git branch --show-current',
+    'git tag -l "release-*"',
+    'git remote -v',
+    'git config --get user.name',
+    'git config user.name',
+  ]) {
+    assert.equal(shell(root, command, reviewer).status, 0, command);
+  }
+  // Creating, renaming or deleting refs, changing remotes or settings, writing a file: blocked.
+  for (const command of [
+    'git branch -M main',
+    'git branch -d old',
+    'git branch newbranch',
+    'git tag release-2026-12-01-1200',
+    'git remote add other https://example.com/x.git',
+    'git config user.name x',
+    'git diff --output=patch.txt main',
+  ]) {
+    assert.equal(shell(root, command, reviewer).status, 2, command);
+  }
+});
+
+// --- read-guard.mjs --------------------------------------------------------------
+
+test('read-guard blocks reading the real .env with Read and Grep', () => {
+  const root = makeProject();
+  const read = (input) => runHook('read-guard.mjs', { tool_name: 'Read', tool_input: input }, root);
+  assert.equal(read({ file_path: path.join(root, 'django', '.env') }).status, 2);
+  assert.equal(read({ file_path: path.join(root, 'django', '.env.local') }).status, 2);
+  assert.equal(read({ file_path: path.join(root, 'django', '.env.example') }).status, 0);
+  assert.equal(read({ file_path: path.join(root, 'django', 'config', 'settings', 'base.py') }).status, 0);
+  for (const glob of ['**/*.env*', '.env', '*.env', '**/.env*', '{*.py,.env}']) {
+    assert.equal(read({ pattern: 'RECAPTCHA', glob }).status, 2, glob);
+  }
+  for (const glob of ['*.py', '**/*.ts', '.env.example', '!.env', '**/settings/*.py']) {
+    assert.equal(read({ pattern: 'RECAPTCHA', glob }).status, 0, glob);
+  }
+  assert.equal(read({ pattern: 'X', path: path.join(root, 'django', '.env') }).status, 2);
+  assert.equal(read({ pattern: 'X', path: path.join(root, 'django') }).status, 0);
+});
+
 test('shell-guard blocks bulk git add and commit -a', () => {
   const root = makeProject();
   for (const command of [

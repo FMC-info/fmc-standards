@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.3 (2026-12-01)
+Correzioni dalla verifica di fmcinfo con `/fmc:verifica main`. Solo ciò che vale per tutti i progetti.
+- **Lettura del `.env` bloccata anche per Read e Grep.** Un revisore aveva letto righe del `.env` con una ricerca Grep `**/*.env*`: i controlli coprivano solo la shell e le scritture. Nuovo `scripts/read-guard.mjs` (H08) e modello `templates/claude-settings.json` con le regole `permissions.deny` di Claude Code, aggiunte da `/fmc:standardizza`, `/fmc:nuovo-sito` e `/fmc:aggiorna-standard`.
+- **Agenti di sola lettura**: i flag git si giudicano per sottocomando. `git diff -M` (trova le rinomine) era bloccato come `git branch -M`; ora passa. Bloccati invece `git branch <nome>`, `git tag <nome>`, `git remote add`, `git config chiave valore` e `--output=`, che prima passavano.
+- `audit-log.md`, L10: password, hash, token, chiavi e campi cifrati esclusi sempre dal log, anche se il modello non li elenca, con un test.
+- `auth.md`: nuove AU06 (chi non è superuser non tocca i superuser; nessuno disattiva sé stesso) e AU07 (email unica senza distinguere maiuscole); limite di tentativi su cambio password e reset per email.
+- `django.md`: D22 (scope `THROTTLE_PASSWORD_CHANGE`, `THROTTLE_PASSWORD_RESET_IP`, `THROTTLE_PASSWORD_RESET_EMAIL`), D24 (renderer deciso da `prod.py`/`dev.py`, mai da `DEBUG`), D26 (oggetto delle email senza a capo), D29 (migrazioni di dati solo con `apps.get_model()`), nuove D39 (scritture su più tabelle in `transaction.atomic`, con test) e D40 (numeri progressivi senza doppioni).
+- `config.md`, E05: le chiavi di una funzione sono obbligatorie solo se è accesa.
+- `integrations.md`: I03 (alla prova del consenso solo nome, email e caselle) e I04 (tracker solo sul sito pubblico, mai in area riservata, gestionale e pagine dell'account).
+- `production.md`: P06 (il rilascio parte solo se il commit del tag è su `main`) e nuova P15 (header di sicurezza nel file nginx del sito, CSP compresa).
+- `quality.md`, Q02: CI con `permissions: contents: read`, action fissate allo SHA, `check --deploy` sui settings di produzione; build Angular che fallisce se manca una traduzione.
+- `angular.md`, nuova A18: una richiesta nuova annulla la precedente. `ui.md`, U05: il focus entra nella finestra e resta dentro.
+
 ## 0.7.2 (2026-12-01)
 - `workflow.md`, nuova Q14: i fermi dell'utente ("aspetta", "non inviare", "non unire su main") si scrivono subito nella sezione In attesa di `HANDOFF.md`. `/fmc:task`, `/fmc:commit` e `/fmc:rilascio` la leggono prima di ogni push, unione o rilascio. Motivo: in fmcinfo un "aspetta" dato in una conversazione non era noto alla successiva, e i commit sono stati inviati.
 - `audit-log.md`, L10: si oscurano anche i dati derivati, cioè i campi che contengono un dato oscurato in altra forma (link della mappa con le coordinate, URL con l'indirizzo).
