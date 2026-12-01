@@ -42,7 +42,7 @@ Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mo
 ## 4. Progetto
 - **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/.env.example` (solo i blocchi che servono, E04-E05), `docker-entrypoint.sh` dal modello con il server scelto in `APP_SERVER` (P13), `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato. Tutte le funzioni standard predisposte e spente dove non servono (E06): doppia chiave con codice e passkey, `apps/system/settings/` con i segreti cifrati, mail sistemistica e posta dell'applicazione (D37, D38). Poi le tabelle del piano dei contenuti, ognuna come in `/fmc:nuova-entita`.
 - **Frontend** (`angular/`): `ng new` standalone, zoneless e strict seguendo le skill ufficiali di Angular, Tailwind v4 e (per i gestionali) PrimeNG, alias `@core` e `@shared`, `engines` + `.npmrc`, Vitest, i18n con sorgente italiano, proxy verso il backend.
-- **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/`.
+- **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/`: in un progetto nuovo devono essere tutti verdi.
 - **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole e `check-rules.mjs` copiati in `.claude/standards/` con `VERSION`; `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
 
 ## 5. Grafica

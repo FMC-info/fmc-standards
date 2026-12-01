@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1 (2026-12-01)
+Correzioni trovate da `/fmc:aggiorna-standard` su fmcinfo.
+- `test_translations.py`: non controlla più i `.po` della lingua sorgente (inglese, G02), dove `msgstr` vuoto è normale perché Django mostra la `msgid`. Su fmcinfo dava 304 falsi errori.
+- `test_permissions.py`: accetta anche `get_permissions()`, cioè il permesso che dipende dall'azione (lettura ai clienti, scrittura allo staff), e ignora le viste di DRF come la radice di `DefaultRouter`. Prima dava 5 falsi errori.
+- `/fmc:aggiorna-standard` e `/fmc:standardizza` lanciano i test delle regole prima di copiarli:
+  - si copiano solo i verdi;
+  - un test rosso per violazioni vere diventa un punto del piano, da aggiungere nel commit che le corregge;
+  - un test rosso senza violazioni vere è un difetto del modello e si segnala.
+
 ## 0.6.0 (2026-12-01)
 - **Controllo veloce delle regole** (`scripts/check-rules.mjs`, X02). Controlla senza intelligenza artificiale, in pochi secondi:
   - nomi italiani nel codice Python e TypeScript;
