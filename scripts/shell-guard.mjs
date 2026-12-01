@@ -38,6 +38,51 @@ function segments(line) {
     .filter(Boolean);
 }
 
+/**
+ * Split out command substitutions: returns the command with every $(...) and `...` replaced by a
+ * placeholder, plus the inner commands (nested ones included), so each can be checked on its own.
+ */
+function substitutions(line) {
+  const inner = [];
+  let outer = '';
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '$' && line[i + 1] === '(') {
+      let depth = 1;
+      let j = i + 2;
+      while (j < line.length && depth) {
+        if (line[j] === '(') depth++;
+        else if (line[j] === ')') depth--;
+        j++;
+      }
+      const body = line.slice(i + 2, j - 1);
+      const nested = substitutions(body);
+      inner.push(nested.outer, ...nested.inner);
+      outer += 'SUBST';
+      i = j - 1;
+    } else if (line[i] === '`') {
+      const j = line.indexOf('`', i + 1);
+      if (j === -1) break;
+      inner.push(line.slice(i + 1, j));
+      outer += 'SUBST';
+      i = j;
+    } else {
+      outer += line[i];
+    }
+  }
+  return { outer, inner };
+}
+
+/** The git subcommand, skipping global options and their values (git -C dir diff -> diff). */
+function gitSubcommand(words) {
+  const withValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    if (withValue.has(w)) i++;
+    else if (!w.startsWith('-')) return w.replace(/^["']|["']$/g, '').toLowerCase();
+  }
+  return '';
+}
+
 /** Output redirection to a file (2>&1 and >/dev/null are fine). */
 const writesFile = (s) => /(^|[^0-9&])>{1,2}\s*(?!&|\/dev\/null|\$null|nul\b)[^\s]/i.test(s.replace(/\d?>&\d/g, ''));
 
@@ -52,18 +97,20 @@ const READ_COMMANDS = new Set([
   'get-childitem', 'gci', 'get-content', 'gc', 'select-string', 'get-item', 'measure-object', 'select-object',
   'format-table', 'format-list', 'where-object', 'sort-object', 'test-path', 'resolve-path', 'get-location',
 ]);
-const READ_GIT = new Set(['diff', 'log', 'show', 'status', 'ls-files', 'grep', 'blame', 'rev-parse', 'describe', 'shortlog', 'cat-file', 'ls-tree', 'branch', 'tag', 'remote', 'config']);
+const READ_GIT = new Set(['diff', 'log', 'show', 'status', 'ls-files', 'grep', 'blame', 'rev-parse', 'describe', 'shortlog', 'cat-file', 'ls-tree', 'branch', 'tag', 'remote', 'config', 'merge-base', 'rev-list', 'name-rev', 'for-each-ref', 'diff-tree', 'whatchanged']);
 
 if (READ_ONLY_AGENTS.test(agent)) {
   const refuse = (why) =>
     feedback(`Blocked: ${agent} is read-only and may run only reading commands (${why}). Report what you need instead of running it.`);
-  if (/\$\(|`/.test(command)) refuse('no command substitution');
-  for (const segment of segments(command)) {
+  // Command substitutions are fine when what they run is itself a reading command
+  // (git diff $(git merge-base main HEAD)): every inner command goes through the same checks.
+  const { outer, inner } = substitutions(command);
+  for (const segment of [outer, ...inner].flatMap(segments)) {
     const words = segment.replace(/^\s*(?:[A-Za-z_]\w*=\S*\s+)*/, '').split(/\s+/);
-    const name = (words[0] || '').toLowerCase().replace(/^.*[\\/]/, '');
+    const name = (words[0] || '').toLowerCase().replace(/^.*[\\/]/, '').replace(/^["']|["']$/g, '');
     if (writesFile(segment)) refuse('no output redirection to files');
     if (name === 'git') {
-      const sub = (words.find((w, i) => i > 0 && !w.startsWith('-')) || '').toLowerCase();
+      const sub = gitSubcommand(words);
       const mutating = /\s(-d|-D|-m|-M|--delete|--move|--set-upstream|--unset|--add)\b/.test(segment) || /config\s+(?!--get|--list|-l)\S/.test(segment);
       if (!READ_GIT.has(sub) || mutating) refuse(`git ${sub || ''} is not a reading command`.trim());
       continue;
@@ -81,8 +128,26 @@ if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(text)
 }
 
 // .claude/standards/ changes only by copying from the plugin (/fmc:standardizza, /fmc:aggiorna-standard).
-if (/\.claude\/standards\b/.test(text) && changesFiles(text) && !text.includes(`${pluginRoot}/`)) {
-  feedback('Blocked: .claude/standards/ is a copy of fmc-standards and is only refreshed from the plugin rules. Change the rule in fmc-standards, or record an exception in PROGETTO.md.');
+// Checked command by command: reading the folder is always fine, and the plugin path elsewhere in
+// the line does not unlock a write.
+const STANDARDS = /\.claude\/standards\b/;
+for (const segment of segments(text)) {
+  if (!STANDARDS.test(segment)) continue;
+  const words = segment.split(/\s+/).filter((w) => w && !w.startsWith('-'));
+  const name = (words[0] || '').toLowerCase();
+  const redirectTarget = segment.match(/(?:^|[^0-9&])>{1,2}\s*(\S+)/)?.[1] || '';
+  let writes = STANDARDS.test(redirectTarget);
+  if (['cp', 'copy-item', 'mv', 'move-item', 'install'].includes(name)) {
+    const target = words[words.length - 1];
+    const sources = words.slice(1, -1);
+    const fromPlugin = ['cp', 'copy-item', 'install'].includes(name) && sources.length > 0 && sources.every((s) => s.replace(/^["']|["']$/g, '').startsWith(`${pluginRoot}/`));
+    writes = writes || (STANDARDS.test(target) && !fromPlugin) || (name.startsWith('m') && sources.some((s) => STANDARDS.test(s)));
+  } else if (WRITE_COMMANDS.test(segment) && !/^(cat|head|tail|grep|rg|ls|find|diff|wc|node|less|more|type|get-content)$/.test(name)) {
+    writes = true;
+  }
+  if (writes) {
+    feedback('Blocked: .claude/standards/ is a copy of fmc-standards and is only refreshed by copying from the plugin (cp <plugin>/rules/... .claude/standards/). Change the rule in fmc-standards, or record an exception in PROGETTO.md.');
+  }
 }
 
 // Committed migrations are never edited by hand (D29).
@@ -111,6 +176,11 @@ for (const segment of segments(text)) {
 }
 
 // --- 4. Git ------------------------------------------------------------------------------
+// Files go into a commit one by one, named in the command (Q03): not from a list built by another
+// command (xargs, $(...)), and not with commit -a, which takes every changed tracked file.
+if (/\bxargs\b[^|;&]*\bgit\b[^|;&]*\badd\b/.test(text) || /\bgit\s+(?:-C\s+\S+\s+)?add\b[^|;&]*(\$\(|`)/.test(text)) {
+  feedback('Blocked: name the files in git add one by one, the same ones you listed to the user (Q03). A list built by another command (xargs, $(...)) can pick up files nobody reviewed.');
+}
 for (const segment of segments(text)) {
   if (!/^\s*git\b/.test(segment)) continue;
   const args = segment.replace(/^\s*git\s+(?:-C\s+\S+\s+|-c\s+\S+\s+)*/, '');
@@ -133,6 +203,9 @@ for (const segment of segments(text)) {
     if (/\b(main|master)\b/.test(args) || (!/\s\S+\s+\S+/.test(` ${args.slice(4)}`) && /^(main|master)$/.test(current))) {
       ask('Push to main: confirm that the user approved this change for main.');
     }
+  }
+  if (/^commit\b/.test(args) && /\s(--all\b|-(?!-)[A-Za-z]*a[A-Za-z]*\b)/.test(` ${args.replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""')}`)) {
+    feedback('Blocked: git commit -a takes every changed file. Add the files one by one with git add, then commit (Q03).');
   }
   if (/^commit\b/.test(args)) {
     const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;

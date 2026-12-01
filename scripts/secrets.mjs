@@ -16,18 +16,22 @@ export const SECRET_PATTERNS = [
   [/\bAIza[0-9A-Za-z_-]{35}\b/, 'Google API key'],
 ];
 
+// NAME = "value" / NAME: 'value' (code, YAML, JSON) and NAME=value without quotes at the start of a
+// line or after export (.env-like files, shell commands, Dockerfiles).
 const ASSIGNMENT = new RegExp(String.raw`\b(${SECRET_NAME})\s*[:=]\s*['"]([^'"\s]{8,})['"]`, 'g');
+const UNQUOTED = new RegExp(String.raw`(?:^|\n|;|&&|['"]|\bexport\s+|\bENV\s+|\bset\s+)\s*(${SECRET_NAME})=([^\s'"#;&|$()[\]{}]{12,})(?=\s|$|['"])`, 'g');
+
+// Values that are clearly fake or that read the real value from somewhere else.
+const NOT_A_SECRET = /^(config|env|os\.|process\.|\$|\{|<|%|xxx|changeme|your[-_])|(^|[-_.])(ci|test|tests|testing|dummy|fake|example|sample|placeholder|not-?a-?real|cambia|genera|password|passwd|secret|token|chiave)([-_.]|$)/i;
 
 /** Return the label of the first secret found in the text, or null. */
 export function findSecret(text) {
   for (const [pattern, label] of SECRET_PATTERNS) {
     if (pattern.test(text)) return label;
   }
-  for (const match of String(text).matchAll(ASSIGNMENT)) {
+  for (const match of [...String(text).matchAll(ASSIGNMENT), ...String(text).matchAll(UNQUOTED)]) {
     const [, name, value] = match;
-    if (PUBLIC_NAME.test(name)) continue;
-    // Values that read settings or placeholders are not secrets.
-    if (/^(config|env|os\.|process\.|\$\{|<|xxx|changeme|your[-_])/i.test(value)) continue;
+    if (PUBLIC_NAME.test(name) || NOT_A_SECRET.test(value)) continue;
     return 'hard-coded secret';
   }
   return null;

@@ -48,7 +48,11 @@ def imported_names(tree: ast.AST):
             if name in DYNAMIC_LOOKUPS:
                 for arg in node.args:
                     if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                        yield f"apps.{arg.value}" if name in {"get_model", "get_app_config", "get_registered_model"} else arg.value
+                        yield (
+                            f"apps.{arg.value}"
+                            if name in {"get_model", "get_app_config", "get_registered_model"}
+                            else arg.value
+                        )
 
 
 class AppDependenciesTest(SimpleTestCase):

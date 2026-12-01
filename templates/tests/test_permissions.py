@@ -39,6 +39,10 @@ def is_project_view(view_class) -> bool:
 class ExplicitPermissionsTest(SimpleTestCase):
     def test_every_api_view_declares_permission_classes(self):
         missing = sorted(
-            {f"{route} -> {cls.__module__}.{cls.__name__}" for route, cls in views(get_resolver().url_patterns) if is_project_view(cls) and not declares_permissions(cls)}
+            {
+                f"{route} -> {cls.__module__}.{cls.__name__}"
+                for route, cls in views(get_resolver().url_patterns)
+                if is_project_view(cls) and not declares_permissions(cls)
+            }
         )
         self.assertEqual(missing, [], "Views without explicit permission_classes (D14)")

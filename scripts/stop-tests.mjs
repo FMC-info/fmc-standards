@@ -1,7 +1,8 @@
 // Stop hook (rule H05): when Claude finishes a reply that changed files,
 // 1. runs the full ruff check (with fixes) on the changed Python files: unused imports and
 //    import order are checked here, once the work is complete, not at every edit;
-//    then check-rules.mjs on the changed files (Italian names, colors, any, ../ imports...);
+//    the same for ESLint on the changed Angular files, then check-rules.mjs on the changed files
+//    (Italian names, colors, any, ../ imports...);
 // 2. runs the whole Django test suite if anything under django/ changed;
 // 3. runs the Angular tests if anything under angular/ changed (code or configuration).
 // It waits while subagents are still running (their files are half written), never tests the
@@ -48,6 +49,14 @@ if (pyFiles.length) {
     runRetry(ruff, ['format', '--quiet', ...pyFiles], { cwd });
     if (!fix.ok && fix.output) failures.push(`ruff:\n${tail(fix.output, 40)}`);
   }
+}
+
+// 1a. ESLint on the changed Angular files (fixes first, then what is left): errors block, warnings not.
+const lintFiles = existing.filter((f) => /^angular\/src\/.*\.(ts|html)$/.test(f)).map((f) => path.join(root, f));
+const eslintBin = path.join(root, 'angular', 'node_modules', '.bin', isWindows ? 'eslint.cmd' : 'eslint');
+if (lintFiles.length && existsSync(eslintBin)) {
+  const lint = runRetry(eslintBin, ['--fix', ...lintFiles], { cwd: path.join(root, 'angular') });
+  if (!lint.ok && !lint.missing && lint.output) failures.push(`eslint:\n${tail(lint.output, 40)}`);
 }
 
 // 1b. Fast rule check on the changed files (check-rules.mjs, X02): only errors block.

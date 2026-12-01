@@ -14,6 +14,7 @@ Non modifichi file e non lanci nulla verso il server. Con Bash usi solo comandi 
 2. **Cosa entra.** `git log --oneline <tag>..HEAD` e `git diff --stat <tag>..HEAD`.
 3. **Migrazioni.** Elenca le migrazioni nuove (`git diff --name-only <tag>..HEAD -- '*/migrations/*.py'`). Per ognuna:
    - operazioni distruttive (`RemoveField`, `DeleteModel`, `AlterField` che restringe o rende obbligatorio senza default, `RunSQL`, `RunPython` senza `reverse_code`);
+   - migrazioni **irreversibili** (`RunPython`/`RunSQL` senza operazione inversa, o con `migrations.RunPython.noop` come inversa di una modifica ai dati): partono da sole all'avvio dell'immagine, quindi sono un **bloccante finché l'utente non conferma il backup** del database di produzione;
    - compatibilità con la versione precedente (P11): un campo rimosso in questo rilascio deve essere già inutilizzato dal codice del rilascio precedente;
    - `makemigrations --check --dry-run` deve dire che non manca nulla.
 4. **Variabili `.env`.** `git diff <tag>..HEAD -- '*.env.example'`: elenca le chiavi nuove o rinominate. Vanno aggiunte al `.env` del server **prima** del rilascio: scrivilo in grassetto.

@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.7.0 (2026-12-01)
+Correzioni dal rapporto della sessione che ha fatto le fasi 3-11 di fmcinfo: solo quello che vale per tutti i progetti.
+
+**Controllo dei comandi** (`shell-guard`)
+- Gli agenti di sola lettura possono usare `git -C <cartella>` e i comandi annidati che leggono (`git diff $(git merge-base main HEAD)`). Prima venivano bloccati, e il revisore rivedeva i file senza sapere cosa era cambiato.
+- Bloccati `xargs git add`, `git add $(...)` e `git commit -a`/`--all`, che aggiravano il divieto di `git add -A`.
+- `.claude/standards/` si controlla comando per comando:
+  - ammessi la lettura e la copia dal plugin;
+  - il percorso del plugin citato altrove nella riga non sblocca più una scrittura;
+  - leggere la cartella insieme ad altro non viene più bloccato.
+- Segreti riconosciuti anche senza virgolette (`SECRET_KEY=...` in file `.env`, shell, `ENV` dei Dockerfile). I valori evidentemente finti (`ci-not-a-real-secret`, `password_db`) non vengono segnalati. Nessun falso allarme su fmcinfo e bartolomeo.
+
+**Hook e modelli**
+- A ogni modifica Angular solo correzione automatica ed errori di sintassi; il lint completo dei file cambiati a fine risposta, come per Python. Prima venivano segnalati gli import non ancora usati a metà lavoro.
+- `docker-entrypoint.sh`: log di accesso di gunicorn senza query string e senza referer, perché il token del reset finiva nei log (trovato da fmcinfo). Nuova regola P14, che vale anche per nginx.
+- Nuovo modello `templates/django/ruff.toml` (D35): i test delle regole lo rispettano, e la CI del plugin li controlla con la stessa versione di ruff dei progetti.
+- `fmc:auditor` consegna sempre il rapporto completo, mai solo un riassunto.
+- `/fmc:aggiorna-standard` ricorda di riavviare Claude Code dopo l'aggiornamento.
+
+**Regole chiarite**
+- Q08/Q09: piano e domande aperte si approvano prima della fase 1 **anche in modo autonomo**. Le domande le chiude l'utente, e una domanda nuova a metà lavoro ferma il lavoro.
+- Q10: un'asserzione resa falsa da una scelta approvata si aggiorna e si elenca. È vietato adattare il codice a un test vecchio o indebolire un test.
+- Q12: per permessi e protezioni la prova del test si fa con `mock.patch`, senza modificare il file.
+- Q03: i file si aggiungono uno per uno, mai con un elenco prodotto da un altro comando.
+- D19: ogni lista dell'API ha un ordinamento totale che finisce con `pk`.
+- I test non leggono il `.env`.
+- Migrazioni irreversibili: il release-checker le segnala come bloccanti finché l'utente non conferma il backup.
+- `/fmc:task`:
+  - ogni fase con codice passa dal revisore, a cui si passa il comando esatto del diff;
+  - non si modificano file mentre tester e revisore lavorano;
+  - la sessione principale controlla con `git diff` quello che gli agenti dicono dei test.
+- Il revisore controlla anche i dati personali nei log, l'ordinamento delle liste, i test che leggono il `.env` e i token nei log.
+
+**Decisioni del 01/12/2026** (risposte Q18-Q20)
+- `ui.md`, U12/U13: dati aziendali con doppia fonte. Il backend genera un JSON e il prerender li scrive nell'HTML statico (footer, note legali, JSON-LD); l'API li aggiorna a runtime. La P.IVA è sempre presente, anche se l'API non risponde.
+- `audit-log.md`, L01: `log_event()` invia il segnale `audit_event`, e l'app dei log salva la riga nella stessa transazione. `common` non importa più il modello dei log (D02).
+- `auth.md`, nuova AU05: token di reset, verifica e attivazione nel frammento dell'URL (`#uid=…&token=…`). Non arriva mai al server, quindi non finisce né nei log né nel referer.
+
+Test degli hook: 43.
+
 ## 0.6.2 (2026-12-01)
 - `general.md`, G02: `makemessages` sempre con `--no-location --no-obsolete`, così i `.po` cambiano solo quando cambia un testo e non quando si rigenerano da Windows o da Linux (in fmcinfo: 348 righe di rumore per file per un solo messaggio). Script per Windows e per Linux con le stesse opzioni; contesto dei testi ambigui con `pgettext`.
 - `shell-guard` (H06): `update-site.sh` chiede conferma solo quando viene eseguito (`./update-site.sh`, `bash`, `sh`, `sudo`, oppure via `ssh`), non quando si cerca, si elenca o si legge (`find -name update-site.sh`, `cat`, `grep`). Era un falso allarme durante la fase 11 di fmcinfo.

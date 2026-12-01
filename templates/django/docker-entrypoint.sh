@@ -39,10 +39,14 @@ fi
 
 case "$server" in
     gunicorn)
+        # Access log without query string (%(q)s, %(r)s) and without referer (%(f)s): links such as
+        # the password reset carry a token, and it must never reach a log (rule P14).
         exec gunicorn config.wsgi:application --bind "0.0.0.0:$port" \
-            --workers "${WEB_CONCURRENCY:-3}" --access-logfile -
+            --workers "${WEB_CONCURRENCY:-3}" --access-logfile - \
+            --access-logformat '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s %(L)ss "%(a)s"'
         ;;
     daphne)
+        # Daphne writes an access log only with --access-log, which is not set: nothing to filter.
         exec daphne --bind 0.0.0.0 --port "$port" --proxy-headers config.asgi:application
         ;;
     *)

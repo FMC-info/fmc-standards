@@ -81,6 +81,7 @@ Per un sito nuovo, nella cartella `design/` aggiungi anche `brief.md` (sezioni f
 - **Dopo ogni modifica**: ruff formatta il file Python e segnala solo gli errori di sintassi; eslint sistema i file Angular. Import inutilizzati e ordine degli import si controllano a fine risposta, così un import scritto prima del suo uso non viene cancellato.
 - **Alla fine di ogni risposta**: se ha modificato file, `ruff check --fix` sui file Python cambiati, il controllo veloce delle regole (`check-rules`: nomi italiani, colori scritti a mano, `any`, import con `../`...), poi tutta la suite di test Django (per qualunque modifica in `django/`) e i test Angular (per qualunque modifica in `angular/`, configurazione compresa). Se falliscono, Claude continua finché non li sistema o ti spiega perché falliscono. Finché un agente sta ancora lavorando i test aspettano.
 - **Verso la produzione**: creare o inviare un tag, `ssh`/`scp` verso il server, `update-site.sh` e `docker push` ti chiedono sempre conferma.
+- **Dopo un aggiornamento del plugin** chiudi e riapri Claude Code: gli script nuovi valgono subito, ma comandi e agenti restano quelli caricati all'apertura della sessione.
 - **All'apertura**: le skill di Angular si aggiornano una volta al giorno; se le regole del progetto sono vecchie, Claude te lo dice.
 
 I controlli di stile e i test partono solo nei progetti già standardizzati.

@@ -75,6 +75,7 @@
 - Filtri con `filter_map` dichiarativo; booleani come `1`/`0`. (D16)
 - `url_path` delle `@action` con i trattini (`reset-password`). (D18)
 - Paginazione con envelope `{count, results}`; metadata `OPTIONS` con le choices delle FK. (D19)
+- Ogni lista dell'API ha un **ordinamento totale**, che finisce con `pk` (es. `('-year', 'pk')`): senza, due righe con lo stesso valore possono scambiarsi fra una pagina e l'altra, e un record si ripete o sparisce. (D19)
 - Gestore delle eccezioni comune: `400` per `ValidationError` e `ProtectedError` (con il numero di record collegati), `409` per le richieste di conferma, log di ogni esito. (D20)
 - In produzione solo `JSONRenderer`. (D24)
 - Throttling DRF con scope per vista e rate da `.env`; contatori nella cache su tabella del database del sito (`DatabaseCache`), mai condivisa fra siti. La tabella si crea con `createcachetable`, lanciato dall'entrypoint e nella preparazione dei test. Obbligatorio su ogni vista `AllowAny` che accetta scritture (login, reset password, contatti, registrazione). (D22)

@@ -94,6 +94,14 @@ test('guard allows fake passwords in test helpers and factories', () => {
   }
 });
 
+test('guard blocks unquoted secrets in files but not fake values', () => {
+  const root = makeProject();
+  const file = path.join(root, 'deploy/services/photon/compose.env');
+  assert.equal(runHook('guard.mjs', { tool_input: { file_path: file, content: 'API_TOKEN=a8F3kd92jf83kd0s9d8f\n' } }, root).status, 2);
+  const ci = path.join(root, '.github/workflows/ci.yml');
+  assert.equal(runHook('guard.mjs', { tool_input: { file_path: ci, content: 'env:\n  SECRET_KEY: "ci-not-a-real-secret"\n' } }, root).status, 0);
+});
+
 test('guard blocks camelCase secrets in TypeScript but not public site keys', () => {
   const root = makeProject();
   const file = path.join(root, 'angular/src/app/core/config.ts');
@@ -184,9 +192,68 @@ test('shell-guard keeps read-only agents to reading commands', () => {
   assert.equal(shell(root, 'python manage.py migrate', { agent_type: 'fmc:backend' }).status, 0);
 });
 
+test('shell-guard lets read-only agents use git -C and nested reading commands', () => {
+  const root = makeProject();
+  const reviewer = { agent_type: 'fmc:reviewer', agent_id: 'r1' };
+  for (const command of [
+    'git -C django diff main --stat',
+    'git --no-pager diff main...HEAD',
+    'git diff $(git merge-base main HEAD) --stat',
+    'git diff "$(git merge-base main HEAD)"..HEAD -- django/ | head -200',
+    'git log --oneline $(git describe --tags --abbrev=0 --match "release-*")..HEAD',
+  ]) {
+    assert.equal(shell(root, command, reviewer).status, 0, command);
+  }
+  for (const command of ['git diff $(rm -rf django)', 'cat $(python manage.py shell -c "x")', 'git -C django checkout -b x']) {
+    assert.equal(shell(root, command, reviewer).status, 2, command);
+  }
+});
+
+test('shell-guard blocks bulk git add and commit -a', () => {
+  const root = makeProject();
+  for (const command of [
+    'git status --porcelain | cut -c4- | xargs git add',
+    'git diff --name-only | xargs -I{} git add {}',
+    'git add $(git diff --name-only)',
+    'git commit -am "phase 8"',
+    'git commit --all -m "x"',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+  for (const command of ['git add django/a.py angular/src/b.ts', 'git commit -m "add a feature"', 'git commit --amend --no-edit']) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+});
+
+test('shell-guard checks .claude/standards command by command', () => {
+  const root = makeProject();
+  const plugin = path.resolve(scripts, '..').split(path.sep).join('/');
+  // Allowed: reading, and copying from the plugin.
+  for (const command of [
+    'cat .claude/standards/django.md && sed -i "s/a/b/" django/apps/crm/models.py',
+    'node .claude/standards/check-rules.mjs --all > /tmp/report.txt',
+    `cp ${plugin}/rules/django.md .claude/standards/`,
+    'cp .claude/standards/django.md /tmp/',
+  ]) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  // Blocked: writing there, even with the plugin path somewhere else in the line.
+  for (const command of [
+    `ls ${plugin}/rules; sed -i "s/a/b/" .claude/standards/django.md`,
+    'echo x >> .claude/standards/django.md',
+    'cp /tmp/django.md .claude/standards/',
+    'rm .claude/standards/ui.md',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+});
+
 test('shell-guard blocks secrets typed into a command', () => {
   const root = makeProject();
   assert.equal(shell(root, 'export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789').status, 2);
+  assert.equal(shell(root, "printf 'SECRET_KEY=8f3kd92jf83kd0s9d8f7g6h5j4k3\\n' > django/config/local.env").status, 2);
+  assert.equal(shell(root, 'export DB_PASSWORD=Sup3rS3cretPassw0rd').status, 2);
+  assert.equal(shell(root, 'SECRET_KEY=ci-not-a-real-secret python manage.py test').status, 0);
 });
 
 // --- stop-tests.mjs: Django --------------------------------------------------------
@@ -338,6 +405,35 @@ test('stop-tests removes unused imports once the reply is finished', (t) => {
   assert.doesNotMatch(readFileSync(path.join(root, 'django/apps/crm/models.py'), 'utf8'), /import os/);
 });
 
+// --- ESLint on Angular files ----------------------------------------------------------
+
+function fakeEslint(root, output, code) {
+  const bin = path.join(root, 'angular', 'node_modules', '.bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, 'eslint.js'), `console.log(${JSON.stringify(output)}); process.exit(${code});\n`);
+  writeFileSync(path.join(bin, 'eslint'), `#!/bin/sh\nexec node "$(dirname "$0")/eslint.js" "$@"\n`, { mode: 0o755 });
+  writeFileSync(path.join(bin, 'eslint.cmd'), '@node "%~dp0eslint.js" %*\r\n');
+}
+
+test('post-edit does not report an unused import in Angular, only a syntax error', () => {
+  const root = makeProject();
+  write(root, 'angular/src/app/app.ts', "import { x } from '@shared/x';\n");
+  fakeEslint(root, "app.ts\n  1:10  error  'x' is defined but never used  @typescript-eslint/no-unused-vars", 1);
+  const input = { tool_input: { file_path: path.join(root, 'angular/src/app/app.ts') } };
+  assert.equal(runHook('post-edit.mjs', input, root).status, 0);
+  fakeEslint(root, 'app.ts\n  1:1  error  Parsing error: Declaration or statement expected', 1);
+  assert.equal(runHook('post-edit.mjs', input, root).status, 2);
+});
+
+test('stop-tests runs ESLint on the changed Angular files', () => {
+  const root = makeProject();
+  write(root, 'angular/src/app/app.ts', "import { x } from '@shared/x';\n");
+  fakeEslint(root, "app.ts\n  1:10  error  'x' is defined but never used  @typescript-eslint/no-unused-vars", 1);
+  const result = runHook('stop-tests.mjs', {}, root);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /eslint[\s\S]*no-unused-vars/);
+});
+
 // --- check-rules.mjs ------------------------------------------------------------------
 
 function checkRules(root, extraArgs = []) {
@@ -434,6 +530,10 @@ test('entrypoint starts gunicorn by default, after migrate and collectstatic', (
   const result = runEntrypoint({});
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.calls, /python manage\.py migrate --noinput\n.*createcachetable\n.*collectstatic --noinput\n.*clearsessions\ngunicorn config\.wsgi:application --bind 0\.0\.0\.0:8000 --workers 3/s);
+  // P14: the access log never writes the query string or the referer (tokens in links).
+  const gunicornLine = result.calls.split('\n').find((line) => line.startsWith('gunicorn'));
+  assert.match(gunicornLine, /--access-logformat .*%\(U\)s/);
+  assert.doesNotMatch(gunicornLine, /%\((q|r|f)\)s/);
 });
 
 test('entrypoint starts daphne when APP_SERVER=daphne and skips migrations on request', (t) => {

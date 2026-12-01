@@ -32,8 +32,10 @@ if (/\.(ts|html)$/.test(file) && isInside(root, file, ['angular/src'])) {
   const angular = path.join(root, 'angular');
   const eslint = firstExisting([path.join(angular, 'node_modules', '.bin', isWindows ? 'eslint.cmd' : 'eslint')]);
   if (eslint) {
+    // Fix what can be fixed; report only files that do not parse. Unused imports and the other
+    // rules are checked at the end of the reply (stop-tests.mjs), when the work is complete.
     const lint = runRetry(eslint, ['--fix', file], { cwd: angular });
-    if (!lint.ok && lint.output) problems.push(`eslint:\n${tail(lint.output, 40)}`);
+    if (!lint.ok && /Parsing error|SyntaxError|Fatal/i.test(lint.output)) problems.push(`eslint (syntax):\n${tail(lint.output, 40)}`);
   }
 }
 

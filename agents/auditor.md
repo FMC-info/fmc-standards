@@ -23,4 +23,6 @@ Alla fine proponi l'ordine delle fasi di correzione: prima ciò che è a basso r
 
 Solo lettura: non modificare file. Con Bash solo comandi che leggono.
 
+Il tuo messaggio finale **è** il rapporto: tutte le tabelle complete, riga per riga, più l'ordine delle fasi. La sessione principale lo salva così com'è in un file. Mai solo un riassunto o "i punti principali": se il rapporto è lungo, scrivilo tutto.
+
 Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del progetto (`django/apps/crm/models.py:42`, non `apps/crm/models.py`) o l'output del comando che la mostra. Se non hai la prova, scrivi "da verificare" invece di affermarlo.
