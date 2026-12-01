@@ -81,7 +81,7 @@ Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per
 - I campi elencati in `gdpr_sensitive_fields` del modello diventano `[REDACTED]` nella copia alla cancellazione e nelle modifiche. (L10)
 - Si oscurano anche i **dati derivati**: i campi che contengono un dato oscurato in un'altra forma (un link della mappa con le coordinate, un URL con l'indirizzo, un nome di file con il nome della persona) entrano nello stesso elenco. (L10)
 - Nei dati delle richieste rifiutate si redigono le chiavi sensibili (`password`, `token`, `secret`, `key` e simili). (L10)
-- Mai segreti o password in nessun campo del log.
+- Mai segreti in nessun campo del log, **in nessuna forma**: password e loro hash, token, chiavi, codici della doppia chiave e campi cifrati si escludono sempre dalla copia alla cancellazione, dalle modifiche e dal testo, anche se il modello non li elenca in `gdpr_sensitive_fields`. L'elenco è comune (nomi e tipi di campo, in `common/logging/`) e un test lo verifica cancellando e modificando un utente. (L10)
 
 ## Modello `Log`
 | Campo | Contenuto |

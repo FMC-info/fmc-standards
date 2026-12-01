@@ -22,7 +22,7 @@ Regole comuni a tutti i progetti Django + Angular di FMC-info. Fonte delle decis
 | `config.md` | Variabili `.env` e impostazioni |
 | `auth.md` | Login, sessione, doppia chiave, admin |
 | `shared-code.md` | Scheletri UI e pacchetti condivisi (`fmc-django`, `@fmc/ui`) |
-| `production.md` | Docker, immagini, rilascio, protezione del server |
+| `production.md` | Docker, immagini, rilascio, header di sicurezza, protezione del server |
 | `quality.md` | Test, lint, CI, accessibilità, SEO |
 | `audit-log.md` | Log di audit: codici, cosa si logga, formato, conservazione, pagina dei log |
 

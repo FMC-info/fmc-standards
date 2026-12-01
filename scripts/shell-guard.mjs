@@ -82,13 +82,45 @@ function substitutions(line) {
   return { outer, inner };
 }
 
-/** The git subcommand, skipping global options and their values (git -C dir diff -> diff). */
-function gitSubcommand(words) {
+/** The git subcommand and the words after it, skipping global options (git -C dir diff -> diff). */
+function gitCall(words) {
   const withValue = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
   for (let i = 1; i < words.length; i++) {
     const w = words[i];
     if (withValue.has(w)) i++;
-    else if (!w.startsWith('-')) return w.replace(/^["']|["']$/g, '').toLowerCase();
+    else if (!w.startsWith('-')) return { sub: w.replace(/^["']|["']$/g, '').toLowerCase(), args: words.slice(i + 1) };
+  }
+  return { sub: '', args: [] };
+}
+
+/**
+ * Why a reading git subcommand would change something, or '' when it only reads.
+ * Flags are judged per subcommand: -M is "detect renames" for diff and log, "rename" only for branch.
+ */
+function gitChanges(sub, args) {
+  const flags = args.filter((a) => a.startsWith('-'));
+  const values = args.filter((a) => !a.startsWith('-') && a !== '|');
+  if (flags.some((f) => /^--output(=|$)/.test(f))) return '--output writes a file';
+  if (sub === 'branch' || sub === 'tag') {
+    // Listing only: no flag that deletes, renames, copies, forces or sets upstream (-a and -r list),
+    // and a name only after a listing flag (git branch x creates a branch, git tag x a tag).
+    if (flags.some((f) => /^(-[dDmMcCfu]+|--(delete|move|copy|force|set-upstream-to|unset-upstream|edit-description|create-reflog|track|no-track|annotate|sign|message|file))(=|$)/.test(f))) {
+      return `git ${sub} with ${flags.join(' ')} changes refs`;
+    }
+    const listing = flags.some((f) => /^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at|--sort|--format|-n\d*|--column)(=|$)/.test(f));
+    if (values.length && !listing) return `git ${sub} ${values[0]} creates a ${sub}`;
+    return '';
+  }
+  if (sub === 'remote') {
+    return values.length === 0 || ['show', 'get-url'].includes(values[0]) ? '' : `git remote ${values[0]} changes remotes`;
+  }
+  if (sub === 'config') {
+    // git config key reads one value; a second value, a writing flag or a set/unset verb writes.
+    const writes = flags.some((f) => /^(--unset|--unset-all|--add|--replace-all|--rename-section|--remove-section|-e|--edit)$/.test(f));
+    const verb = (values[0] || '').toLowerCase();
+    if (writes || ['set', 'unset', 'rename-section', 'remove-section', 'edit'].includes(verb)) return 'git config would change settings';
+    if (!['get', 'list'].includes(verb) && values.length > 1) return 'git config key value writes settings';
+    return '';
   }
   return '';
 }
@@ -120,9 +152,10 @@ if (READ_ONLY_AGENTS.test(agent)) {
     const name = (words[0] || '').toLowerCase().replace(/^.*[\\/]/, '').replace(/^["']|["']$/g, '');
     if (writesFile(segment)) refuse('no output redirection to files');
     if (name === 'git') {
-      const sub = gitSubcommand(words);
-      const mutating = /\s(-d|-D|-m|-M|--delete|--move|--set-upstream|--unset|--add)\b/.test(segment) || /config\s+(?!--get|--list|-l)\S/.test(segment);
-      if (!READ_GIT.has(sub) || mutating) refuse(`git ${sub || ''} is not a reading command`.trim());
+      const { sub, args } = gitCall(words);
+      if (!READ_GIT.has(sub)) refuse(`git ${sub || ''} is not a reading command`.trim());
+      const change = gitChanges(sub, args);
+      if (change) refuse(change);
       continue;
     }
     if (name === 'find' && /\s-(exec|execdir|delete|ok|fprint|fls)\b/.test(segment)) refuse('find without -exec or -delete');

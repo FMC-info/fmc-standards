@@ -19,12 +19,13 @@ Righe I01-I07 della scheda Struttura. iubenda e tracker valgono per i siti pubbl
 ## Privacy e cookie policy (iubenda)
 - I testi stanno su iubenda, non nel sito. (I03)
 - Il footer ha i link a privacy e cookie policy con le classi `iubenda-embed` (non modificarle: le usa lo script) e un pulsante Preferenze cookie che riapre il banner.
-- Ogni form con dati personali ha la casella di accettazione della privacy obbligatoria e, al submit, registra la prova nel Consent Database (`ConsentService.logConsent`, con la versione della privacy accettata). Se iubenda non risponde, il form prosegue.
+- Ogni form con dati personali ha la casella di accettazione della privacy obbligatoria e, al submit, registra la prova nel Consent Database (`ConsentService.logConsent`, con la versione della privacy accettata). Alla prova vanno solo i dati che identificano chi accetta (nome, email) e le caselle accettate: mai il testo del messaggio né gli altri campi del form. Se iubenda non risponde, il form prosegue. (I03)
 
 ## Google Analytics 4 e altri tracker
 - Gli script si aggiungono con `type="text/plain"` e classe `_iub_cs_activate-inline`: iubenda li attiva solo dopo il consenso alle statistiche. (I04)
 - `AnalyticsService` registra la pagina vista a ogni cambio di rotta (l'app non ricarica la pagina) e gli eventi con `trackEvent()`. Se il consenso manca, le funzioni dei tracker non esistono e il servizio non fa nulla, senza errori.
 - Altri tracker (Metricool o simili) seguono lo stesso schema, con il loro ID in `environments`.
+- **Solo sul sito pubblico**: Analytics e gli altri tracker non si caricano e non registrano pagine nell'area riservata, nel gestionale, nel login e nelle pagine dell'account (recupero password, profilo, doppia chiave), anche con il consenso: i loro indirizzi descrivono dati di lavoro e di clienti. Il servizio controlla la rotta prima di ogni invio. (I04)
 
 ## reCAPTCHA
 - reCAPTCHA Enterprise a punteggio, invisibile, su **ogni form che inserisce dati senza richiedere il login** (contatti, registrazione, richieste pubbliche...). Si aggiunge al limite di richieste, non lo sostituisce (D14, D22). (I05)
