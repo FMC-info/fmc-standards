@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2 (2026-12-01)
+- `general.md`, G02: `makemessages` sempre con `--no-location --no-obsolete`, così i `.po` cambiano solo quando cambia un testo e non quando si rigenerano da Windows o da Linux (in fmcinfo: 348 righe di rumore per file per un solo messaggio). Script per Windows e per Linux con le stesse opzioni; contesto dei testi ambigui con `pgettext`.
+- `shell-guard` (H06): `update-site.sh` chiede conferma solo quando viene eseguito (`./update-site.sh`, `bash`, `sh`, `sudo`, oppure via `ssh`), non quando si cerca, si elenca o si legge (`find -name update-site.sh`, `cat`, `grep`). Era un falso allarme durante la fase 11 di fmcinfo.
+- `workflow.md`, Q08: in modo autonomo ogni commit di fase aggiorna anche `HANDOFF.md` (fase fatta, prossima fase, decisioni prese), così una sessione interrotta riparte da lì. `/fmc:task` riconosce una ripresa (lavoro in corso in `HANDOFF.md` o modifiche non committate) e ricontrolla la fase lasciata a metà prima di proseguire.
+- `/fmc:aggiorna-standard`: prima lancia check-rules su tutto il progetto. Poi chiede, regola per regola, se correggere ora o mettere in `skipRules` fino alla fase che sistema quella regola. Il passo nella CI si aggiunge solo quando il controllo è verde. Prima aggiungeva il passo nella CI e proponeva le eccezioni solo dopo, quindi in fmcinfo la CI sarebbe diventata rossa (476 colori e 1 CDN).
+- `/fmc:standardizza`: stesso ordine per il controllo veloce.
+
 ## 0.6.1 (2026-12-01)
 Correzioni trovate da `/fmc:aggiorna-standard` su fmcinfo.
 - `test_translations.py`: non controlla più i `.po` della lingua sorgente (inglese, G02), dove `msgstr` vuoto è normale perché Django mostra la `msgid`. Su fmcinfo dava 304 falsi errori.
