@@ -42,6 +42,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 
 ## Dati aziendali
 - Una sola fonte: l'app `company` del backend, nel database e modificabile dall'area riservata (ragione sociale, P.IVA, indirizzo, contatti, orari, social). Un'API pubblica li espone; navbar, footer, contatti, pulsante WhatsApp e dati strutturati SEO li leggono da lì. Nel frontend nessun dato aziendale scritto a mano. (U13)
+- **Doppia fonte, mai un footer vuoto.** Ragione sociale e P.IVA devono stare su ogni pagina (obbligo di legge), anche nell'HTML statico e anche se l'API non risponde. Il backend genera un file JSON con i dati pubblici (comando di gestione, lanciato dalla build del frontend o dalla CI); la build lo legge e il prerender li scrive nell'HTML di footer, note legali e JSON-LD. A runtime l'API li aggiorna; se non risponde resta quanto scritto alla build. Il file generato non si committa. (U12, U13)
 
 ## Schede
 - Siti: `card` di DaisyUI, con la classe `fmc-card` per le estensioni. Gestionale: `p-card`. Nessuna scheda disegnata a mano nelle feature. (U08)

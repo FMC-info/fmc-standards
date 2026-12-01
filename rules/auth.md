@@ -7,6 +7,7 @@
 - **Stessa struttura in tutti i siti, dettagli per progetto.** Il campo di accesso (`username` o `email`) e la registrazione (attiva o no) si scelgono nei settings del progetto (K06). Se l'accesso è con l'email, la registrazione chiede la verifica dell'email prima di attivare l'utente. (AU01)
 - Pagine del frontend uguali ovunque, nel pacchetto `@fmc/ui`: login, registrazione, verifica dell'email, recupero e nuova password, profilo, gestione della doppia chiave (codice da app e passkey, codici di riserva). Ogni progetto cambia solo testi, logo e campo di accesso. (AU01)
 - Email di recupero password e di verifica dell'email dal modello base comune (`django.md`, Email). (AU01, D26)
+- **Token nei link sempre nel frammento dell'URL**: `https://<dominio>/<lingua>/reset-password#uid=<uid>&token=<token>` (lo stesso per verifica dell'email e attivazione). Il browser non manda mai il frammento al server, quindi il token non finisce nei log di nginx e gunicorn né nel referer; la pagina lo legge, lo toglie subito dalla barra degli indirizzi (`history.replaceState`) e lo invia nel corpo della POST. I vecchi link con il token nel percorso si accettano finché scadono, poi la rotta si toglie. (AU05, P14)
 
 ## Doppia chiave
 Due metodi, predisposti in ogni sito e accendibili dal `.env` (E05, E06). (AU02)

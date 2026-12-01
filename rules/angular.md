@@ -51,4 +51,4 @@
 
 ## Prerender e SSR
 - Con prerender o SSR attivo: niente API del browser (`window`, `document`, `localStorage`) fuori dagli handler degli eventi o da `afterNextRender`. (A03)
-- Il prerender produce i meta generici di ogni pagina nelle due lingue (titolo, descrizione, canonical, hreflang). I dati strutturati dell'azienda (JSON-LD) arrivano dall'API pubblica (U13) e si aggiungono a runtime: non si scrivono nel frontend. (X02)
+- Il prerender produce i meta generici di ogni pagina nelle due lingue (titolo, descrizione, canonical, hreflang). I dati strutturati dell'azienda (JSON-LD) seguono la doppia fonte di U13: scritti alla build dal file generato dal backend, aggiornati a runtime dall'API pubblica; si aggiungono a runtime: non si scrivono nel frontend. (X02)

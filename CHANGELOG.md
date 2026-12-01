@@ -33,6 +33,11 @@ Correzioni dal rapporto della sessione che ha fatto le fasi 3-11 di fmcinfo: sol
   - la sessione principale controlla con `git diff` quello che gli agenti dicono dei test.
 - Il revisore controlla anche i dati personali nei log, l'ordinamento delle liste, i test che leggono il `.env` e i token nei log.
 
+**Decisioni del 01/12/2026** (risposte Q18-Q20)
+- `ui.md`, U12/U13: dati aziendali con doppia fonte. Il backend genera un JSON e il prerender li scrive nell'HTML statico (footer, note legali, JSON-LD); l'API li aggiorna a runtime. La P.IVA è sempre presente, anche se l'API non risponde.
+- `audit-log.md`, L01: `log_event()` invia il segnale `audit_event`, e l'app dei log salva la riga nella stessa transazione. `common` non importa più il modello dei log (D02).
+- `auth.md`, nuova AU05: token di reset, verifica e attivazione nel frammento dell'URL (`#uid=…&token=…`). Non arriva mai al server, quindi non finisce né nei log né nel referer.
+
 Test degli hook: 43.
 
 ## 0.6.2 (2026-12-01)

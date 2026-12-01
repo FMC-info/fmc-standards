@@ -28,7 +28,7 @@ Servizi che girano in un container proprio oltre a backend, frontend, nginx e Po
 - Un servizio nuovo, tolto o con l'immagine cambiata si riporta nel rapporto prima del rilascio e si installa sul server **prima** del rilascio del codice che lo usa.
 
 ## Log di accesso (P14)
-- I token nei link (reset della password, attivazione) non devono mai finire in un log. Il log di accesso di gunicorn non scrive né la query string né il referer (`--access-logformat` del modello `docker-entrypoint.sh`); il `log_format` di nginx del sito usa `$uri` (senza query) al posto di `$request` e non scrive `$http_referer`.
+- I token nei link (reset della password, attivazione) stanno nel frammento dell'URL (AU05) e non devono mai finire in un log; per sicurezza anche i log non scrivono query string e referer. Il log di accesso di gunicorn non scrive né la query string né il referer (`--access-logformat` del modello `docker-entrypoint.sh`); il `log_format` di nginx del sito usa `$uri` (senza query) al posto di `$request` e non scrive `$http_referer`.
 - I servizi di terze parti (Analytics, tracciamenti) non si caricano sulle pagine con un token nell'indirizzo.
 
 ## Build e rilascio
