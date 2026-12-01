@@ -147,7 +147,18 @@ test('shell-guard asks before anything that reaches production', () => {
   ]) {
     assert.equal(decision(shell(root, command)), 'ask', command);
   }
-  for (const command of ['git tag', 'git tag -l "release-*"', 'git describe --tags --abbrev=0', 'rsync -av a/ b/']) {
+  for (const command of ['./update-site.sh fmcinfo 2026-12-01-1530-abc1234', 'bash update-site.sh fmcinfo', 'sudo ~/sites/update-site.sh fmcinfo']) {
+    assert.equal(decision(shell(root, command)), 'ask', command);
+  }
+  for (const command of [
+    'git tag',
+    'git tag -l "release-*"',
+    'git describe --tags --abbrev=0',
+    'rsync -av a/ b/',
+    'find . -name "update-site.sh" -not -path "./node_modules/*" | head',
+    'cat docs/server/update-site.sh',
+    'grep -n migrate deploy/update-site.sh',
+  ]) {
     assert.equal(decision(shell(root, command)), null, command);
   }
 });

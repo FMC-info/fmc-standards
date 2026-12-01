@@ -4,6 +4,8 @@
 - Codice in inglese: variabili, funzioni, classi, file, app, stringhe interne, docstring, migrazioni, **URL** (API e pagine). Commenti in italiano. Un progetto esistente con URL delle pagine in italiano li porta in inglese con un redirect permanente dai vecchi, per non perdere link e indicizzazione. (G01)
 - Se nel codice trovi nomi italiani (`cliente`, `fattura`), segnalalo e proponi il nome inglese.
 - Backend sempre multilingua: stringhe per l'utente in inglese dentro `_()`. Claude aggiorna i `.po` (`makemessages`) e li compila (`compilemessages`). (G02)
+  - `makemessages` sempre con `--no-location --no-obsolete` e le stesse esclusioni, su ogni sistema: senza le righe `#: percorso:riga` i `.po` cambiano solo quando cambia un testo, non quando si rigenera da Windows o da Linux o si sposta il codice. Lo script del progetto che lo lancia esiste per Windows e per Linux (es. `create_message.cmd` e `create_message.sh`) con le stesse opzioni.
+  - Un testo ambiguo prende il contesto con `pgettext("contesto", "Testo")`, che finisce nel `.po`.
 - Frontend multilingua di default: sorgente in italiano con `i18n`, file XLIFF, id `@@chiave`. Monolingua (testi nei template, niente i18n) solo come deroga in `PROGETTO.md`. (G03)
 - Nomi propri non traducibili (marchi, città, unità come `kg`, `GB`): stringa semplice, mai in `_()` o `i18n`. (G04)
 

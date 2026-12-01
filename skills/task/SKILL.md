@@ -13,6 +13,7 @@ Segui questi passi. Tieni la conversazione principale corta: il lavoro di lettur
 
 **Lavoro piccolo** (1-3 file di una sola app, niente migrazioni, permessi o autenticazione): fallo direttamente nella conversazione principale, senza agenti; restano obbligatori test, diff e approvazione (passi 4, 6, 7).
 
+0. **Ripresa.** Se `HANDOFF.md` dice che un lavoro è in corso o `git status` mostra modifiche non committate, è una ripresa: leggi In corso di `HANDOFF.md` e l'ultimo commit, ricontrolla la fase lasciata a metà (diff e test) prima di proseguire, e dillo all'utente.
 0. **Ambiente.** Prima di tutto controlla, in un solo giro di comandi: `git status` (pulito, o modifiche note all'utente), ramo corrente, virtualenv del progetto con `python` e `ruff`, `node` e `angular/node_modules`, e se il lavoro li richiede `docker` e `gh`. Se manca qualcosa, dillo subito e chiedi come procedere invece di scoprirlo a metà.
 
 1. **Capire.** Lancia `fmc:explorer` per sapere dove si trova il codice coinvolto (più esploratori in parallelo se le domande sono indipendenti). Se la richiesta è ambigua in un modo che cambia il risultato, chiedi all'utente: tutte le domande insieme, **prima** del piano (Q09).
@@ -23,6 +24,6 @@ Segui questi passi. Tieni la conversazione principale corta: il lavoro di lettur
 6. **Approvare.** Mostra all'utente il diff completo della fase (`git diff`) e una spiegazione breve del codice nuovo. Se la fase aggiunge, cambia o toglie un servizio in un container proprio, dillo esplicitamente: andrà installato sul server al prossimo rilascio (P12). Attendi l'approvazione.
 7. **Committare.** Dopo l'approvazione segui `/fmc:commit` per il commit della fase. Poi passa alla fase successiva.
 
-Se l'utente ha chiesto il **modo autonomo** (`workflow.md`, Q08): lavora su un ramo, fai il commit di ogni fase con test verdi senza fermarti per l'approvazione, e chiedi una sola approvazione finale prima di portare il ramo su `main`. Mai migrazioni distruttive, deploy, push su `main` o modifiche al `.env` in modo autonomo.
+Se l'utente ha chiesto il **modo autonomo** (`workflow.md`, Q08): lavora su un ramo, fai il commit di ogni fase con test verdi senza fermarti per l'approvazione, aggiornando nello stesso commit la sezione In corso di `HANDOFF.md` (fase fatta, prossima fase, decisioni prese), e chiedi una sola approvazione finale prima di portare il ramo su `main`. Mai migrazioni distruttive, deploy, push su `main` o modifiche al `.env` in modo autonomo.
 
 Alla fine aggiorna `HANDOFF.md` se lo stato del progetto è cambiato e riporta: fatto / da fare / fallito.

@@ -102,7 +102,10 @@ if (secret) feedback(`Blocked: the command contains what looks like a ${secret}.
 for (const segment of segments(text)) {
   const name = (segment.split(/\s+/)[0] || '').replace(/^.*[\\/]/, '').toLowerCase();
   const remoteCopy = name === 'rsync' && /\s[\w.-]+@?[\w.-]*:/.test(segment);
-  if (['ssh', 'scp', 'sftp'].includes(name) || remoteCopy || /update-site\.sh/.test(segment) || /^docker\s+(push|login)\b/.test(segment)) {
+  // update-site.sh counts only when it is run (directly, or through sh/bash/sudo), not when it is
+  // searched for, listed or read (find -name update-site.sh, cat update-site.sh, grep ...).
+  const runsUpdateSite = /^(?:(?:sudo|bash|sh)\s+(?:-\S+\s+)*)?(?:\S*\/)?update-site\.sh\b/.test(segment.trim());
+  if (['ssh', 'scp', 'sftp'].includes(name) || remoteCopy || runsUpdateSite || /^docker\s+(push|login)\b/.test(segment)) {
     ask(`"${segment.slice(0, 80)}" reaches the production server or registry (H06): confirm with the user first. Never in autonomous mode (Q08).`);
   }
 }
