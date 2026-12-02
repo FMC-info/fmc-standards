@@ -7,6 +7,7 @@
 //   user for approval first.
 // The checks are heuristics on the command text: they stop accidents, not a determined attacker.
 
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { feedback, projectDir, readPayload, run, toPosix } from './lib.mjs';
 import { findSecret } from './secrets.mjs';
@@ -165,6 +166,47 @@ if (READ_ONLY_AGENTS.test(agent)) {
 }
 
 /**
+ * Q24: main receives only work that /fmc:verifica has checked, exactly as it is.
+ * /fmc:verifica writes "Ultima verifica: <ref> <commit> <date> <result>" in HANDOFF.md; the content
+ * going to main must be identical to that commit (HANDOFF.md aside, since the line itself lives there)
+ * and the result must be PULITO or SOLO AVVISI. Only in projects under the rules (.claude/standards/).
+ */
+function requireVerified(target, source = target) {
+  if (!existsSync(path.join(root, '.claude', 'standards'))) return;
+  requireStandardizationDone(source);
+  const how = 'Run /fmc:verifica main on this exact content first; main receives only verified work (Q24).';
+  let handoff = '';
+  try {
+    handoff = readFileSync(path.join(root, 'HANDOFF.md'), 'utf8');
+  } catch {
+    // No HANDOFF.md: no verification on record.
+  }
+  const lines = [...handoff.matchAll(/Ultima verifica:\s*\S+\s+([0-9a-f]{7,40})\s+\S+\s+(PULITO|SOLO AVVISI|DA CORREGGERE)/gi)];
+  if (!lines.length) feedback(`Blocked: HANDOFF.md has no "Ultima verifica:" line. ${how}`);
+  const [, commit, result] = lines.at(-1);
+  if (/DA CORREGGERE/i.test(result)) feedback(`Blocked: the last verification (${commit.slice(0, 7)}) says DA CORREGGERE. Fix the problems and verify again (Q24).`);
+  const same = run('git', ['diff', '--quiet', commit, target, '--', '.', ':(exclude)HANDOFF.md'], { cwd: root });
+  if (same.status !== 0) feedback(`Blocked: ${target} is not the content verified in ${commit.slice(0, 7)} (it changed after the verification, or that commit is unknown). ${how}`);
+}
+
+/**
+ * Q26: while docs/standardizzazione.md says "Stato: in corso", main receives nothing: the work goes on
+ * in a chain of branches and only the last one is released. A hotfix/ branch is the one exception.
+ */
+function requireStandardizationDone(source) {
+  let plan = '';
+  try {
+    plan = readFileSync(path.join(root, 'docs', 'standardizzazione.md'), 'utf8');
+  } catch {
+    return; // no plan: nothing being standardized
+  }
+  if (!/^\s*\**\s*Stato\s*:?\**\s*:?\s*in corso/im.test(plan)) return;
+  const branch = source === 'HEAD' ? run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output.trim() : source;
+  if (/^(origin\/)?hotfix\//.test(branch)) return;
+  feedback(`Blocked: the standardization is still in progress (docs/standardizzazione.md, "Stato: in corso"), so nothing goes to main. Close this branch and start the next one from it; the release comes from the last branch (Q26). Urgent security fixes go on a hotfix/ branch from main.`);
+}
+
+/**
  * The command without the text of git commit and tag messages (-m "...", or a heredoc read by -F -).
  * A message may name the .env file ("keep .env out of the image") without touching it.
  * Only messages of git commit and git tag are dropped: a heredoc fed to python or node stays,
@@ -244,6 +286,11 @@ if (/\bxargs\b[^|;&]*\bgit\b[^|;&]*\badd\b/.test(text) || /\bgit\s+(?:-C\s+\S+\s
   feedback('Blocked: name the files in git add one by one, the same ones you listed to the user (Q03). A list built by another command (xargs, $(...)) can pick up files nobody reviewed.');
 }
 for (const segment of segments(text)) {
+  // A pull request merged from the terminal lands on main like a push (Q24).
+  if (/^\s*gh\s+pr\s+merge\b/.test(segment)) {
+    requireVerified('HEAD');
+    ask('Merging a pull request into main: confirm that the user tested and approved this work for main (Q14).');
+  }
   if (!/^\s*git\b/.test(segment)) continue;
   const args = segment.replace(/^\s*git\s+(?:-C\s+\S+\s+|-c\s+\S+\s+)*/, '');
 
@@ -263,7 +310,18 @@ for (const segment of segments(text)) {
   if (/^push\b/.test(args)) {
     const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
     if (/\b(main|master)\b/.test(args) || (!/\s\S+\s+\S+/.test(` ${args.slice(4)}`) && /^(main|master)$/.test(current))) {
+      // What reaches main: the left side of "branch:main", otherwise main itself (or HEAD when on main).
+      const refspec = args.match(/\s(\S+):(?:refs\/heads\/)?(?:main|master)\b/);
+      requireVerified(refspec ? refspec[1] : /\b(main|master)\b/.test(args) ? args.match(/\b(main|master)\b/)[1] : 'HEAD');
       ask('Push to main: confirm that the user approved this change for main.');
+    }
+  }
+  if (/^merge\b/.test(args) && !/\s--(abort|continue|quit)\b/.test(` ${args}`)) {
+    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
+    if (/^(main|master)$/.test(current)) {
+      const source = args.replace(/^merge\s*/, '').split(/\s+/).filter((w) => w && !w.startsWith('-') && !/^["']/.test(w)).pop();
+      if (source) requireVerified(source);
+      ask('Merge into main: confirm that the user tested and approved this work for main (Q14).');
     }
   }
   if (/^commit\b/.test(args) && /\s(--all\b|-(?!-)[A-Za-z]*a[A-Za-z]*\b)/.test(` ${args.replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""')}`)) {

@@ -2,6 +2,13 @@
 
 Righe I01-I07 della scheda Struttura. iubenda e tracker valgono per i siti pubblici; il gestionale non carica tracker.
 
+## In sviluppo: spenti ma trasparenti (I08)
+In sviluppo iubenda, reCAPTCHA, Google Analytics e gli altri tracker non sono attivi (ID vuoti, `RECAPTCHA_ACT=False`, G07), ma **non bloccano niente**: il sito si comporta come se ogni servizio avesse dato il via libera.
+- **iubenda spento**: mappe, video e altri contenuti esterni si caricano subito, senza riquadro né pulsante; gli script che aspetterebbero il consenso partono solo se hanno il loro ID (cioè mai, in sviluppo). Nei form la casella della privacy resta obbligatoria, ma la prova del consenso non si invia.
+- **reCAPTCHA spento**: lo script non si carica, il frontend non manda il token, il backend lo accetta senza verificarlo; i form si inviano normalmente.
+- **Analytics e tracker spenti**: non si caricano; pagine viste ed eventi non fanno niente e non danno errori.
+- Il codice decide solo in base alla configurazione (ID presente, interruttore `_ACT`), mai in base a «sviluppo» o «produzione»: in produzione, con gli ID, tutto torna attivo e i blocchi valgono come scritto sotto.
+
 ## Dove sta il codice
 - Frontend: `core/consent/` (iubenda, Consent Database, initializer degli script), `core/analytics/` (Google Analytics e altri tracker), `core/recaptcha/`. (I01)
 - Backend: `common/integrations/recaptcha/`, l'unico codice che chiama Google (D31: un modulo, finché il fornitore è uno).

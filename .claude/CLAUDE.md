@@ -9,6 +9,7 @@ Le domande per l'utente stanno **solo** nella scheda **Domande** (ID, argomento,
 
 ## Pubblicazione
 - Le modifiche **non** si committano una alla volta: si accumulano in locale e si annotano in `CHANGELOG.md` sotto "Non ancora pubblicato".
+- Si pubblica a **versioni medie** (minor: regole o strumenti nuovi). Una correzione (patch) si pubblica da sola solo se è strettamente necessaria, cioè se blocca un progetto o è un problema di sicurezza; altrimenti aspetta la prossima versione media. Quando una modifica è pronta, dillo all'utente e proponi di tenerla per la versione media, salvo che sia urgente.
 - Si pubblica solo quando l'utente dice "pubblica": un commit solo, `version` alzata una volta in `.claude-plugin/plugin.json` (minor per regole o strumenti nuovi, patch per correzioni), titolo del changelog con versione e data, push su `main`.
 - Prima di pubblicare: `claude plugin validate .` senza errori e `node --test tests/hooks.test.mjs` verde. La CI (`.github/workflows/test.yml`) ripete i test su Linux e su Windows: si pubblica solo con tutti e due verdi.
 

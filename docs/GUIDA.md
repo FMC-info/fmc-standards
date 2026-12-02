@@ -16,7 +16,8 @@
    ```
    npx skills add https://github.com/angular/skills -g -a claude-code
    ```
-5. Chiudi e riapri Claude Code (o l'app desktop).
+5. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Nel terminale di Windows: `winget install --id GitHub.cli -e`, poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser) e `gh auth status` per controllare. L'accesso lo fai tu: Claude non vede né scrive il token.
+6. Chiudi e riapri Claude Code (o l'app desktop).
 
 Per controllare: scrivendo `/` compaiono i comandi `fmc:...`; `/plugin` mostra `fmc` attivo. I plugin funzionano nelle sessioni locali, non in quelle cloud.
 
@@ -92,6 +93,15 @@ I controlli di stile e i test partono solo nei progetti già standardizzati.
 { "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
 ```
 `djangoTestEnv` aggiunge variabili ai test lanciati a fine risposta (qui: SQLite al posto di PostgreSQL); `"angularTests": false` spegne i test Angular a fine risposta. Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
+
+## 6b. Programmi del plugin (senza intelligenza artificiale)
+I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):
+- `node <plugin>/scripts/fmc-check.mjs`: tutti i controlli del progetto, una riga per controllo;
+- `node <plugin>/scripts/diff-areas.mjs main`: cosa è cambiato rispetto a `main`, diviso per area;
+- `node <plugin>/scripts/release-facts.mjs`: cosa andrebbe in produzione dall'ultimo rilascio;
+- `node <plugin>/scripts/sync-standards.mjs`: quali regole del progetto sono vecchie rispetto al plugin.
+
+`<plugin>` è la cartella del plugin installato; dentro una sessione Claude la conosce già.
 
 ## 7. Cambiare modello o impegno per un lavoro
 

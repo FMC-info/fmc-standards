@@ -1,6 +1,6 @@
 ---
 name: rilascio
-description: Porta in produzione il lavoro approvato su main di un progetto FMC - controlli, rapporto dei rischi, prova delle migrazioni, tag release-*, build delle immagini, aggiornamento del server e controllo finale. Si ferma al primo passo che non torna.
+description: Porta in produzione il lavoro di un progetto FMC - verifica e rapporto dei rischi sul ramo, unione su main solo se verificato, prova delle migrazioni, tag release-*, build delle immagini, aggiornamento del server e controllo finale. Si ferma al primo passo che non torna.
 disable-model-invocation: true
 ---
 
@@ -10,20 +10,25 @@ Regole: `.claude/standards/production.md` (P06-P11). Nessun passo verso il serve
 
 ## 1. Punto di partenza
 - Prima di ogni push, unione su `main` o rilascio leggi la sezione **In attesa** di `HANDOFF.md`: se c'è un fermo che riguarda l'azione, fermati e ricordalo all'utente (Q14). Se l'utente ti dice di aspettare, scrivilo subito lì, con data e motivo.
-- Ramo `main`, `git status` pulito, `git fetch` e nessun commit da scaricare o da inviare. Se non è così, fermati.
+- Si parte dal **ramo di lavoro** (o da `main`, se il lavoro è già lì): `git status` pulito, `git fetch`, ramo allineato con il suo remoto e con `main` già dentro (nessun commit di `main` mancante). Se non è così, fermati.
 - Nome del sito e del dominio da `PROGETTO.md`.
+- **Standardizzazione (Q26).** Se `docs/standardizzazione.md` dice `Stato: in corso` e il ramo non è `hotfix/...`, fermati: il rilascio si fa solo dall'ultimo ramo, quando il piano non ha più niente da fare. A quel punto chiedi all'utente se scrivere `Stato: completata`; con il suo sì, committalo nel ramo.
+- **Catena delle verifiche.** Se `HANDOFF.md` ha la verifica di ogni ramo e l'ultima riga `Ultima verifica:` è sul commit di `HEAD` con esito buono, al passo 2 non rilanciare `/fmc:verifica rilascio`: il contenuto è già stato rivisto ramo per ramo. Lancia solo `fmc:release-checker`.
 
-## 2. Rapporto dei rischi e controllo delle regole (H07)
-In parallelo:
-- `fmc:release-checker` (migrazioni, `.env`, servizi, dipendenze, CI);
-- `/fmc:verifica rilascio`: check-rules, test e un revisore per ogni area toccata dall'ultimo rilascio.
+## 2. Verifiche prima di `main` (Q24, H07)
+`main` non riceve niente che non sia stato verificato. In parallelo, sul ramo così com'è:
+- `fmc:release-checker` (migrazioni, `.env`, servizi, dipendenze, CI), su tutto ciò che va in produzione dall'ultimo tag `release-*`;
+- `/fmc:verifica rilascio`: check-rules, test e un revisore per ogni area toccata dall'ultimo rilascio. Scrive in `HANDOFF.md` la riga `Ultima verifica:` che il guard controlla prima dell'unione.
 
-Mostra all'utente i due rapporti così come sono. **Se `/fmc:verifica` riporta errori o problemi gravi, il rilascio si ferma qui**: proponi le correzioni con `/fmc:task` e rilancia `/fmc:rilascio` dopo. Gli avvisi li mostri e chiedi se procedere.
+Mostra all'utente i due rapporti così come sono. **Se `/fmc:verifica` riporta errori o problemi gravi non pianificati, il rilascio si ferma qui**: proponi le correzioni con `/fmc:task` e rilancia `/fmc:rilascio` dopo. Gli avvisi li mostri e chiedi se procedere.
 - `NON PRONTO`: fermati e proponi le correzioni (con `/fmc:task`).
 - Variabili `.env` nuove: chiedi all'utente di aggiungerle al `.env` del server e aspetta la sua conferma.
 - Migrazioni irreversibili (dal rapporto): partono da sole all'avvio dell'immagine. Prima del tag l'utente fa il backup del database di produzione e te lo conferma; senza conferma il rilascio si ferma.
 - Servizi aggiuntivi da installare, aggiornare o togliere (P12, dal rapporto): per ognuno scrivi all'utente il comando `deploy/services/<servizio>/install.sh` da lanciare sul server **prima** del rilascio e aspetta che ti confermi che il servizio risponde. Quelli `da togliere` si tolgono dopo il passo 7.
 - Attendi l'approvazione esplicita del rapporto.
+
+## 2b. Unione su `main`
+Solo dopo l'approvazione, e se il lavoro non è già su `main`: unione del ramo in `main` e push. Il guard la accetta solo se il contenuto è quello verificato al passo 2; se nel frattempo è cambiato qualcosa, rifai la verifica. Poi aspetta che la CI di `main` sia verde (`gh run watch` o `gh run list --branch main --limit 3`): con la CI rossa niente tag.
 
 ## 3. Prova delle migrazioni sui dati di produzione (P08)
 Se il rilascio contiene migrazioni, la prova si fa sul server, su una copia temporanea del database del sito. Finché lo script non esiste, chiedi all'utente di farla a mano e aspetta l'esito. Senza migrazioni, dillo e passa oltre.
@@ -44,5 +49,5 @@ Per ora lo fa l'utente a mano. Scrivigli il comando esatto da lanciare su FMCpro
 - La home del sito e la pagina di login dell'area riservata rispondono, nelle due lingue.
 - Se qualcosa non va: riporta cosa non risponde e prepara il comando per tornare all'immagine precedente (P11). Il backup del database si ripristina solo se tornare all'immagine precedente non basta, e solo su richiesta dell'utente.
 
-## 8. Chiusura
-Aggiorna `HANDOFF.md` (data, tag del rilascio, cosa è andato in produzione, eventuali passi fatti a mano) e lo **stato in produzione** della tabella Servizi di `PROGETTO.md`: `installato <immagine:versione> il <data>` per ogni servizio installato o aggiornato, riga cancellata per ogni servizio tolto. Poi proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.
+## 8. Chiusura e pulizia
+Aggiorna `HANDOFF.md` (data, tag del rilascio, cosa è andato in produzione, eventuali passi fatti a mano) e lo **stato in produzione** della tabella Servizi di `PROGETTO.md`: `installato <immagine:versione> il <data>` per ogni servizio installato o aggiornato, riga cancellata per ogni servizio tolto. Poi **pulisci i documenti** (Q07 di `workflow.md`): sposta in `docs/HISTORY.md` lo storico di `HANDOFF.md` (restano In corso, In attesa, questo rilascio, `Ultima verifica:`), togli da `docs/standardizzazione.md` le fasi finite con questo rilascio, così resta solo quello che manca (il dettaglio va nello storico), togli da `PROGETTO.md` le note temporanee superate, togli i documenti di lavoro i cui problemi sono corretti (es. `docs/problemi-regole.md`) ed elenca all'utente cartelle vuote e file non più usati. Mostra le dimensioni prima e dopo e il diff. Poi proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.

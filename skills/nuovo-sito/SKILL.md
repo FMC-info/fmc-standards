@@ -57,7 +57,7 @@ Lancia l'agente `fmc:stylist`, passandogli il percorso dello script di confronto
 Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, genera favicon, icone e immagine per i social con il Python del virtualenv del progetto (`python` su Windows, `python3` su Linux) `"${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"` (serve Pillow nel virtualenv del progetto).
 
 ## 6. Verifica e commit
-- Lancia `fmc:tester`: il progetto deve passare ruff, test, `makemigrations --check`, lint, test e build del frontend.
+- Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs"`: il progetto deve passare ruff, test, `makemigrations --check`, lint, test e build del frontend e check-rules.
 - Lancia `fmc:reviewer`.
 - Mostra il riepilogo (piano dei contenuti realizzato, screenshot affiancati, esito dei controlli, cosa resta da fare) e attendi l'approvazione prima del primo commit. `design/` si committa con il progetto.
 
