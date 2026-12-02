@@ -164,9 +164,28 @@ if (READ_ONLY_AGENTS.test(agent)) {
   process.exit(0);
 }
 
+/**
+ * The command without the text of git commit and tag messages (-m "...", or a heredoc read by -F -).
+ * A message may name the .env file ("keep .env out of the image") without touching it.
+ * Only messages of git commit and git tag are dropped: a heredoc fed to python or node stays,
+ * because that is a script that could open the file.
+ */
+function withoutCommitMessages(cmd) {
+  const gitMessage = /(\bgit\b[^\n|;&]*\b(?:commit|tag)\b[^\n|;&]*?)(?:-m|--message)(?:=|\s+)("(?:[^"\\]|\\.)*"|'[^']*')/;
+  let out = cmd;
+  for (let previous = ''; previous !== out; ) {
+    previous = out;
+    out = out.replace(gitMessage, '$1');
+  }
+  return out.replace(
+    /(\bgit\b[^\n|;&]*\b(?:commit|tag)\b[^\n|;&]*<<-?\s*['"]?(\w+)['"]?[^\n]*\n)[\s\S]*?(\n\s*\2\s*(?:\n|$))/g,
+    '$1$3',
+  );
+}
+
 // --- 2. Protected files -------------------------------------------------------------------
 // The real .env holds secrets: no command reads or writes it (.env.example is fine).
-if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(text)) {
+if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(withoutCommitMessages(text))) {
   feedback('Blocked: the command touches a real .env file, which holds secrets and only the user reads or edits. Use .env.example, or ask the user for the value you need (G06).');
 }
 

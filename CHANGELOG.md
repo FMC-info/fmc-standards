@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.4 (2026-12-02)
+- **`/fmc:verifica` separa i problemi pianificati.** Su fmcinfo la verifica ha dato 16 problemi gravi, quasi tutti regole nuove della 0.7.3 già messe in programma nel piano di standardizzazione. Nuova G11: una differenza con la sua fase in `docs/standardizzazione.md` è pianificata, vale come deroga temporanea e la verifica la mette in una sezione a parte, senza contarla nell'esito. Accanto a ogni problema la verifica scrive anche se c'era già sul riferimento o se è nuovo.
+- **`/fmc:verifica` costa meno sui rami grandi.** Scrive in `HANDOFF.md` la riga `Ultima verifica:` e, la volta dopo, propone di far rivedere ai revisori solo i commit nuovi. Con più di 150 file avvisa prima di lanciare i revisori (su fmcinfo 7 revisori su 573 file avevano raggiunto il limite di utilizzo).
+- **check-rules controlla gli script delle traduzioni (G02):** `makemessages` senza `--no-location` o `--no-obsolete` è un errore; uno script solo per Windows o solo per Linux è un avviso. Nei progetti che non lo rispettano ancora, `/fmc:aggiorna-standard` lo segnala prima della CI.
+- **shell-guard**: il messaggio di un commit o di un tag può nominare il `.env` (`-m "..."` o testo passato con `-F -`). Prima il commit veniva bloccato anche se il file non c'entrava. Restano bloccati i comandi che toccano davvero il file, compresi gli script passati a python o node.
+- Chiarimenti nati dalle domande di fmcinfo, senza cambiare le regole:
+  - E05: il default nel codice è spento anche per reCAPTCHA, che in produzione si accende dal `.env`; le email che servono a usare il sito non hanno interruttore, notifiche e riepiloghi sì;
+  - D29: una migrazione di dati già committata che importa codice resta com'è finché funziona;
+  - AU07: prima del vincolo si cercano e si risolvono i doppioni di email in produzione;
+  - P15: è ammessa una `Referrer-Policy` più restrittiva.
+- `/fmc:aggiorna-standard` controlla prima di tutto l'ultima versione pubblicata su GitHub (nuovo `scripts/plugin-version.mjs`). Prima confrontava le regole del progetto con il plugin installato sul PC: se il plugin non era aggiornato, diceva «già aggiornato» anche con una versione nuova su `main`. Ora, se il plugin è vecchio, si ferma e chiede di aggiornarlo e riaprire Claude Code; se GitHub non risponde, chiede se proseguire.
+
 ## 0.7.3 (2026-12-01)
 Correzioni dalla verifica di fmcinfo con `/fmc:verifica main`. Solo ciò che vale per tutti i progetti.
 - **Lettura del `.env` bloccata anche per Read e Grep.** Un revisore aveva letto righe del `.env` con una ricerca Grep `**/*.env*`: i controlli coprivano solo la shell e le scritture. Nuovo `scripts/read-guard.mjs` (H08) e modello `templates/claude-settings.json` con le regole `permissions.deny` di Claude Code, aggiunte da `/fmc:standardizza`, `/fmc:nuovo-sito` e `/fmc:aggiorna-standard`.

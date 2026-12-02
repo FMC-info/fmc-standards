@@ -51,7 +51,8 @@ const skipRules = new Set(settings.skipRules || []);
 
 // --- Which files ---------------------------------------------------------------------------
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.angular', '.venv', 'venv', '__pycache__', 'coverage', 'staticfiles', 'media', 'locale', '.git', '.claude', 'design', 'docs']);
-const CHECKED = /\.(py|ts|html|css|scss)$/;
+const CHECKED = /\.(py|ts|html|css|scss|sh|cmd|bat|ps1)$/;
+const SCRIPT = /\.(sh|cmd|bat|ps1)$/;
 
 function git(gitArgs) {
   const result = spawnSync('git', gitArgs, { cwd: root, encoding: 'utf8' });
@@ -232,9 +233,29 @@ function checkStyles(file, text) {
   }
 }
 
+/**
+ * G02: the script that regenerates the .po files passes --no-location --no-obsolete on every
+ * system, and exists both for Windows (.cmd, .bat, .ps1) and for Linux (.sh).
+ * Without --no-location the "#: path:line" comments come back and every run changes the .po files.
+ */
+function checkTranslationScript(file, text) {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /makemessages/i.test(l) && !/^\s*(#|rem\b|::)/i.test(l));
+  if (at < 0) return;
+  for (const option of ['--no-location', '--no-obsolete']) {
+    if (!text.includes(option)) report(file, at + 1, 'G02', 'error', `makemessages without ${option}.`);
+  }
+  const base = file.replace(SCRIPT, '');
+  const twins = file.endsWith('.sh') ? ['.cmd', '.bat', '.ps1'] : ['.sh'];
+  if (!twins.some((ext) => existsSync(path.join(root, base + ext)))) {
+    report(file, at + 1, 'G02', 'warning', `No ${file.endsWith('.sh') ? 'Windows' : 'Linux (.sh)'} version of this script with the same options.`);
+  }
+}
+
 for (const file of files) {
   const text = readFileSync(path.join(root, file), 'utf8');
-  if (file.endsWith('.py')) checkPython(file, text);
+  if (SCRIPT.test(file)) checkTranslationScript(file, text);
+  else if (file.endsWith('.py')) checkPython(file, text);
   else if (file.endsWith('.ts')) checkTypeScript(file, text);
   else if (file.endsWith('.html')) checkHtml(file, text);
   else checkStyles(file, text);

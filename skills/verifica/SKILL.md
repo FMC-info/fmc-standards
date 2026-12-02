@@ -12,6 +12,10 @@ Cosa si controlla: $ARGUMENTS
 - `rilascio`: tutto ciò che è cambiato dall'ultimo tag `release-*` (`git describe --tags --abbrev=0 --match "release-*"`; se non c'è, tutto il progetto);
 - un ramo, un tag o un commit (es. `main`): tutto ciò che è cambiato da lì, cioè `git diff $(git merge-base <ref> HEAD)..HEAD` più le modifiche non committate. È il controllo da fare prima di unire un ramo su `main`.
 
+## 0. Ambito e costo
+- Dal diff conta file e aree. Ogni area è un agente: su un ramo grande la verifica completa costa molto e può arrivare al limite di utilizzo.
+- Se `HANDOFF.md` ha una riga `Ultima verifica:` con lo stesso riferimento e un commit che è ancora antenato di `HEAD`, proponi di far rivedere ai revisori solo i commit dopo quello (`<commit>..HEAD`): il resto è già stato rivisto. check-rules e `fmc:tester` girano comunque su tutto. Con più di 150 file e nessuna verifica precedente, dillo all'utente prima di lanciare i revisori.
+
 ## 1. Controlli veloci (senza agenti, in parallelo)
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs"` (con `--since <tag>` per il rilascio): nomi italiani, colori scritti a mano, classi senza `fmc-`, `__all__`, `os.environ`, `../`, `any`, pulsanti senza `type`, script esterni. Le eccezioni del progetto stanno in `.claude/fmc.json` (`checkRules`).
 - `fmc:tester` sulle stesse modifiche: ruff, formattazione, lint, test, build.
@@ -38,4 +42,10 @@ Un elenco unico, senza doppioni:
 3. problemi gravi dei revisori;
 4. avvisi.
 
-Per ognuno: file e riga, cosa non va, regola, correzione proposta. In cima l'esito in una riga: `PULITO`, `SOLO AVVISI` o `DA CORREGGERE`, con i numeri. Non correggere nulla: chiedi all'utente se procedere con le correzioni (`/fmc:task`).
+Per ognuno: file e riga, cosa non va, regola, correzione proposta.
+
+Prima di contare i problemi gravi, per ognuno guarda:
+- se è **pianificato**: la regola ha una fase in `docs/standardizzazione.md` che non è ancora fatta, o una riga in Scelte e deroghe di `PROGETTO.md` (G11). Va in una sezione a parte, "Pianificati", con la fase, e non conta per l'esito. Se è un problema di sicurezza pianificato troppo avanti (dopo un rilascio), dillo;
+- se c'era già sul riferimento (es. `main`) o lo introduce il diff: scrivilo accanto ("già su main" / "nuovo").
+
+In cima l'esito in una riga: `PULITO`, `SOLO AVVISI` o `DA CORREGGERE`, con i numeri, contando solo i problemi non pianificati. Poi aggiorna in `HANDOFF.md` (In corso) la riga `Ultima verifica: <riferimento> <commit> <data> <esito>`: è l'unico file che la verifica modifica. Non correggere nulla: chiedi all'utente se procedere con le correzioni (`/fmc:task`).
