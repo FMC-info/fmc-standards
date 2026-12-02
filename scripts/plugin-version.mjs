@@ -37,7 +37,7 @@ try {
 console.log(`installed=${installed}`);
 console.log(`latest=${latest}`);
 if (compare(latest, installed) > 0) {
-  console.log(`A newer fmc plugin is on GitHub: ${latest}. Update the plugin (/plugin marketplace update fmc-standards), then close and reopen Claude Code before running /fmc:aggiorna-standard again.`);
+  console.log(`A newer fmc plugin is on GitHub: ${latest}. Update the plugin from a terminal (claude plugin marketplace update fmc-standards, then claude plugin update fmc@fmc-standards), then close and reopen Claude Code before running /fmc:aggiorna-standard again.`);
   process.exit(1);
 }
 console.log('The installed plugin is the latest version.');

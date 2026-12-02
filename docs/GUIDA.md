@@ -2,24 +2,40 @@
 
 ## 1. Preparazione (una volta sul PC)
 
-1. **Plugin.** Nel file `C:\Users\<utente>\.claude\settings.json` aggiungi (dentro le graffe esterne, con le virgole giuste):
+1. **Claude Code da riga di comando.** L'app desktop ha il suo Claude Code incorporato, ma non mette il comando `claude` nel terminale: senza, i comandi `claude plugin ...` (aggiornare il plugin a mano, validarlo) danno «not recognized», e non li può lanciare nemmeno Claude dall'app. In PowerShell, senza diritti di amministratore:
+   ```powershell
+   irm https://claude.ai/install.ps1 | iex
+   ```
+   Poi apri un PowerShell **nuovo** e controlla con `claude --version` (deve stampare un numero di versione). Se l'installazione finisce con «`C:\Users\<utente>\.local\bin` is not in your PATH» e `claude` resta «not recognized», aggiungi la cartella al PATH del tuo utente (senza diritti di amministratore), poi chiudi **tutti** i terminali e riaprili:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")
+   ```
+   La versione da terminale e l'app desktop usano la stessa cartella `C:\Users\<utente>\.claude`: impostazioni, plugin e marketplace sono in comune, quindi ciò che installi o aggiorni da una parte vale anche per l'altra.
+2. **Plugin.** Nel file `C:\Users\<utente>\.claude\settings.json` aggiungi (dentro le graffe esterne, con le virgole giuste):
    ```json
    "extraKnownMarketplaces": {
      "fmc-standards": { "source": { "source": "github", "repo": "FMC-info/fmc-standards" } }
    },
    "enabledPlugins": { "fmc@fmc-standards": true }
    ```
-   Da terminale si può fare anche con `/plugin marketplace add FMC-info/fmc-standards` e `/plugin install fmc@fmc-standards`. Il file vale per il terminale e per la scheda Code dell'app desktop.
-2. **Aggiornamento automatico.** In una sessione: `/plugin` → scheda **Marketplaces** → `fmc-standards` → **Enable auto-update**. Senza questo passo il plugin non si aggiorna da solo (per i marketplace non ufficiali è spento di default). Con l'aggiornamento attivo, la prima sessione dopo l'uscita di una versione la scarica e la sessione successiva la usa.
-3. **Modello di base.** `"model": "opus"` in `settings.json`, oppure `/model opus` (nell'app desktop: Ctrl+Shift+I). L'impegno medium è già quello predefinito di Opus.
-4. **Skill ufficiali di Angular**, nel terminale (poi si aggiornano da sole una volta al giorno):
+   Da terminale si può fare anche con `claude plugin marketplace add FMC-info/fmc-standards` e `claude plugin install fmc@fmc-standards`. Il file vale per il terminale e per la scheda Code dell'app desktop.
+3. **Aggiornamento automatico.** In una sessione: `/plugin` → scheda **Marketplaces** → `fmc-standards` → **Enable auto-update**. Senza questo passo il plugin non si aggiorna da solo (per i marketplace non ufficiali è spento di default). Con l'aggiornamento attivo, la prima sessione dopo l'uscita di una versione la scarica e la sessione successiva la usa.
+4. **Modello di base.** `"model": "opus"` in `settings.json`, oppure `/model opus` (nell'app desktop: Ctrl+Shift+I). L'impegno medium è già quello predefinito di Opus.
+5. **Skill ufficiali di Angular**, nel terminale (poi si aggiornano da sole una volta al giorno):
    ```
    npx skills add https://github.com/angular/skills -g -a claude-code
    ```
-5. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Nel terminale di Windows: `winget install --id GitHub.cli -e`, poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser) e `gh auth status` per controllare. L'accesso lo fai tu: Claude non vede né scrive il token.
-6. Chiudi e riapri Claude Code (o l'app desktop).
+6. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Nel terminale di Windows: `winget install --id GitHub.cli -e`, poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser) e `gh auth status` per controllare. L'accesso lo fai tu: Claude non vede né scrive il token.
+7. Chiudi e riapri Claude Code (o l'app desktop).
 
-Per controllare: scrivendo `/` compaiono i comandi `fmc:...`; `/plugin` mostra `fmc` attivo. I plugin funzionano nelle sessioni locali, non in quelle cloud.
+Per controllare: scrivendo `/` compaiono i comandi `fmc:...`; `claude plugin list` (o, nell'app, Impostazioni → Plugin) mostra `fmc` attivo con la sua versione. I plugin funzionano nelle sessioni locali, non in quelle cloud.
+
+**Aggiornare il plugin a mano** (quando `/fmc:aggiorna-standard` dice che è uscita una versione nuova, o se l'aggiornamento automatico non è ancora passato). In PowerShell, fuori da Claude Code:
+```powershell
+claude plugin marketplace update fmc-standards
+claude plugin update fmc@fmc-standards
+```
+Il primo rilegge l'elenco da GitHub (`Successfully updated marketplace: fmc-standards`), il secondo installa la versione nuova. Poi chiudi e riapri Claude Code o l'app desktop. Nell'app, `/plugin marketplace update` apre solo le impostazioni e il pulsante «Aggiorna» resta grigio finché il marketplace non è stato riletto: usa i due comandi.
 
 ## 2. Mettere un progetto sotto le regole (una volta per progetto)
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 (2026-12-02)
+- `/fmc:aggiorna-standard` aggiorna il plugin da solo quando ne esce una versione nuova (`claude plugin marketplace update` e `claude plugin update`), poi chiede di riaprire Claude Code. Prima diceva di lanciare `/plugin marketplace update`, che nell'app desktop apre solo le impostazioni e non aggiorna niente. Se manca Claude Code da riga di comando, dà il comando per installarlo.
+- Guida: Claude Code da riga di comando fra le cose da preparare sul PC (l'app desktop non mette `claude` nel terminale; le due versioni condividono `~/.claude`), comandi `claude plugin ...` al posto di `/plugin`, e come aggiornare il plugin a mano. Se l'installazione non aggiunge `.local\bin` al PATH (successo sul PC di fmcinfo), il comando per aggiungerlo.
+
 ## 0.9.0 (2026-12-02)
 - `/fmc:aggiorna-standard` sa da dove ripartire.
   - Con una versione nuova del plugin l'aggiornamento riparte dal primo passo; con un pacchetto condiviso nuovo fa solo il passo dei pacchetti.
