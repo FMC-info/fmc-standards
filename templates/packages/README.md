@@ -1,0 +1,21 @@
+# Modelli dei pacchetti condivisi
+
+Modelli dei repository `FMC-info/fmc-django` e `FMC-info/fmc-ui` (regole K03-K09, progetto in `docs/PACCHETTI.md`). Provati il 2026-12-02:
+- `fmc-django`: wheel costruito, installato da un indirizzo di file senza `--hash`, test e ruff verdi con Python 3.13;
+- `fmc-ui`: libreria costruita con Angular 21, test verdi, `.tgz` installato e app costruita sia con Angular 21.2 sia con Angular 22.3.
+
+## Creare i repository (inizio della fase 14 di fmcinfo)
+
+1. Su GitHub, organizzazione FMC-info: repository **pubblici** `fmc-django` e `fmc-ui`, vuoti. Li crea l'utente.
+2. Copia del modello nella cartella del repository, poi:
+   - `fmc-django`: `pip install -e . "ruff==0.14.5"` e `python runtests.py`;
+   - `fmc-ui`: `npm install` (npm 11), `npm test`, `npm run build`; si committa anche `package-lock.json`.
+3. Primo commit e push su `main`: la CI deve essere verde.
+4. Data nel `CHANGELOG.md`, tag `v0.1.0` e push del tag: `release.yml` pubblica i file nella release.
+5. Prova in fmcinfo: la riga della release in `requirements.txt` e in `package.json`, installazione, test.
+
+## Quando cambiano le versioni (K09)
+
+- `fmc-django`: `requires-python` e l'intervallo di Django in `pyproject.toml`, la matrice di `ci.yml`, la tabella nel README.
+- `fmc-ui`: la versione di Angular del workspace (`ng update`), `peerDependencies` in `projects/fmc-ui/package.json`, la matrice `angular` di `ci.yml`, la tabella nel README.
+- Le action della CI sono fissate allo SHA (Q02): si aggiornano tutte insieme, con la versione nel commento.

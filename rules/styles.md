@@ -5,6 +5,7 @@
 - Siti vetrina: DaisyUI. Gestionali Angular: PrimeNG integrato con Tailwind (`tailwindcss-primeui`). (C01)
 - **Progetti con sito pubblico e gestionale nella stessa app**: DaisyUI nelle pagine pubbliche, PrimeNG nell'area riservata (caricata solo quando ci si entra), stesse variabili `--brand-*` per tutte e due. Mai DaisyUI nel gestionale. (C01, C03, U01)
   - Una pagina pubblica che mostra grafici o tabelle complesse può usare i componenti PrimeNG, caricati solo da quella pagina (rotta lazy): mai nel pacchetto iniziale del sito. (C07)
+  - **Dashboard e grafici con PrimeNG**: schede, tabelle e grafici delle dashboard sono componenti PrimeNG. I progetti non usano librerie di grafici dirette (ng2-charts, Chart.js importato a mano): usano `fmc-chart` e `fmc-stat-card` di `@fmc/ui/dashboard`, che oggi stanno su `p-chart` di PrimeNG. Così la libreria sotto si può cambiare dentro il pacchetto (per esempio con angular-chrts, quando sarà matura) senza toccare i progetti. (C08)
   - Login e recupero password: grafica pubblica (DaisyUI) o dell'area riservata (PrimeNG), si sceglie per ogni sito e si scrive in `PROGETTO.md`. Senza indicazione, DaisyUI. (C07)
 - Versione di PrimeNG fissata in `package.json`; si aggiorna solo per scelta, in una fase dedicata. (C04)
 - Prima le utility del framework; CSS personalizzato solo se serve. (S01)
@@ -23,6 +24,8 @@
 - Classi custom con prefisso `fmc-` (classi nuove o che estendono il framework). (S02, F16)
 - Una sola definizione globale per ogni controllo, a specificità zero con `:where()`. Siti: classi `fmc-` in `@layer components` del foglio globale. Gestionali: tema di PrimeNG. (S05, F14)
 - Campi di form con bordo e sfondo sempre visibili, segnaposto di colore diverso dal testo. (S06)
+- **Un componente e uno stile per ogni tipo di campo**, in `@fmc/ui/form`: testo breve, testo lungo, email, telefono, password, numero, importo, data, intervallo di date, select, select multipla, casella, gruppo di caselle, scelta singola, interruttore, file, immagine. Tutti con etichetta, segno di obbligatorio, aiuto ed errore, e con gli stati normale, focus, errore, disabilitato, sola lettura. L'aspetto viene dai token del sito (`--brand-field-text`, `--brand-field-border`, `--brand-field-bg`, `--brand-field-radius`, `--brand-field-focus`...), scelti all'installazione. Ogni form si compone con questi campi, compreso quello dei metadati (U04); non esistono form preconfezionati come «il form contatti». (S10)
+- **Pagina di esempio dei componenti**: `npm start` (lo script `prestart`) rigenera in `design/preview/` pagine HTML statiche con ogni tipo di campo in ogni stato, pulsanti, tabelle, finestre e grafici, con i token del sito. Si aprono dal PC come file, senza URL del sito; la cartella non si committa. Si ottengono dal prerender della pagina-catalogo di `@fmc/ui`, con percorsi relativi, così mostrano i componenti veri anche quelli PrimeNG. (S11)
 - Il `.css` di un componente contiene solo stili locali, niente import globali. (S07)
 
 ## Font e asset

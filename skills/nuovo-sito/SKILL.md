@@ -25,6 +25,10 @@ Se `design/reference/` non c'è, spiega all'utente cosa metterci e fermati. Un m
 ## 1. Domande
 Una volta sola, tutte insieme, solo ciò che non si ricava da `design/brief.md` e dall'HTML: cliente, dominio, tipo (sito pubblico, gestionale o entrambi), lingue (multilingua di default), integrazioni, servizi aggiuntivi in container propri (P12: per ognuno riga in `PROGETTO.md` e script in `deploy/services/`, o l'istanza condivisa se esiste già), **progetto di riferimento** (un progetto FMC già standardizzato: proponi quello con la versione delle regole più recente).
 
+Sempre, anche se il brief non ne parla:
+- **utente** (AU08): login con l'email o con un alias? Quali campi in più (nome, tipo, obbligatorio sì o no)? Ne nasce `account.CustomUser`, creato prima della prima `migrate`;
+- **aspetto dei campi del form** (S10): colore del testo, del segnaposto, del bordo, dello sfondo, del focus e dell'errore, arrotondamento. Valori proposti dall'HTML di riferimento, se c'è; finiscono nei token `--brand-field-*` e si vedono nella pagina di esempio (S11).
+
 ## 2. Piano dei contenuti (stop obbligatorio)
 Analizza l'HTML (sezioni in ordine, testi, immagini, form, meta e SEO) e compila `docs/content-plan.md` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/content-plan.md`. Per ogni sezione decidi, seguendo il brief:
 - **FISSA**: testo nel template Angular con `i18n`, tradotto nello XLIFF;
@@ -46,6 +50,8 @@ Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mo
 - **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole, `rules/VERSION` e `check-rules.mjs` copiati dal plugin in `.claude/standards/`; `.claude/settings.json` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` (niente lettura del `.env` vero, G06), `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
 
 ## 5. Grafica
+Prima di tutto `npm start` deve rigenerare la pagina di esempio in `design/preview/` (S11, A19): mostrala all'utente con i token scelti prima di lanciare lo stylist.
+
 Lancia l'agente `fmc:stylist`, passandogli il percorso dello script di confronto `${CLAUDE_PLUGIN_ROOT}/scripts/visual-check.mjs`. Porta token, font, layout e sezioni da `design/reference/` e confronta gli screenshot fino a tre giri. Le sezioni DATABASE caricano i dati solo nel browser e si nascondono se vuote.
 
 Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, genera favicon, icone e immagine per i social con il Python del virtualenv del progetto (`python` su Windows, `python3` su Linux) `"${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"` (serve Pillow nel virtualenv del progetto).

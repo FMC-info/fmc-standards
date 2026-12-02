@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 (2026-12-02)
+Pacchetti condivisi, utente personalizzato, campi del form e pagina di esempio.
+- **Pacchetti condivisi** (domande Q21-Q23 chiuse): `docs/PACCHETTI.md` dice come sono fatti `fmc-django` e `@fmc/ui`; scheda **Pacchetti UI** del foglio con le 48 parti di `@fmc/ui`.
+  - K04: si installano dai file allegati alle release di GitHub, a versione fissata; `requirements.txt` senza `--hash`, perché una sola riga con l'hash obbliga pip a volerlo su tutte le dipendenze (provato).
+  - Nuova K09: progetti su versioni diverse di Angular e Django. `@fmc/ui` si costruisce con la versione di Angular più vecchia in uso e vale fino a 2 versioni più avanti; la CI prova ogni versione.
+  - L01: con il pacchetto l'app del log è `fmc_django.log`, etichetta `fmc_log`; i log già scritti si copiano una volta.
+  - Modelli dei due repository in `templates/packages/`, con CI e rilascio: provati con Python 3.13 e con app Angular 21 e 22.
+- Nuova AU08: ogni progetto ha `account.CustomUser` fin dalla prima migrazione, costruito su una base di `fmc-django` (login con email o alias). `/fmc:nuovo-sito` chiede il tipo di login e i campi in più.
+- Nuova C08: dashboard e grafici con PrimeNG, attraverso `fmc-chart` e `fmc-stat-card` del pacchetto; ng2-charts non si usa più.
+- Nuova S10: un componente e uno stile per ogni tipo di campo, con l'aspetto dai token `--brand-field-*` scelti all'installazione; niente form preconfezionati.
+- Nuove S11 e A19, e strumento X03: `npm start` rigenera in `design/preview/` le pagine HTML statiche di esempio dei componenti, da aprire come file.
+
 ## 0.7.4 (2026-12-02)
 - **`/fmc:verifica` separa i problemi pianificati.** Su fmcinfo la verifica ha dato 16 problemi gravi, quasi tutti regole nuove della 0.7.3 già messe in programma nel piano di standardizzazione. Nuova G11: una differenza con la sua fase in `docs/standardizzazione.md` è pianificata, vale come deroga temporanea e la verifica la mette in una sezione a parte, senza contarla nell'esito. Accanto a ogni problema la verifica scrive anche se c'era già sul riferimento o se è nuovo.
 - **`/fmc:verifica` costa meno sui rami grandi.** Scrive in `HANDOFF.md` la riga `Ultima verifica:` e, la volta dopo, propone di far rivedere ai revisori solo i commit nuovi. Con più di 150 file avvisa prima di lanciare i revisori (su fmcinfo 7 revisori su 573 file avevano raggiunto il limite di utilizzo).
