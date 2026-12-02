@@ -26,7 +26,7 @@
 | Email | Classe in `apps/<dominio>/emails.py`; testi in `apps/<dominio>/templates/<dominio>/email/` |
 | Template e statici di un'app | `apps/<app>/templates/<app>/`, `apps/<app>/static/<app>/`. `common` è un'app installata (`INSTALLED_APPS`, con il suo `AppConfig`), così i suoi template e comandi si trovano senza `DIRS` |
 | Comando di manutenzione | `apps/<dominio>/management/commands/`; quelli di sistema in `apps/system/` |
-| App tecniche (log, impostazioni, manutenzione) | `apps/system/<app>/`, label invariato. Vietati nomi vaghi (`core`, `backend`, `misc`) |
+| App tecniche (log, impostazioni, manutenzione) | `apps/system/<app>/`, label invariato. Vietati nomi vaghi (`core`, `backend`, `misc`). Con il pacchetto: `fmc_django.system.log`, `fmc_django.system.settings`, `fmc_django.system.health` (etichette `fmc_log`, `fmc_settings`); `common` resta il codice di base senza tabelle né pagine (Q25) |
 | Utenti e autenticazione | `apps/account/` (il modello Utente è del progetto) |
 | Contenuti tradotti nel database | `apps/<dominio>/translation.py` (modeltranslation), solo nei progetti multilingua |
 | Test | `apps/<dominio>/tests/` (`test_models`, `test_services`, `test_api`) |

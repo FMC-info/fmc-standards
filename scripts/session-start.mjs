@@ -1,11 +1,12 @@
 // SessionStart (rule H04):
 // - once a day, updates the official Angular skills in the background;
-// - tells Claude when the project's rules are older than the installed plugin.
+// - tells Claude when the project's rules are older than the installed plugin;
+// - tells Claude when HANDOFF.md, PROGETTO.md or docs/standardizzazione.md grew too long (Q07).
 // Whatever this script prints is added to Claude's context.
 
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dataDir, isWindows, projectDir, readJson, readPayload } from './lib.mjs';
 
 const payload = readPayload();
@@ -41,6 +42,18 @@ if (isFmcProject) {
     if (pluginVersion && projectVersion !== pluginVersion) {
       messages.push(`fmc: project rules are version ${projectVersion}, the installed fmc-standards is ${pluginVersion}. Suggest /fmc:aggiorna-standard to the user.`);
     }
+  }
+}
+
+// 3. Documents Claude rereads often (Q07): when they grow, propose the cleanup that moves history
+// to docs/HISTORY.md. Sizes in bytes; docs/HISTORY.md itself is never loaded, so it has no limit.
+const LIMITS = { 'HANDOFF.md': 4000, 'PROGETTO.md': 15000, [path.join('docs', 'standardizzazione.md')]: 20000 };
+if (existsSync(path.join(root, '.claude', 'standards'))) {
+  const big = Object.entries(LIMITS)
+    .filter(([file, limit]) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).size > limit)
+    .map(([file, limit]) => `${file.split(path.sep).join('/')} ${Math.round(statSync(path.join(root, file)).size / 1000)} KB (limit ${limit / 1000} KB)`);
+  if (big.length) {
+    messages.push(`fmc: documents read in every task are too long: ${big.join(', ')}. Suggest the cleanup of rule Q07 to the user (history to docs/HISTORY.md, diff before the commit).`);
   }
 }
 

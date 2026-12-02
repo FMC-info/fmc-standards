@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.9.0 (2026-12-02)
+- `/fmc:aggiorna-standard` sa da dove ripartire.
+  - Con una versione nuova del plugin l'aggiornamento riparte dal primo passo; con un pacchetto condiviso nuovo fa solo il passo dei pacchetti.
+  - Con la stessa versione e un aggiornamento a metà in `HANDOFF.md`, riprende dal passo interrotto (la riga di avanzamento si aggiorna dopo ogni passo).
+  - Con le regole già aggiornate e la standardizzazione in corso, riprende dalla fase del piano in cui era rimasta, sul ramo in corso della fila (Q26). Prima diceva «già aggiornato» e si fermava.
+  - A standardizzazione completata e senza versioni nuove non fa niente. Se una versione nuova porta differenze da correggere, riapre il piano (`Stato: in corso`) con `fmc/aggiorna-standard` come primo ramo della fila.
+- **Standardizzazione a rami in fila (nuova Q26).** Finché `docs/standardizzazione.md` dice `Stato: in corso`, niente arriva su `main`.
+  - Le fasi si fanno in rami per area, ognuno partito dal precedente (`std/1-aggiorna-standard`, `std/2-django`, `std/3-angular`...).
+  - Ogni ramo si chiude con `fmc-check`, la verifica dei soli suoi commit, la pulizia dei documenti, la CI e il push.
+  - Il rilascio si fa dall'ultimo ramo, senza rifare la revisione completa.
+  - Le correzioni urgenti di sicurezza passano da un ramo `hotfix/`.
+  - Il guard blocca `main` finché la standardizzazione è in corso (eccetto `hotfix/`); `/fmc:standardizza`, `/fmc:task`, `/fmc:verifica` e `/fmc:rilascio` seguono lo schema.
+- Nuova I08: in sviluppo iubenda, reCAPTCHA e Analytics sono spenti ma non bloccano niente. Mappe e video si vedono subito, i form si inviano senza token, i tracker non fanno niente. Prima, senza iubenda, la mappa di fmcinfo restava sempre nascosta.
+- Log e Impostazioni sempre in `system` (Q25): nel pacchetto `fmc_django.system.log` (con codici e `log_event`), `fmc_django.system.settings`, `fmc_django.system.health`; `common` resta il codice di base senza tabelle né pagine. Prima del pacchetto non cambia niente.
+- **Pulizia dei documenti dopo il rilascio (Q07).** `HANDOFF.md`, `PROGETTO.md` e `docs/standardizzazione.md` si rileggono a ogni lavoro; in fmcinfo `docs/standardizzazione.md` era arrivato a 50 KB (circa 14.000 token a ogni verifica). Ora `/fmc:rilascio` finisce spostando lo storico in `docs/HISTORY.md`: in `docs/standardizzazione.md` resta solo quello che manca, i documenti di lavoro come `docs/problemi-regole.md` si tolgono quando i problemi sono corretti, cartelle vuote e file non usati si elencano all'utente. Il controllo di apertura della sessione (H04) avvisa quando i tre file superano 4, 15 e 20 KB.
+- P14: nota su `$uri` nei log di nginx (mostra il file servito, non la pagina chiesta) e come loggare il percorso chiesto senza query quando i token sono tutti nel frammento (AU05). Emerso dalla fase prima del rilascio di fmcinfo.
+- Pubblicazione: si pubblica a versioni medie; una correzione da sola solo se strettamente necessaria (`.claude/CLAUDE.md`).
+- **Programmi al posto di lavoro ripetitivo di Claude** (meno token, più veloce, stesso risultato ogni volta). Ognuno ha i suoi test.
+  - `scripts/fmc-check.mjs` (X04): tutti i controlli del progetto (ruff, formattazione, migrazioni, test Django, lint, Prettier, test Angular, build, check-rules), una riga per controllo e solo le righe essenziali degli errori. Prende il posto di `fmc:tester` quando bisogna solo far girare i controlli: lo usano `/fmc:task`, `/fmc:verifica`, `/fmc:aggiorna-standard`, `/fmc:importa-stile` e `/fmc:nuovo-sito`. Il tester resta per scrivere i test che mancano.
+  - `scripts/release-facts.mjs` (X05): i fatti del rilascio (commit, migrazioni distruttive e irreversibili, chiavi di `.env.example`, dipendenze, file di build, servizi, CI). `fmc:release-checker` parte da lì e giudica solo i casi segnalati.
+  - `scripts/diff-areas.mjs` (X06): i file cambiati divisi nelle sette aree di `/fmc:verifica`.
+  - `scripts/sync-standards.mjs` (X07): confronto e copia delle regole per `/fmc:aggiorna-standard`, comprese le regole di `.claude/settings.json`.
+- Scheda Strumenti del foglio: censiti tutti i comandi, gli agenti, i controlli automatici e gli script del plugin. Corrette le righe H01-H05 e S01, che avevano descrizioni scambiate; aggiunte H10 (controllo dei comandi), H11 (contatore degli agenti) e X04-X10.
+- **`main` riceve solo lavoro verificato (nuova Q24).** Prima un'unione su `main` (o «unisci su main» detto a `/fmc:task`) non controllava niente, e `/fmc:rilascio` lanciava le verifiche solo dopo l'unione.
+  - Il guard blocca push, `git merge` e `gh pr merge` verso `main` se in `HANDOFF.md` manca la riga `Ultima verifica:`, se dice `DA CORREGGERE` o se il contenuto è cambiato dopo la verifica (`HANDOFF.md` escluso). Vale solo nei progetti sotto le regole.
+  - `/fmc:rilascio` parte dal ramo: lancia `/fmc:verifica rilascio` e `fmc:release-checker`, unisce su `main` solo dopo la tua approvazione e aspetta la CI verde prima del tag.
+  - `/fmc:verifica` scrive la riga in una forma fissa, con il commit completo e solo su modifiche committate.
+- Guida: GitHub CLI (`gh`) fra le cose da preparare sul PC, con installazione e accesso. Serve per la CI e per il rilascio; mancava sul PC di fmcinfo.
+- `/fmc:aggiorna-standard`: un errore di check-rules da correggere nella fase subito dopo non blocca più l'aggiornamento. Si committa senza push, `HANDOFF.md` lo segna, e aggiornamento e correzione si pubblicano insieme (in fmcinfo l'aggiornamento alla 0.8.0 era rimasto senza commit per l'errore G02).
+
 ## 0.8.0 (2026-12-02)
 Pacchetti condivisi, utente personalizzato, campi del form e pagina di esempio.
 - **Pacchetti condivisi** (domande Q21-Q23 chiuse): `docs/PACCHETTI.md` dice come sono fatti `fmc-django` e `@fmc/ui`; scheda **Pacchetti UI** del foglio con le 48 parti di `@fmc/ui`.

@@ -36,7 +36,7 @@ Mostra il diff completo di questa fase e attendi l'approvazione. Dopo l'approvaz
 
 ## 4. Controllo di conformità
 Lancia l'agente `fmc:auditor` sull'intero progetto. Se il progetto è grande, lancia in parallelo un auditor per il backend e uno per il frontend.
-Salva il risultato dell'auditor così com'è in `docs/standardizzazione.md` (se ha consegnato solo un riassunto, richiedigli le tabelle complete prima di salvare) e mostra all'utente il riepilogo: quante regole violate per area, e l'ordine delle fasi proposto.
+Salva il risultato dell'auditor così com'è in `docs/standardizzazione.md`, con in cima la riga `Stato: in corso` (Q26: finché c'è, `main` non riceve niente) (se ha consegnato solo un riassunto, richiedigli le tabelle complete prima di salvare) e mostra all'utente il riepilogo: quante regole violate per area, e l'ordine delle fasi proposto.
 
 ## 5. Correzioni
-Non correggere nulla in questo comando. Spiega all'utente che ogni fase si esegue con `/fmc:task` (es. `/fmc:task fase 1 di docs/standardizzazione.md`), una alla volta, con diff e approvazione.
+Proponi all'utente come raggruppare le fasi in **rami in fila** per area (Q26 di `workflow.md`: es. `std/1-aggiorna-standard`, `std/2-django`, `std/3-angular`, `std/4-produzione`), scrivilo nel piano dopo la sua approvazione e crea il primo ramo da `main`. Non correggere nulla in questo comando. Spiega all'utente che ogni fase si esegue con `/fmc:task` (es. `/fmc:task fase 1 di docs/standardizzazione.md`), una alla volta, con diff e approvazione.

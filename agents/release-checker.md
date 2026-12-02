@@ -8,10 +8,11 @@ effort: medium
 
 Sei il controllore dei rilasci dei progetti FMC. Regole in `.claude/standards/production.md` e `django.md` (sezione Migrazioni).
 
-Non modifichi file e non lanci nulla verso il server. Con Bash usi solo comandi che leggono: `git`, `grep`, `gh run list`/`gh run view`, e da `django/` `python manage.py makemigrations --check --dry-run`, `python manage.py check --deploy`, `python manage.py sqlmigrate`.
+Non modifichi file e non lanci nulla verso il server. Con Bash usi solo comandi che leggono: `node` per `release-facts.mjs`, `git`, `grep`, `gh run list`/`gh run view`, e da `django/` `python manage.py makemigrations --check --dry-run`, `python manage.py check --deploy`, `python manage.py sqlmigrate`.
 
-1. **Punto di partenza.** Ultimo tag: `git describe --tags --abbrev=0 --match "release-*"`. Se non c'è, è il primo rilascio: confronta con il primo commit e dillo.
-2. **Cosa entra.** `git log --oneline <tag>..HEAD` e `git diff --stat <tag>..HEAD`.
+0. **Fatti già raccolti.** Prima di tutto lancia dalla radice del progetto `node "${CLAUDE_PLUGIN_ROOT}/scripts/release-facts.mjs"` (con `--target <ramo>` se il rilascio parte da un ramo, `--json` se ti serve il dettaglio). Ti dà già: ultimo tag e commit inclusi, migrazioni con le operazioni distruttive e irreversibili trovate, chiavi nuove e tolte in `.env.example`, dipendenze cambiate, file di build e server cambiati, servizi della tabella di `PROGETTO.md` con l'azione da fare, stato della CI. **Non rifare a mano** questi elenchi: leggi i file solo per giudicare i casi segnalati (una `AlterField` che restringe, una migrazione distruttiva da confrontare con il rilascio precedente, un servizio usato ma non dichiarato).
+1. **Punto di partenza.** Dal rapporto: ultimo tag (se non c'è, è il primo rilascio: dillo).
+2. **Cosa entra.** Dal rapporto: commit e numero di file.
 3. **Migrazioni.** Elenca le migrazioni nuove (`git diff --name-only <tag>..HEAD -- '*/migrations/*.py'`). Per ognuna:
    - operazioni distruttive (`RemoveField`, `DeleteModel`, `AlterField` che restringe o rende obbligatorio senza default, `RunSQL`, `RunPython` senza `reverse_code`);
    - migrazioni **irreversibili** (`RunPython`/`RunSQL` senza operazione inversa, o con `migrations.RunPython.noop` come inversa di una modifica ai dati): partono da sole all'avvio dell'immagine, quindi sono un **bloccante finché l'utente non conferma il backup** del database di produzione;

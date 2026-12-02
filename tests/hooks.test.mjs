@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -151,7 +151,8 @@ test('shell-guard blocks git add -A and force push, asks before committing on ma
   assert.equal(shell(root, 'git add django/apps/crm/models.py').status, 0);
   spawnSync('git', ['branch', '-M', 'main'], { cwd: root });
   assert.equal(decision(shell(root, 'git commit -m "x"')), 'ask');
-  assert.equal(decision(shell(root, 'git push origin main')), 'ask');
+  // Without a verification in HANDOFF.md, main is blocked (Q24); the verified case is tested below.
+  assert.equal(shell(root, 'git push origin main').status, 2);
   assert.equal(decision(shell(root, 'git reset --hard HEAD~1')), 'ask');
 });
 
@@ -289,6 +290,198 @@ test('plugin-version tells whether a newer plugin is on GitHub', async () => {
   assert.equal((await checkVersion(null)).status, 2);
 });
 
+// --- fmc-check.mjs ---------------------------------------------------------------
+
+/** A project whose commands are small fakes, so the test runs anywhere in a few seconds. */
+function fakeChecksProject({ djangoFails = false, lintFails = false } = {}) {
+  const say = (text, code = 0) => `node say.js "${text}" ${code}`;
+  return makeProject({
+    'django/manage.py': [
+      'import os',
+      'import sys',
+      '',
+      'cmd = sys.argv[1]',
+      'if cmd == "makemigrations":',
+      '    print("No changes detected")',
+      'elif cmd == "test":',
+      '    if os.environ.get("FMC_FAKE_FAIL"):',
+      '        print("FAIL: test_total (crm.tests.QuoteTests)")',
+      '        print("AssertionError: 10 != 12")',
+      '        print("Ran 3 tests in 0.1s")',
+      '        print("FAILED (failures=1)")',
+      '        sys.exit(1)',
+      '    print("Ran 3 tests in 0.1s")',
+      '    print()',
+      '    print("OK")',
+      '',
+    ].join('\n'),
+    'angular/say.js': 'console.log(process.argv[2]);\nprocess.exit(Number(process.argv[3]));\n',
+    '.claude/fmc.json': JSON.stringify({ djangoTestEnv: djangoFails ? { FMC_FAKE_FAIL: '1' } : {} }),
+    'angular/node_modules/.keep': '',
+    'angular/package.json': JSON.stringify({
+      scripts: {
+        lint: lintFails ? say('src/app/x.ts 3:1 error Unexpected any', 1) : say('All files pass linting.'),
+        'format:check': say('All matched files use Prettier code style!'),
+        test: say('Tests  12 passed (12)'),
+        build: say('Application bundle generation complete.'),
+      },
+    }),
+  });
+}
+
+function fmcCheck(root, args = []) {
+  return spawnSync(process.execPath, [path.join(scripts, 'fmc-check.mjs'), ...args], { cwd: root, encoding: 'utf8' });
+}
+
+test('fmc-check runs every check and prints one line each', () => {
+  const root = fakeChecksProject();
+  const res = fmcCheck(root);
+  assert.equal(res.status, 0, res.stdout);
+  assert.match(res.stdout, /PASS Django tests: Ran 3 tests in 0\.1s - OK/);
+  assert.match(res.stdout, /PASS migrations: No changes detected/);
+  assert.match(res.stdout, /PASS lint: All files pass linting\./);
+  assert.match(res.stdout, /PASS Angular tests: Tests\s+12 passed/);
+  assert.match(res.stdout, /PASS build: Application bundle generation complete/);
+  assert.match(res.stdout, /PASS check-rules: check-rules: \d+ files checked, 0 errors/);
+  // ruff may not be installed where the tests run: then the check is skipped, never failed.
+  assert.match(res.stdout, /(PASS|SKIP) ruff check/);
+});
+
+test('fmc-check reports failures with the essential lines only', () => {
+  const root = fakeChecksProject({ djangoFails: true, lintFails: true });
+  const res = fmcCheck(root, ['--json']);
+  assert.equal(res.status, 1);
+  const report = JSON.parse(res.stdout);
+  const tests = report.results.find((r) => r.name === 'Django tests');
+  assert.equal(tests.status, 'FAIL');
+  assert.equal(tests.summary, 'Ran 3 tests in 0.1s - FAILED (failures=1)');
+  assert.match(tests.details, /AssertionError: 10 != 12/);
+  assert.equal(report.results.find((r) => r.name === 'lint').status, 'FAIL');
+  // --only limits the run to one side.
+  const back = JSON.parse(fmcCheck(root, ['--only', 'frontend', '--json']).stdout);
+  assert.ok(back.results.every((r) => !['Django tests', 'migrations', 'check-rules'].includes(r.name)));
+});
+
+test('fmc-check says when there is nothing to check', () => {
+  const root = makeProject({ 'README.md': 'x' });
+  assert.equal(fmcCheck(root).status, 2);
+});
+
+// --- release-facts.mjs -------------------------------------------------------------
+
+test('release-facts lists what changed since the last release and flags the risky parts', () => {
+  const progetto = (state) => `# P\n\n## Servizi\n| Servizio | Immagine e versione | Stato in produzione |\n|---|---|---|\n| photon | komoot/photon:0.6 | ${state} |\n\n## Scelte\n`;
+  const root = makeProject({
+    'django/apps/crm/migrations/0001_initial.py': 'operations = [migrations.CreateModel(name="Quote")]\n',
+    'django/.env.example': '# key\nSECRET_KEY=change-me\nOLD_KEY=x\n',
+    'django/requirements.txt': 'Django==6.0.1\ndjangorestframework==3.17.0\n',
+    'angular/package.json': JSON.stringify({ dependencies: { '@angular/core': '^21.0.0' } }),
+    'PROGETTO.md': progetto('installato komoot/photon:0.6 il 2026-11-01'),
+  });
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...a], { cwd: root, encoding: 'utf8' });
+  git('tag', 'release-2026-11-01-1000');
+  const write = (name, text) => writeFileSync(path.join(root, name), text);
+  write('django/apps/crm/migrations/0002_cleanup.py', [
+    'operations = [',
+    '    migrations.RemoveField(model_name="quote", name="notes"),',
+    '    migrations.RunPython(copy_totals),',
+    '    migrations.RunPython(fill, migrations.RunPython.noop),',
+    ']',
+    '',
+  ].join('\n'));
+  write('django/.env.example', '# key\nSECRET_KEY=change-me\n# new\nPHOTON_URL=http://photon:2322\n');
+  write('django/requirements.txt', 'Django==6.0.2\ndjangorestframework==3.17.0\ngunicorn==23.0.0\n');
+  write('angular/package.json', JSON.stringify({ dependencies: { '@angular/core': '^21.0.0', 'primeng': '^21.0.0' } }));
+  write('PROGETTO.md', progetto('installato komoot/photon:0.5 il 2026-11-01').replace('komoot/photon:0.6 | installato', 'komoot/photon:0.6 | installato'));
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Cleanup quotes');
+
+  const res = spawnSync(process.execPath, [path.join(scripts, 'release-facts.mjs'), '--json'], { cwd: root, encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.since, 'release-2026-11-01-1000');
+  assert.deepEqual(report.commits.map((c) => c.split(' ').slice(1).join(' ')), ['Cleanup quotes']);
+  const migration = report.migrations.find((m) => m.file.endsWith('0002_cleanup.py'));
+  assert.deepEqual(migration.destructive, ['RemoveField']);
+  assert.deepEqual(migration.irreversible, ['RunPython without reverse_code', 'RunPython with noop as reverse']);
+  assert.deepEqual(report.env[0].added, ['PHOTON_URL']);
+  assert.deepEqual(report.env[0].removed, ['OLD_KEY']);
+  const deps = report.dependencies.flatMap((d) => d.changes);
+  assert.ok(deps.includes('~ django ==6.0.1 -> ==6.0.2'), deps.join(' | '));
+  assert.ok(deps.includes('+ gunicorn ==23.0.0'), deps.join(' | '));
+  assert.ok(deps.includes('+ primeng ^21.0.0'), deps.join(' | '));
+  assert.match(report.services[0].action, /^update before the release/);
+  assert.deepEqual(report.services[0].missingFiles, ['deploy/services/photon/']);
+  // gh may be missing where the tests run: the report says so instead of failing.
+  assert.equal(typeof report.ci.available, 'boolean');
+});
+
+// --- diff-areas.mjs ----------------------------------------------------------------
+
+test('diff-areas groups the changed files by review area', () => {
+  const root = makeProject({ 'django/apps/crm/models.py': 'x = 1\n', 'README.md': 'x\n' });
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...a], { cwd: root, encoding: 'utf8' });
+  git('branch', '-M', 'main');
+  git('checkout', '-q', '-b', 'work');
+  const write = (name, text) => {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), text);
+  };
+  write('django/apps/crm/models.py', 'x = 2\n');
+  write('django/apps/crm/api/serializers.py', 'y = 1\n');
+  write('angular/src/app/features/admin/quotes/quotes.ts', 'export const a = 1;\n');
+  write('angular/src/styles.css', 'a {}\n');
+  write('django/locale/en/LC_MESSAGES/django.po', 'msgid ""\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'work');
+  write('django/.env.example', 'A=1\n'); // uncommitted: counted too
+  write('docs/notes.md', 'n\n');
+
+  const res = spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs'), 'main', '--json'], { cwd: root, encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stdout);
+  const report = JSON.parse(res.stdout);
+  const area = (name) => report.areas.find((a) => a.name === name).files;
+  assert.deepEqual(area('Modelli e migrazioni'), ['django/apps/crm/models.py']);
+  // Each file goes to the area of its path; files of no area are listed apart.
+  assert.deepEqual(area('API'), ['django/apps/crm/api/serializers.py']);
+  assert.deepEqual(area('Componenti Angular'), ['angular/src/app/features/admin/quotes/quotes.ts']);
+  assert.deepEqual(area('Stili e grafica'), ['angular/src/styles.css']);
+  assert.deepEqual(area('Testi e traduzioni'), ['django/locale/en/LC_MESSAGES/django.po']);
+  assert.deepEqual(area('Configurazione e produzione'), ['django/.env.example']);
+  assert.deepEqual(report.others, ['docs/notes.md']);
+  assert.equal(spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs'), 'no-such-branch'], { cwd: root }).status, 2);
+});
+
+// --- sync-standards.mjs -------------------------------------------------------------
+
+test('sync-standards reports, then copies the plugin rules and adds the deny rules', () => {
+  const root = makeProject({
+    '.claude/standards/general.md': 'old text\n',
+    '.claude/standards/retired.md': 'gone from the plugin\n',
+    '.claude/settings.json': JSON.stringify({ enabledPlugins: { 'fmc@fmc-standards': true }, permissions: { deny: ['Read(**/secrets/**)'] } }),
+  });
+  const sync = (...a) => spawnSync(process.execPath, [path.join(scripts, 'sync-standards.mjs'), ...a, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.dirname(scripts) } });
+
+  const dry = sync();
+  assert.equal(dry.status, 1);
+  const report = JSON.parse(dry.stdout);
+  assert.equal(report.files.find((f) => f.name === 'general.md').status, 'changed');
+  assert.equal(report.files.find((f) => f.name === 'check-rules.mjs').status, 'new');
+  assert.deepEqual(report.obsolete, ['retired.md']);
+  assert.ok(report.missingDeny.includes('Read(**/.env)'));
+  assert.equal(readFileSync(path.join(root, '.claude/standards/general.md'), 'utf8'), 'old text\n'); // nothing written yet
+
+  assert.equal(sync('--apply').status, 0);
+  assert.equal(readFileSync(path.join(root, '.claude/standards/general.md'), 'utf8'), readFileSync(path.join(path.dirname(scripts), 'rules', 'general.md'), 'utf8'));
+  assert.ok(!existsSync(path.join(root, '.claude/standards/retired.md')));
+  const settings = JSON.parse(readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+  assert.equal(settings.enabledPlugins['fmc@fmc-standards'], true);
+  assert.equal(settings.permissions.deny[0], 'Read(**/secrets/**)');
+  assert.ok(settings.permissions.deny.includes('Read(!**/.env.example)'));
+
+  assert.equal(sync().status, 0); // up to date now
+});
+
 // --- read-guard.mjs --------------------------------------------------------------
 
 test('read-guard blocks reading the real .env with Read and Grep', () => {
@@ -306,6 +499,82 @@ test('read-guard blocks reading the real .env with Read and Grep', () => {
   }
   assert.equal(read({ pattern: 'X', path: path.join(root, 'django', '.env') }).status, 2);
   assert.equal(read({ pattern: 'X', path: path.join(root, 'django') }).status, 0);
+});
+
+test('shell-guard lets only verified content reach main (Q24)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n' });
+  const git = (...args) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' });
+  const commitFile = (name, text) => {
+    writeFileSync(path.join(root, name), text);
+    git('add', name);
+    git('commit', '-q', '-m', name);
+    return git('rev-parse', 'HEAD').stdout.trim();
+  };
+  const verified = (sha, result = 'PULITO') => writeFileSync(path.join(root, 'HANDOFF.md'), `# Handoff\n\n- Ultima verifica: main ${sha} 2026-12-02 ${result}\n`);
+  git('branch', '-M', 'main');
+  git('checkout', '-q', '-b', 'work');
+  const sha = commitFile('feature.txt', 'one\n');
+
+  // On the work branch: push to main and gh pr merge need the verification of this content.
+  assert.equal(shell(root, 'git push origin work:main').status, 2);
+  verified(sha);
+  assert.equal(decision(shell(root, 'git push origin work:main')), 'ask');
+  assert.equal(decision(shell(root, 'gh pr merge 12 --merge')), 'ask');
+  verified(sha, 'DA CORREGGERE');
+  assert.equal(shell(root, 'git push origin work:main').status, 2);
+  verified(sha, 'SOLO AVVISI');
+  assert.equal(decision(shell(root, 'git push origin work:main')), 'ask');
+  // A change after the verification blocks again; HANDOFF.md alone does not count.
+  commitFile('HANDOFF.md', readFileSync(path.join(root, 'HANDOFF.md'), 'utf8') + '- note\n');
+  assert.equal(decision(shell(root, 'git push origin work:main')), 'ask');
+  commitFile('feature.txt', 'two\n');
+  assert.equal(shell(root, 'git push origin work:main').status, 2);
+  assert.equal(shell(root, 'gh pr merge 12').status, 2);
+
+  // On main: merging the branch follows the same rule.
+  const last = git('rev-parse', 'HEAD').stdout.trim();
+  git('checkout', '-q', 'main');
+  assert.equal(shell(root, 'git merge work').status, 2);
+  verified(last);
+  assert.equal(decision(shell(root, 'git merge --no-ff work')), 'ask');
+  assert.equal(shell(root, 'git merge --abort').status, 0);
+
+  // A project not under the rules only gets the usual confirmation.
+  const plain = makeProject({}, { standardized: false });
+  spawnSync('git', ['branch', '-M', 'main'], { cwd: plain });
+  assert.equal(decision(shell(plain, 'git push origin main')), 'ask');
+});
+
+test('shell-guard keeps main closed while the standardization is in progress (Q26)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
+  const git = (...args) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' });
+  git('add', '-A');
+  git('commit', '-q', '-m', 'plan');
+  git('branch', '-M', 'main');
+  for (const branch of ['std/2-django', 'hotfix/log-hash']) {
+    git('checkout', '-q', '-B', branch, 'main');
+    writeFileSync(path.join(root, `${branch.replace('/', '-')}.txt`), 'x\n');
+    git('add', `${branch.replace('/', '-')}.txt`);
+    git('commit', '-q', '-m', branch);
+  }
+  // Verified, but a standardization branch: blocked, whatever the way to main.
+  git('checkout', '-q', 'std/2-django');
+  const stdSha = git('rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(path.join(root, 'HANDOFF.md'), `# Handoff\n\n- Ultima verifica: main ${stdSha} 2026-12-02 PULITO\n`);
+  assert.equal(shell(root, 'git push origin std/2-django:main').status, 2);
+  const merged = shell(root, 'gh pr merge 3');
+  assert.equal(merged.status, 2, merged.stdout + merged.stderr);
+  assert.match(merged.stderr, /standardization is still in progress/);
+  // A verified hotfix goes through.
+  git('checkout', '-q', 'hotfix/log-hash');
+  const hotSha = git('rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(path.join(root, 'HANDOFF.md'), `# Handoff\n\n- Ultima verifica: main ${hotSha} 2026-12-02 PULITO\n`);
+  assert.equal(decision(shell(root, 'git push origin hotfix/log-hash:main')), 'ask');
+  // Once the plan says "completata", the last branch can be released.
+  writeFileSync(path.join(root, 'docs/standardizzazione.md'), '# Standardizzazione\n\nStato: completata\n');
+  git('checkout', '-q', 'std/2-django');
+  writeFileSync(path.join(root, 'HANDOFF.md'), `# Handoff\n\n- Ultima verifica: main ${stdSha} 2026-12-02 PULITO\n`);
+  assert.equal(decision(shell(root, 'git push origin std/2-django:main')), 'ask');
 });
 
 test('shell-guard blocks bulk git add and commit -a', () => {
@@ -697,6 +966,24 @@ test('session-start warns when the project is not standardized yet', () => {
   const result = runHook('session-start.mjs', {}, root);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /fmc:standardizza/);
+});
+
+test('session-start asks for the cleanup when the documents read in every task grow too long (Q07)', () => {
+  const root = makeProject({
+    'django/manage.py': '',
+    'HANDOFF.md': 'x'.repeat(5000),
+    'PROGETTO.md': 'y'.repeat(1000),
+    'docs/standardizzazione.md': 'z'.repeat(25000),
+    'docs/HISTORY.md': 'h'.repeat(90000), // the archive is never loaded: no limit
+  });
+  const result = runHook('session-start.mjs', {}, root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /HANDOFF\.md 5 KB \(limit 4 KB\)/);
+  assert.match(result.stdout, /docs\/standardizzazione\.md 25 KB \(limit 20 KB\)/);
+  assert.doesNotMatch(result.stdout, /PROGETTO\.md \d|HISTORY\.md \d/);
+
+  const small = makeProject({ 'django/manage.py': '', 'HANDOFF.md': 'short\n' });
+  assert.doesNotMatch(runHook('session-start.mjs', {}, small).stdout, /too long/);
 });
 
 test('session-start warns when the project rules are older than the plugin', () => {

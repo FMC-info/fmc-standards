@@ -22,11 +22,12 @@ Un pacchetto non legge mai il `.env` (E03): espone impostazioni `FMC_*` con un d
 fmc-django/
   pyproject.toml          nome fmc-django, modulo fmc_django, dipendenze con intervalli (Django 6.0.x, DRF)
   src/fmc_django/
-    common/               basi, permessi, viewset, paginazione, metadata, eccezioni, filtri, testing
-    logging/              codici, log_event, audit_event, oscuramento (nessun modello: D02)
-    log/                  app del log: modello, migrazioni, API, comando di svecchiamento
+    common/               basi, permessi, viewset, paginazione, metadata, eccezioni, filtri, testing (niente tabelle né pagine)
+    system/
+      log/                app del log (etichetta fmc_log): modello, codici, log_event, oscuramento, API, svecchiamento
+      settings/           Impostazioni e segreti cifrati (etichetta fmc_settings, fase 16)
+      health/             stato del sito (/api/health/)
     auth/                 app dell'autenticazione e della doppia chiave (fase 15)
-    appsettings/          Impostazioni e segreti cifrati (fase 16)
     integrations/recaptcha/
     locale/               traduzioni dei testi del pacchetto (.po compilati nel pacchetto)
   tests/                  progetto Django minimo (tests/settings.py) e test, lanciati con il test runner di Django
@@ -34,7 +35,8 @@ fmc-django/
   .github/workflows/      ci.yml (ruff, test) e release.yml (sul tag vX.Y.Z costruisce e pubblica)
 ```
 
-- Le app si aggiungono a `INSTALLED_APPS` per nome (`fmc_django.log`, `fmc_django.auth`): il progetto prende solo quelle che usa.
+- Le app si aggiungono a `INSTALLED_APPS` per nome (`fmc_django.system.log`, `fmc_django.auth`): il progetto prende solo quelle che usa.
+- Tutto ciò che è del sistema (log, Impostazioni, stato del sito) sta in `fmc_django.system`, con lo stesso schema dei progetti (`apps/system/`); il richiamo è uguale ovunque: `from fmc_django.system.log import log_event`. Un pacchetto si può importare: D02 vale fra le app del progetto (Q25).
 - Migrazioni nel pacchetto, mai nel progetto (K05). Una migrazione che cancella dati segue le regole di sempre: ferma e approvazione (D28, P11).
 - Testi in inglese dentro `_()`, `.po` e `.mo` nel pacchetto: il progetto non li rigenera.
 - ruff e formattazione con le stesse regole dei progetti (D35); test con il test runner di Django, come nei progetti.

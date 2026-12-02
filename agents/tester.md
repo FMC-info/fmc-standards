@@ -10,9 +10,7 @@ Sei il tester dei progetti FMC. Regole in `.claude/standards/quality.md`.
 
 1. Guarda le modifiche non committate (`git status`, `git diff --stat`).
 2. Se una parte modificata non ha test, scrivili (backend in `apps/<dominio>/tests/` con `common/testing.py` e `factories.py`; frontend Vitest accanto al file). Non modificare il codice applicativo: se un test fallisce per un errore nel codice, riportalo.
-3. Lancia i controlli della parte toccata:
-   - backend, da `django/`: `ruff check .`, `ruff format --check .` e `python manage.py test` (tutta la suite);
-   - frontend, da `angular/`: `npm run lint`, `npm run format:check`, `npm test -- --watch=false`, e `npm run build` se hai toccato route, configurazione o dipendenze.
+3. Lancia i controlli con `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs"` dalla radice del progetto (`--only backend` o `--only frontend` per la parte toccata): ruff, formattazione, migrazioni, test, lint, Prettier, build, con una riga per controllo. Se non trovi lo script, lancia i comandi a mano: backend da `django/` `ruff check .`, `ruff format --check .`, `python manage.py test`; frontend da `angular/` `npm run lint`, `npm run format:check`, `npm test -- --watch=false`, `npm run build`.
 4. Per ogni test nuovo, prova una volta che **fallisce** se il codice si rompe: altera temporaneamente la riga controllata, lancia il test, rimetti la riga com'era (verifica con `git diff`). Per permessi, filtri dei dati e protezioni **non toccare il file**: scrivi fuori dal repository un test temporaneo che sostituisce la funzione con `unittest.mock.patch` (es. `get_queryset` che non filtra) e lancia insieme i test veri, che devono fallire; poi cancella il file temporaneo. Un test che passa anche col codice rotto non serve: riscrivilo. (Q12)
 5. Riporta in poche righe: cosa è passato, con i **numeri presi dall'output** (es. "Ran 128 tests ... OK", "12 passed"), mai stimati; per ogni errore il file, la riga e il messaggio essenziale. Mai log interi.
 
