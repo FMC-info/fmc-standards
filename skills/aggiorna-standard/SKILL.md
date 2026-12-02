@@ -7,7 +7,11 @@ disable-model-invocation: true
 # /fmc:aggiorna-standard
 
 0. **Plugin all'ultima versione.** Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-version.mjs"`, che confronta il plugin installato sul PC con l'ultima versione pubblicata su GitHub (`main`):
-   - esce con `1` (c'è una versione nuova): **fermati** prima di toccare il progetto. Di' all'utente quale versione ha e quale è uscita, e di lanciare `/plugin marketplace update fmc-standards`, poi chiudere e riaprire Claude Code e rilanciare il comando. Non aggiornare il plugin da qui: questa sessione continuerebbe a usare comandi, agenti e regole della versione vecchia;
+   - esce con `1` (c'è una versione nuova): **non toccare il progetto**. Di' all'utente quale versione ha e quale è uscita, poi aggiorna il plugin tu:
+     - controlla che ci sia Claude Code da riga di comando con `claude --version`;
+     - se c'è, lancia `claude plugin marketplace update fmc-standards` e poi `claude plugin update fmc@fmc-standards`, e riporta l'esito (la versione installata). Se un comando fallisce, mostra l'errore e dai all'utente i due comandi da lanciare lui in PowerShell;
+     - se non c'è («not recognized», «command not found»), non cercare altre strade: dai all'utente il comando di installazione e i due comandi della sezione 1 di `docs/GUIDA.md` del plugin (in PowerShell `irm https://claude.ai/install.ps1 | iex`, poi un terminale nuovo). `/plugin marketplace update` non va proposto: nell'app desktop apre solo le impostazioni e non aggiorna niente;
+     - poi **fermati** e chiedi di chiudere e riaprire Claude Code (o l'app) e rilanciare il comando: questa sessione continuerebbe a usare comandi, agenti e regole della versione vecchia;
    - esce con `2` (GitHub non risponde): dillo e chiedi se proseguire con la versione installata;
    - esce con `0`: prosegui.
 1. **Da dove partire.** Leggi la versione in `.claude/standards/VERSION`, quella del plugin in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` e, in `HANDOFF.md` (In corso), la riga `Aggiornamento standard <versione>: fatto fino al passo N` se c'è:
