@@ -41,7 +41,7 @@ Servizi che girano in un container proprio oltre a backend, frontend, nginx e Po
 - Il controllo dopo il riavvio chiama `/api/health/` (deve rispondere `200` entro pochi tentativi); se non risponde lo script lo segnala e non considera il rilascio riuscito. (P10)
 
 ## Header di sicurezza (P15)
-- Il file nginx del sito aggiunge a ogni risposta, comprese quelle dei file statici del frontend: `Content-Security-Policy` con almeno `frame-ancestors 'none'` (più `X-Frame-Options: DENY` per i browser vecchi), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security` sul blocco HTTPS. Così nessun altro sito può incorniciare le pagine (clickjacking) e il browser non indovina i tipi dei file.
+- Il file nginx del sito aggiunge a ogni risposta, comprese quelle dei file statici del frontend: `Content-Security-Policy` con almeno `frame-ancestors 'none'` (più `X-Frame-Options: DENY` per i browser vecchi), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (o un valore più restrittivo, come `same-origin` o `no-referrer`: va bene senza deroga), `Strict-Transport-Security` sul blocco HTTPS. Così nessun altro sito può incorniciare le pagine (clickjacking) e il browser non indovina i tipi dei file.
 - La CSP completa (script, stili, font, immagini, connessioni) elenca solo le origini usate dalle integrazioni accese (iubenda, Google, mappe); si prova prima in `Content-Security-Policy-Report-Only` e si guarda la console del browser su tutte le pagine.
 - `add_header` dentro un `location` cancella quelli del blocco `server`: gli header si mettono in un file incluso (`include snippets/security-headers.conf`) in ogni `location` che ne aggiunge altri.
 

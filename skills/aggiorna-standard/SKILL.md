@@ -6,6 +6,10 @@ disable-model-invocation: true
 
 # /fmc:aggiorna-standard
 
+0. **Plugin all'ultima versione.** Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-version.mjs"`, che confronta il plugin installato sul PC con l'ultima versione pubblicata su GitHub (`main`):
+   - esce con `1` (c'è una versione nuova): **fermati** prima di toccare il progetto. Di' all'utente quale versione ha e quale è uscita, e di lanciare `/plugin marketplace update fmc-standards`, poi chiudere e riaprire Claude Code e rilanciare il comando. Non aggiornare il plugin da qui: questa sessione continuerebbe a usare comandi, agenti e regole della versione vecchia;
+   - esce con `2` (GitHub non risponde): dillo e chiedi se proseguire con la versione installata;
+   - esce con `0`: prosegui.
 1. Leggi la versione in `.claude/standards/VERSION` e quella del plugin in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`. Se sono uguali e i pacchetti condivisi sono all'ultima versione, dillo e fermati.
 2. Lavora su un ramo `fmc/aggiorna-standard`.
 3. **Regole.** Mostra cosa cambia: `diff -u .claude/standards/ ${CLAUDE_PLUGIN_ROOT}/rules/`. Spiega in breve ogni regola nuova o cambiata. Poi copia con `cp` i file nuovi in `.claude/standards/`, insieme a `${CLAUDE_PLUGIN_ROOT}/rules/VERSION` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs`. Non scrivere a mano nessun file di `.claude/standards/`, `VERSION` compreso: il controllo dei comandi ammette solo la copia dal plugin. Lancia i modelli nuovi di `${CLAUDE_PLUGIN_ROOT}/templates/tests/` sul codice del progetto: quelli **verdi** si copiano in `django/common/tests/` (senza sovrascrivere); quelli **rossi** non si copiano, perché bloccherebbero CI e hook, e diventano un punto del piano in `docs/standardizzazione.md` ("correggere X e aggiungere il test Y nello stesso commit"), con il numero di problemi trovati. Se un test è rosso per un motivo che non è una violazione vera, è un difetto del modello: segnalalo all'utente invece di correggere il progetto o il test Poi, in quest'ordine:

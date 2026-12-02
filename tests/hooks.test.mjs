@@ -123,6 +123,19 @@ test('shell-guard blocks reading or writing the real .env', () => {
   assert.equal(shell(root, 'cp django/.env.example /tmp/x').status, 0);
 });
 
+test('shell-guard lets commit messages name the .env file', () => {
+  const root = makeProject();
+  // The message only mentions the file: nothing reads or writes it.
+  assert.equal(shell(root, 'git commit -m "Deny reading .env in settings.json"').status, 0);
+  assert.equal(shell(root, "git commit -m 'Rules 0.7.3' -m 'Claude can no longer read .env'").status, 0);
+  assert.equal(shell(root, "git commit -q -F - <<'EOF'\nRules 0.7.3\n\n- permissions.deny keeps .env private\nEOF").status, 0);
+  // Still blocked: the file itself in the same command, or a script fed by a heredoc.
+  assert.equal(shell(root, 'git commit -m "msg" && cat django/.env').status, 2);
+  assert.equal(shell(root, 'git add django/.env && git commit -m "x"').status, 2);
+  assert.equal(shell(root, "python3 - <<'EOF'\nprint(open('django/.env').read())\nEOF").status, 2);
+  assert.equal(shell(root, "git commit -m x; python3 - <<'EOF'\nprint(open('.env').read())\nEOF").status, 2);
+});
+
 test('shell-guard blocks changes to .claude/standards and committed migrations', () => {
   const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': 'x = 1\n' });
   assert.equal(shell(root, "sed -i 's/a/b/' .claude/standards/rules/django.md").status, 2);
@@ -239,6 +252,41 @@ test('shell-guard judges git flags by subcommand for read-only agents', () => {
   ]) {
     assert.equal(shell(root, command, reviewer).status, 2, command);
   }
+});
+
+// --- plugin-version.mjs ----------------------------------------------------------
+
+/** Runs plugin-version.mjs against a local server that publishes the given version (null = server down). */
+async function checkVersion(published) {
+  const { createServer } = await import('node:http');
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ name: 'fmc', version: published }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  if (published === null) await new Promise((resolve) => server.close(resolve));
+  const url = `http://127.0.0.1:${port}/plugin.json`;
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [path.join(scripts, 'plugin-version.mjs')], {
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.dirname(scripts), FMC_VERSION_URL: url },
+  });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  const status = await new Promise((resolve) => child.on('close', resolve));
+  if (published !== null) server.close();
+  return { status, out };
+}
+
+test('plugin-version tells whether a newer plugin is on GitHub', async () => {
+  const installed = JSON.parse(readFileSync(path.join(path.dirname(scripts), '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const [major, minor] = installed.split('.').map(Number);
+  assert.equal((await checkVersion(installed)).status, 0);
+  assert.equal((await checkVersion('0.0.1')).status, 0);
+  assert.equal((await checkVersion(`${major + 1}.0.0`)).status, 1);
+  // Compared as numbers, not text: x.y.10 is newer than x.y.3 even though "10" < "3" as text.
+  assert.equal((await checkVersion(`${major}.${minor}.10`)).status, 1);
+  assert.equal((await checkVersion(null)).status, 2);
 });
 
 // --- read-guard.mjs --------------------------------------------------------------
@@ -540,6 +588,22 @@ test('check-rules finds Italian names and the other fixed-pattern violations', (
   ]) {
     assert.ok(found.includes(expected), `missing ${expected} in ${found.join(', ')}`);
   }
+});
+
+test('check-rules checks the makemessages scripts (G02)', () => {
+  const root = makeProject({
+    'django/create_message.cmd': '@echo off\r\nrem regenerate translations\r\npython manage.py makemessages -l en --ignore=venv\r\n',
+    'django/compile.sh': '#!/bin/sh\npython manage.py makemessages -l en --no-location --no-obsolete\n',
+    'django/compile.cmd': 'python manage.py makemessages -l en --no-location --no-obsolete\r\n',
+    'deploy/backup.sh': '#!/bin/sh\npg_dump x\n',
+  });
+  const { findings } = checkRules(root, ['--all']).report;
+  const g02 = findings.filter((f) => f.rule === 'G02');
+  // create_message.cmd: both options missing, and no .sh twin.
+  assert.deepEqual(g02.filter((f) => f.file === 'django/create_message.cmd').map((f) => f.level).sort(), ['error', 'error', 'warning']);
+  assert.equal(g02.find((f) => f.file === 'django/create_message.cmd' && f.level === 'error').line, 3);
+  // compile.sh and compile.cmd are a correct pair; backup.sh has nothing to do with translations.
+  assert.equal(g02.filter((f) => f.file !== 'django/create_message.cmd').length, 0);
 });
 
 test('check-rules passes clean code and ignores comments, strings and declared exceptions', () => {

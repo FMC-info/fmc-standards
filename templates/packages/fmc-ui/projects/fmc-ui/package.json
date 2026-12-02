@@ -1,0 +1,18 @@
+{
+  "name": "@fmc/ui",
+  "version": "0.1.0",
+  "peerDependencies": {
+    "@angular/common": ">=21.0.0 <24.0.0",
+    "@angular/core": ">=21.0.0 <24.0.0"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  },
+  "sideEffects": false,
+  "description": "Componenti e servizi comuni dei progetti Angular di FMC-info.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FMC-info/fmc-ui.git"
+  }
+}

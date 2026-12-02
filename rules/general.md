@@ -22,6 +22,9 @@
 ## File di testo
 - LF e UTF-8. `.gitattributes` nella radice del repository con almeno `* text=auto eol=lf` e `*.sh eol=lf`. (G09)
 
+## Regole non ancora applicate
+- Una regola nuova (o la standardizzazione di un progetto esistente) non si applica tutta in una volta: ogni differenza va in `docs/standardizzazione.md` con la fase che la corregge. Finché la fase non arriva, la differenza è **pianificata**: vale come deroga temporanea, senza riga in `PROGETTO.md`, e `/fmc:verifica` la elenca a parte senza contarla fra i problemi gravi. Una differenza senza fase è una violazione. Una differenza di sicurezza (segreti, permessi, dati personali esposti) si mette nella prima fase utile, non in fondo al piano. (G11)
+
 ## Documenti del progetto
 | Cosa | Dove |
 |---|---|

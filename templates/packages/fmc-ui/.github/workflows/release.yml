@@ -1,0 +1,52 @@
+# Release of @fmc/ui on a vX.Y.Z tag (K04).
+# Builds the library, packs fmc-ui-X.Y.Z.tgz and attaches it to a GitHub release with its SHA-256:
+# projects install it from the release URL. Stops if the tag is not on main, if the version in
+# projects/fmc-ui/package.json differs from the tag, or if CI fails.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: The tag must be on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag $GITHUB_REF_NAME is not on main"; exit 1; }
+      - name: The version must match the tag
+        run: |
+          version=$(node -p "require('./projects/fmc-ui/package.json').version")
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "package.json says $version, tag is $GITHUB_REF_NAME"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm install -g npm@11
+      - run: npm ci
+      - run: npm run build
+      - run: npm run pack
+      - name: Checksums
+        run: sha256sum fmc-ui-*.tgz > SHA256SUMS && cat SHA256SUMS
+      - name: Changelog section of this version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## $version" '$0 ~ "^"v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+      - name: GitHub release with the packed library
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" fmc-ui-*.tgz SHA256SUMS --title "$GITHUB_REF_NAME" --notes-file notes.md

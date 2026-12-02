@@ -3,6 +3,7 @@
 ## Impostazione
 - Standalone, zoneless, `strict`, builder `@angular/build`. (A01)
 - Versioni di Node e npm fissate con `engines` in `package.json` ed `engine-strict=true` in `.npmrc`; installazione con `npm ci`. (A02)
+- **In sviluppo si avvia con `npm start`**, non con `ng serve` direttamente: `npm start` lancia prima `prestart`, che rigenera la pagina di esempio dei componenti (S11), poi `ng serve`. (A19)
 
 ## Nomi e cartelle (guida ufficiale Angular)
 - File senza suffisso di tipo, parole separate da trattini: `user-profile.ts`, non `user-profile.component.ts`. (V01)
