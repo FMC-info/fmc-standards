@@ -1,6 +1,7 @@
 # Release of fmc-django on a vX.Y.Z tag (K04).
 # Builds the wheel and the sdist and attaches them to a GitHub release, with their SHA-256:
-# projects install the wheel from the release URL with --hash. Stops if the tag is not on main,
+# projects install the wheel from the release URL (without --hash, K04). A published release is never
+# replaced. Stops if the tag is not on main,
 # if the version in pyproject.toml differs from the tag, or if CI fails.
 name: Release
 
@@ -21,6 +22,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: A published release is never replaced
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "Release $GITHUB_REF_NAME already exists: publish a new version instead"; exit 1; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

@@ -1,0 +1,49 @@
+# Tags and publishes each plugin version on main (Strumenti X11).
+# On every push to main: runs the tests on Linux and Windows; if they pass, every version of
+# .claude-plugin/plugin.json without a vX.Y.Z tag gets the tag and a GitHub release whose notes are
+# that version's section of CHANGELOG.md. A version already released is never replaced.
+# Claude Code itself does not need the tag: it reads plugin.json on main.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag and release every version that has none yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The first commit of main (first parent) that carries each version of plugin.json is where
+          # that version was published. Versions released before this workflow get their tag and
+          # release on its first run; afterwards only the new version does.
+          current=$(node -p "require('./.claude-plugin/plugin.json').version")
+          prev=""
+          git log --first-parent --reverse --format=%H "$GITHUB_SHA" | while read -r commit; do
+            version=$(git show "$commit:.claude-plugin/plugin.json" 2>/dev/null | node -e "let s='';process.stdin.on('data',(d)=>(s+=d)).on('end',()=>{try{console.log(JSON.parse(s).version)}catch{}})")
+            [ -n "$version" ] && [ "$version" != "$prev" ] || continue
+            prev=$version
+            tag="v$version"
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || gh release view "$tag" >/dev/null 2>&1; then continue; fi
+            awk -v v="## $version " 'index($0, v) == 1 {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+            [ -s notes.md ] || echo "Versione $version (sezione mancante in CHANGELOG.md)." > notes.md
+            latest=false; [ "$version" = "$current" ] && latest=true
+            gh release create "$tag" --target "$commit" --title "$tag" --notes-file notes.md --latest="$latest"
+            echo "Released $tag at $commit"
+          done

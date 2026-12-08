@@ -4,6 +4,8 @@ Modelli dei repository `FMC-info/fmc-django` e `FMC-info/fmc-ui` (regole K03-K09
 - `fmc-django`: wheel costruito, installato da un indirizzo di file senza `--hash`, test e ruff verdi con Python 3.13;
 - `fmc-ui`: libreria costruita con Angular 21, test verdi, `.tgz` installato e app costruita sia con Angular 21.2 sia con Angular 22.3.
 
+Licenza: tutti i diritti riservati (`LICENSE`), mai su PyPI (classificatore `Private :: Do Not Upload`); una release pubblicata non si sostituisce (`release.yml` si ferma se esiste già).
+
 ## Creare i repository (inizio della fase 14 di fmcinfo)
 
 1. Su GitHub, organizzazione FMC-info: repository **pubblici** `fmc-django` e `fmc-ui`, vuoti. Li crea l'utente.

@@ -4,7 +4,8 @@ Fonte: scheda "Log di audit" del foglio (L01-L24). Struttura e codici di bartolo
 
 ## Dove sta
 - **Scrittura**: modulo unico `common/logging/` (vocabolario, costanti, `log_event()`, aiuti per record, molti-a-molti e blocchi). È l'unica via per scrivere un log. (L01)
-- **`common` non conosce il modello dei log** (D02): `log_event()` valida codice e dati e invia il segnale `audit_event` di `common/signals.py` con tutto il contenuto della riga; il receiver in `apps/system/log/` salva la riga nella stessa transazione. Il segnale si invia con `send()`, non `send_robust()`: se la riga non si salva l'errore risale, come con una scrittura diretta. Un test verifica che il receiver sia collegato. (L01, D02)
+- **`common` non conosce il modello dei log** (D02): `log_event()` valida codice e dati e invia il segnale `audit_event` di `common/signals.py` con tutto il contenuto della riga; il receiver in `apps/system/log/` salva la riga nella stessa transazione. Il segnale si invia con `send()`, non `send_robust()`: se la riga non si salva l'errore risale, come con una scrittura diretta. Un test verifica che il receiver sia collegato. Con il pacchetto, segnale `audit_event` e receiver stanno in `fmc_django.system.log`: `common/signals.py` non serve più per il log. (L01, D02)
+- **Codici propri del progetto** (numeri 04-89, L05): un file unico `common/log_codes.py`, con le costanti raggruppate per dominio e sottosistema, sia prima sia dopo il pacchetto. Il pacchetto contiene solo i codici riservati (01-03, 90-99). Sono costanti: `common` le può tenere senza conoscere modelli o app (D02). (L01)
 - **Modello, API, pagina di gestione, svecchiamento e test del registro**: `apps/system/log/` (label `core` dove esisteva già) finché il pacchetto `fmc-django` non c'è; poi l'app `fmc_django.system.log` del pacchetto, con etichetta **`fmc_log`** e tabelle sue, che contiene anche codici e `log_event()`: da lì `common/logging/` sparisce e tutte le app scrivono con `from fmc_django.system.log import log_event` (Q25). Un progetto con log già scritti li copia una volta nella tabella nuova con una migrazione di dati del progetto, provata su PostgreSQL temporaneo (P08); la tabella vecchia si toglie in un rilascio successivo, dopo il backup (P11). Pagina dei log in `@fmc/ui/log`. (L01, K09)
 - Quando esisterà `fmc-django`, il modulo e l'app stanno nel pacchetto; i domini e i sottosistemi propri restano nei settings del progetto. (K06)
 
@@ -33,9 +34,9 @@ Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
   | 93 | AU | W | accesso negato (401, 403) |
   | 94 | DB | W | risorsa inesistente (404) |
   | 95 | DB | W | richiesta non ammessa (405, 409, 429, altri 4xx) |
-
-  `404` e `429` di utenti **anonimi** vanno solo sulla console, non nel database: sono soprattutto scanner e bot e riempirebbero il log. (L12)
   | 99 | DB | E | eccezione non gestita (500) |
+
+  Le richieste rifiutate di utenti **anonimi** (`401`, `403`, `404`, `429`) vanno solo sulla console, non nel database: sono soprattutto scanner e bot, che proverebbero gli endpoint di gestione e riempirebbero il log. Nel database finiscono solo i rifiuti di utenti autenticati. I tentativi di login falliti non passano di qui: hanno il loro codice nel dominio dell'account. (L12)
 
 - L'entità (la tabella) non sta nel codice ma in un campo apposito, filtrabile: niente costanti per tabella. (L05)
 - Un codice ha un solo significato. Un test di integrità del registro fallisce se dominio, sottosistema, severità o numero non sono nel vocabolario, o se due costanti hanno lo stesso codice con significati diversi. (L11, L20)

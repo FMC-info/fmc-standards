@@ -22,7 +22,7 @@ Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
   - regole generiche già coperte da `.claude/standards/` → si tolgono;
   - fatti del progetto (cliente, domini, servizi, scelte particolari) → vanno in `PROGETTO.md`;
   - regole che contraddicono gli standard → righe della tabella Scelte e deroghe di `PROGETTO.md`, da confermare con l'utente.
-  Poi riscrivi i `CLAUDE.md` dal modello, sostituendo `{{PROJECT_NAME}}` con il nome del progetto e `{{STANDARDS_VERSION}}` con la versione delle regole.
+  Poi riscrivi i `CLAUDE.md` dal modello, sostituendo `{{PROJECT_NAME}}` con il nome del progetto.
 - **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (servizi aggiuntivi compresi: container in compose, script, variabili come `GEOCODER_URL`) (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`). Solo ciò che il codice non dice: niente elenchi di file, modelli o comandi.
 - **Controllo veloce**: lancia `node .claude/standards/check-rules.mjs --all`. Gli errori vanno nel controllo di conformità; le regole che saranno sistemate da una fase successiva vanno in `skipRules` di `.claude/fmc.json` (chiedi all'utente, motivo in `PROGETTO.md`), così hook e CI restano verdi. Il passo nella CI si aggiunge solo quando check-rules finisce senza errori.
 - **Test delle regole**: lancia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` sul codice del progetto. Quelli verdi si copiano in `django/common/tests/` (crea `__init__.py` se manca, senza sovrascrivere file con lo stesso nome); quelli rossi non si copiano, perché bloccherebbero CI e hook: i problemi trovati vanno nel controllo di conformità (passo 4) e il test si aggiunge nella fase che li corregge. Un test rosso senza una violazione vera è un difetto del modello: segnalalo all'utente.

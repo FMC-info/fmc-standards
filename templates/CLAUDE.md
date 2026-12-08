@@ -1,7 +1,7 @@
 # {{PROJECT_NAME}}
 
 Progetto FMC: backend Django + DRF in `django/`, frontend Angular in `angular/`.
-Le regole comuni stanno in `.claude/standards/` (copia di fmc-standards {{STANDARDS_VERSION}}): non si modificano a mano, si aggiornano con `/fmc:aggiorna-standard`.
+Le regole comuni stanno in `.claude/standards/` (copia di fmc-standards, versione in `.claude/standards/VERSION`): non si modificano a mano, si aggiornano con `/fmc:aggiorna-standard`.
 
 @.claude/standards/general.md
 @.claude/standards/workflow.md

@@ -2,6 +2,7 @@
 
 ## Lingua
 - Codice in inglese: variabili, funzioni, classi, file, app, stringhe interne, docstring, migrazioni, **URL** (API e pagine). Commenti in italiano. Un progetto esistente con URL delle pagine in italiano li porta in inglese con un redirect permanente dai vecchi, per non perdere link e indicizzazione. (G01)
+- Con l'utente si parla in italiano: risposte, domande, esiti e riepiloghi, anche dopo una compattazione della sessione e quando i risultati degli agenti o dei comandi arrivano in inglese. (G13)
 - Se nel codice trovi nomi italiani (`cliente`, `fattura`), segnalalo e proponi il nome inglese.
 - Backend sempre multilingua: stringhe per l'utente in inglese dentro `_()`. Claude aggiorna i `.po` (`makemessages`) e li compila (`compilemessages`). (G02)
   - `makemessages` sempre con `--no-location --no-obsolete` e le stesse esclusioni, su ogni sistema: senza le righe `#: percorso:riga` i `.po` cambiano solo quando cambia un testo, non quando si rigenera da Windows o da Linux o si sposta il codice. Lo script del progetto che lo lancia esiste per Windows e per Linux (es. `create_message.cmd` e `create_message.sh`) con le stesse opzioni.

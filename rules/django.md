@@ -86,6 +86,7 @@
 
 ## Settings e dipendenze
 - Settings divisi in `base`/`dev`/`prod`; `LOGGING` su console; `check --deploy` senza avvisi. (D08)
+  - Unica eccezione di tutti i progetti, senza deroga: `SECURE_HSTS_PRELOAD` spento di default e `SILENCED_SYSTEM_CHECKS = ["security.W021"]` in `prod.py`, con un commento. Chiunque può iscrivere alla lista HSTS dei browser un dominio che manda `preload`, e uscirne è lento: con `includeSubDomains` obbliga a https anche i sottodomini dei clienti. L'iscrizione si decide a parte e si scrive in `PROGETTO.md`; solo allora si accende il valore, prima in nginx e poi in Django, e si toglie il silenzio. (D08)
 - Il modulo si sceglie con `DJANGO_SETTINGS_MODULE`, mai dal valore di `DEBUG`: `manage.py` → `config.settings.dev`, `wsgi.py` e `asgi.py` → `config.settings.prod`; test e CI lo dichiarano esplicitamente. Così un `DEBUG=True` dimenticato sul server accende solo il debug, non la configurazione di sviluppo (email in console, cookie non `Secure`, niente protezioni). (D08)
 - `requirements.txt` solo produzione con versioni esatte; `requirements-dev.txt` per gli strumenti di sviluppo. (D30)
 

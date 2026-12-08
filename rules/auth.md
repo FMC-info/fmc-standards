@@ -15,10 +15,10 @@
 
 ## Doppia chiave
 Due metodi, predisposti in ogni sito e accendibili dal `.env` (E05, E06). (AU02)
-- **Codice da app (TOTP)**: dopo la password chiede il codice a 6 cifre (Google Authenticator, Microsoft Authenticator...). Libreria django-otp, plugin `otp_totp`; attivazione con un QR code da inquadrare una volta.
+- **Codice da app (TOTP)**: dopo la password chiede il codice a 6 cifre (Google Authenticator, Microsoft Authenticator...). Calcolo del codice con django-otp, ma il segreto TOTP sta in un modello del pacchetto con il campo cifrato (D38): il plugin `otp_totp` lo salverebbe in chiaro. Attivare il codice da app richiede quindi `SETTINGS_ENCRYPTION_KEY`; attivazione con un QR code da inquadrare una volta.
 - **Passkey (WebAuthn)**: dopo la password chiede l'impronta, il volto o il PIN del telefono o del PC (Windows Hello, Face ID). Resistente al phishing (vale solo sul dominio vero) e nel database restano solo chiavi pubbliche. La passkey è legata al dominio: se un sito cambia dominio, gli utenti la registrano di nuovo.
 - Un utente può registrare **tutti e due** i metodi e a ogni accesso sceglie quale usare; può registrare più passkey (telefono e PC).
-- **Recupero**: codici di riserva monouso (`otp_static`), una seconda passkey, oppure lo sblocco da parte dello staff, registrato nel log.
+- **Recupero**: codici di riserva monouso, salvati **solo come hash** (come le password, mai `otp_static`, che li tiene in chiaro), una seconda passkey, oppure lo sblocco da parte dello staff, registrato nel log.
 - Interruttori dei metodi per tutto il sito: `MFA_TOTP_ACT`, `MFA_PASSKEY_ACT`. Un metodo spento non si offre e non si chiede.
 
 Per ognuno dei tre gruppi di utenti il `.env` dice **se** la doppia chiave è obbligatoria e **quali metodi** sono ammessi: (AU03)

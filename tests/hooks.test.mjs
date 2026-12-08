@@ -482,6 +482,18 @@ test('sync-standards reports, then copies the plugin rules and adds the deny rul
   assert.equal(sync().status, 0); // up to date now
 });
 
+test('sync-standards replaces the stale version number in CLAUDE.md', () => {
+  const root = makeProject({ 'CLAUDE.md': '# Site\nRegole in `.claude/standards/` (copia di fmc-standards 0.7.3): non si modificano a mano.\nAltro testo.\n' });
+  const sync = (...a) => spawnSync(process.execPath, [path.join(scripts, 'sync-standards.mjs'), ...a, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.dirname(scripts) } });
+  assert.equal(JSON.parse(sync().stdout).staleClaude, true);
+  assert.equal(sync('--apply').status, 0);
+  const text = readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+  assert.doesNotMatch(text, /0\.7\.3/);
+  assert.match(text, /copia di fmc-standards, versione in `\.claude\/standards\/VERSION`/);
+  assert.match(text, /Altro testo\./);
+  assert.equal(JSON.parse(sync().stdout).staleClaude, false);
+});
+
 // --- read-guard.mjs --------------------------------------------------------------
 
 test('read-guard blocks reading the real .env with Read and Grep', () => {
@@ -577,6 +589,101 @@ test('shell-guard keeps main closed while the standardization is in progress (Q2
   assert.equal(decision(shell(root, 'git push origin std/2-django:main')), 'ask');
 });
 
+test('shell-guard applies Q24 and Q26 to the project main only, not to a package next to it', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
+  const pkg = mkdtempSync(path.join(tmpdir(), 'fmc-pkg-'));
+  const gitIn = (cwd, ...args) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' });
+  gitIn(pkg, 'init', '-q', '-b', 'main');
+  writeFileSync(path.join(pkg, 'README.md'), 'pkg\n');
+  gitIn(pkg, 'add', 'README.md');
+  gitIn(pkg, 'commit', '-q', '-m', 'first');
+  // The package's main: not blocked by this project's plan, but still a push to main to confirm.
+  assert.equal(decision(shell(root, `git -C ${pkg} push -u origin main`)), 'ask');
+  assert.equal(decision(shell(root, `cd ${pkg} && git push -u origin main`)), 'ask');
+  // The project's own main stays closed.
+  assert.equal(shell(root, 'git push origin HEAD:main').status, 2);
+  assert.equal(shell(root, `cd ${pkg} && cd ${root} && git push origin HEAD:main`).status, 2);
+});
+
+test('the shared packages change only from the projects that develop them (K05)', () => {
+  const site = makeProject();
+  const pkg = mkdtempSync(path.join(tmpdir(), 'fmc-django-'));
+  const gitIn = (cwd, ...args) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' });
+  gitIn(pkg, 'init', '-q', '-b', 'main');
+  writeFileSync(path.join(pkg, 'pyproject.toml'), '[project]\nname = "fmc-django"\n');
+  mkdirSync(path.join(pkg, 'src', 'fmc_django'), { recursive: true });
+  writeFileSync(path.join(pkg, 'src', 'fmc_django', '__init__.py'), '');
+  gitIn(pkg, 'add', 'pyproject.toml');
+  gitIn(pkg, 'commit', '-q', '-m', 'first');
+  const target = path.join(pkg, 'src', 'fmc_django', 'log.py');
+  const edit = (root) => runHook('guard.mjs', { tool_name: 'Write', tool_input: { file_path: target, content: 'x = 1\n' } }, root);
+
+  // A site that does not develop the packages: reading yes, writing no.
+  assert.equal(edit(site).status, 2);
+  assert.match(edit(site).stderr, /shared package fmc-django/);
+  assert.equal(shell(site, `git -C ${pkg} commit -m x`).status, 2);
+  assert.equal(shell(site, `cd ${pkg} && git push origin main`).status, 2);
+  assert.equal(shell(site, `rm ${target}`).status, 2);
+  assert.equal(shell(site, `echo x > ${target}`).status, 2);
+  assert.equal(shell(site, `git -C ${pkg} log --oneline`).status, 0);
+  assert.equal(shell(site, `cat ${path.join(pkg, 'pyproject.toml')}`).status, 0);
+
+  // The project that develops them, and the package itself, may change them.
+  const dev = makeProject({ '.claude/fmc.json': JSON.stringify({ developsPackages: true }) });
+  assert.equal(edit(dev).status, 0);
+  assert.equal(shell(dev, `rm ${target}`).status, 0);
+  assert.notEqual(shell(dev, `git -C ${pkg} commit -m x`).status, 2);
+  assert.equal(edit(pkg).status, 0);
+});
+
+test('shell-guard blocks recursive searches that would read the real .env (G06)', () => {
+  const root = makeProject({ 'django/.env': 'SECRET_KEY=real\n', 'django/apps/crm/models.py': 'x = 1\n', '.env.example': 'X=\n' });
+  // The command that read .env lines in fmcinfo: .env appears only inside a grep -v filter.
+  const fmcinfo = `cd ${root} && grep -rn "OBSOLETE_FILES" --exclude-dir=node_modules . | grep -v "^./.env.example" | head`;
+  assert.equal(shell(root, fmcinfo).status, 2);
+  assert.equal(shell(root, 'grep -Rin token django').status, 2);
+  assert.equal(shell(root, 'grep --recursive token .').status, 2);
+  assert.equal(shell(root, 'rg --hidden token .').status, 2);
+  assert.equal(shell(root, 'rg -uu token').status, 2);
+  assert.equal(shell(root, 'find . -type f -exec grep -l token {} +').status, 2);
+  assert.equal(shell(root, 'find django -name "*.py" | xargs grep token').status, 2);
+  // Allowed: .env left out, a folder without .env, plain rg (skips hidden and ignored files), git grep.
+  assert.equal(shell(root, "grep -rn token --exclude='.env*' .").status, 0);
+  assert.equal(shell(root, 'grep -rn token django/apps').status, 0);
+  assert.equal(shell(root, 'rg token .').status, 0);
+  assert.equal(shell(root, "rg --hidden -g '!.env*' token .").status, 0);
+  assert.equal(shell(root, 'git grep -n token').status, 0);
+  assert.equal(shell(root, "find . -type f ! -name '.env*' -exec grep -l token {} +").status, 0);
+  assert.equal(shell(root, 'grep -n token django/apps/crm/models.py').status, 0);
+});
+
+test('shell-guard: code files of a standardized project are written with Write or Edit, not from the shell', () => {
+  const root = makeProject({ 'django/apps/crm/models.py': 'x = 1\n' });
+  for (const command of [
+    "cat > django/apps/crm/models.py <<'EOF'\nx = 2\nEOF",
+    'echo "y = 3" >> django/apps/crm/models.py',
+    'printf x | tee angular/src/app/app.ts',
+    'sed -i "s/x/y/" django/apps/crm/models.py',
+    `python3 -c "open('django/apps/crm/models.py', 'w').write('x')"`,
+    "python3 - <<'EOF'\nfrom pathlib import Path\nPath('django/apps/crm/tests/test_x.py').write_text('x')\nEOF",
+    'cd django && echo x > apps/crm/models.py',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+  for (const command of [
+    'echo x > /tmp/scratch.py',
+    'python manage.py test > /tmp/out.txt',
+    'cat django/apps/crm/models.py',
+    'echo x > docs/notes.md',
+    'npm run build > build.log',
+  ]) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  // Not standardized (no .claude/standards/): left alone.
+  const plain = makeProject({ 'django/apps/crm/models.py': 'x = 1\n' }, { standardized: false });
+  assert.equal(shell(plain, 'echo x > django/apps/crm/models.py').status, 0);
+});
+
 test('shell-guard blocks bulk git add and commit -a', () => {
   const root = makeProject();
   for (const command of [
@@ -598,7 +705,8 @@ test('shell-guard checks .claude/standards command by command', () => {
   const plugin = path.resolve(scripts, '..').split(path.sep).join('/');
   // Allowed: reading, and copying from the plugin.
   for (const command of [
-    'cat .claude/standards/django.md && sed -i "s/a/b/" django/apps/crm/models.py',
+    // (sed on a notes file: code files in django/ can no longer be written from the shell, H10)
+    'cat .claude/standards/django.md && sed -i "s/a/b/" docs/notes.md',
     'node .claude/standards/check-rules.mjs --all > /tmp/report.txt',
     `cp ${plugin}/rules/django.md .claude/standards/`,
     'cp .claude/standards/django.md /tmp/',
@@ -792,6 +900,26 @@ test('stop-tests removes unused imports once the reply is finished', (t) => {
   write(root, 'django/apps/crm/models.py', 'import os\nx = 1\n');
   assert.equal(runHook('stop-tests.mjs', {}, root).status, 0);
   assert.doesNotMatch(readFileSync(path.join(root, 'django/apps/crm/models.py'), 'utf8'), /import os/);
+});
+
+test('stop-tests and post-edit never reformat a migration (D29)', (t) => {
+  if (!hasRuff) return t.skip('ruff not installed');
+  const root = makeProject({ 'django/manage.py': fakeManage });
+  const migration = 'import os\nx=1\n';
+  write(root, 'django/apps/system/log/migrations/0001_initial.py', migration);
+  assert.equal(runHook('stop-tests.mjs', {}, root).status, 0);
+  assert.equal(readFileSync(path.join(root, 'django/apps/system/log/migrations/0001_initial.py'), 'utf8'), migration);
+  const file = path.join(root, 'django/apps/system/log/migrations/0001_initial.py');
+  assert.equal(runHook('post-edit.mjs', { tool_input: { file_path: file } }, root).status, 0);
+  assert.equal(readFileSync(file, 'utf8'), migration);
+});
+
+test('stop-tests honours the exclude list of the project ruff.toml', (t) => {
+  if (!hasRuff) return t.skip('ruff not installed');
+  const root = makeProject({ 'django/manage.py': fakeManage, 'django/ruff.toml': 'extend-exclude = ["legacy"]\n' });
+  write(root, 'django/legacy/old.py', 'import os\nx=1\n');
+  assert.equal(runHook('stop-tests.mjs', {}, root).status, 0);
+  assert.equal(readFileSync(path.join(root, 'django/legacy/old.py'), 'utf8'), 'import os\nx=1\n');
 });
 
 // --- ESLint on Angular files ----------------------------------------------------------

@@ -4,14 +4,33 @@ Regole comuni e plugin Claude Code `fmc` per i progetti Django + Angular di FMC-
 
 ## Installazione (una volta sul PC)
 
-Passi completi, anche per l'app desktop, in [`docs/GUIDA.md`](docs/GUIDA.md). In breve, da terminale:
+Passi completi, anche per l'app desktop, in [`docs/GUIDA.md`](docs/GUIDA.md). In breve:
 
-```
-/plugin marketplace add FMC-info/fmc-standards
-/plugin install fmc@fmc-standards
+**Windows** (PowerShell)
+```powershell
+# Claude Code da riga di comando (l'app desktop non mette il comando claude nel terminale)
+irm https://claude.ai/install.ps1 | iex
+# se l'installazione dice che C:\Users\<utente>\.local\bin non è nel PATH:
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")
+
+# in un terminale nuovo
+claude plugin marketplace add FMC-info/fmc-standards
+claude plugin install fmc@fmc-standards
 ```
 
-poi `/plugin` → Marketplaces → `fmc-standards` → **Enable auto-update**. Serve Node.js sul PC (c'è già per Angular).
+**Linux** (bash)
+```bash
+# Claude Code da riga di comando
+curl -fsSL https://claude.ai/install.sh | bash
+# se l'installazione dice che ~/.local/bin non è nel PATH:
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+
+# in un terminale nuovo
+claude plugin marketplace add FMC-info/fmc-standards
+claude plugin install fmc@fmc-standards
+```
+
+poi `/plugin` → Marketplaces → `fmc-standards` → **Enable auto-update** (in una sessione `claude` da terminale). La versione da terminale e l'app desktop condividono la cartella `.claude` (`C:\Users\<utente>\.claude` su Windows, `~/.claude` su Linux), quindi il plugin installato vale per tutte e due. Serve Node.js sul PC (c'è già per Angular).
 
 ## Contenuto
 
