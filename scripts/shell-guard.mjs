@@ -7,9 +7,9 @@
 //   user for approval first.
 // The checks are heuristics on the command text: they stop accidents, not a determined attacker.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { feedback, projectDir, readPayload, run, toPosix } from './lib.mjs';
+import { feedback, fmcPackageOf, isWindows, mayChangePackages, projectDir, readPayload, run, toPosix } from './lib.mjs';
 import { findSecret } from './secrets.mjs';
 
 const payload = readPayload();
@@ -173,6 +173,7 @@ if (READ_ONLY_AGENTS.test(agent)) {
  */
 function requireVerified(target, source = target) {
   if (!existsSync(path.join(root, '.claude', 'standards'))) return;
+  if (otherRepo) return; // main of another repository (a package next to the project): not this project's main
   requireStandardizationDone(source);
   const how = 'Run /fmc:verifica main on this exact content first; main receives only verified work (Q24).';
   let handoff = '';
@@ -231,6 +232,110 @@ if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(witho
   feedback('Blocked: the command touches a real .env file, which holds secrets and only the user reads or edits. Use .env.example, or ask the user for the value you need (G06).');
 }
 
+// A recursive search reads the .env without naming it: grep -rn "X" . prints .env lines too
+// (it happened in fmcinfo, the only mention of .env being a "grep -v ^./.env.example" filter).
+// grep -r/-R, rg with hidden or ignored files, and find feeding a reader must leave .env out.
+const excludesEnv = (patterns) =>
+  patterns.some((p) => {
+    const glob = p.replace(/^["']|["']$/g, '').replace(/^!/, '');
+    const re = new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+    return re.test('.env') && re.test('.env.local');
+  });
+// Real .env files of the project (a shallow walk), so a search in a folder without one passes.
+let envFiles = null;
+function realEnvFiles() {
+  if (envFiles) return envFiles;
+  envFiles = [];
+  const walk = (dir, depth) => {
+    let entries = [];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isFile() && /^\.env(\.(?!example$)[\w.-]+)?$/.test(e.name)) envFiles.push(full);
+      else if (e.isDirectory() && depth < 3 && !['node_modules', '.git', '.venv', 'venv', 'dist', '.angular'].includes(e.name)) walk(full, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return envFiles;
+}
+const insideAny = (dirs) =>
+  realEnvFiles().some((f) => dirs.some((d) => {
+    const rel = path.relative(d, f);
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+  }));
+const searchDirs = (words, cwd) => {
+  const dirs = words
+    .slice(1)
+    .filter((w) => w && !w.startsWith('-'))
+    .map((w) => path.resolve(cwd, w.replace(/^["']|["']$/g, '')))
+    .filter((d) => {
+      try {
+        return statSync(d).isDirectory();
+      } catch {
+        return false;
+      }
+    });
+  return dirs.length ? dirs : [cwd];
+};
+let searchCwd = payload.cwd || root;
+for (const segment of segments(text)) {
+  const words = segment.split(/\s+/);
+  const name = (words.find((w) => !/^[A-Za-z_]\w*=/.test(w)) || '').replace(/^.*[\\/]/, '');
+  if (name === 'cd' && words[1]) searchCwd = path.resolve(searchCwd, words[1].replace(/^["']|["']$/g, ''));
+  let reads = false;
+  let excludes = [];
+  if (/^[ef]?grep$/.test(name)) {
+    reads = words.some((w) => /^-[A-Za-z]*[rR][A-Za-z]*$/.test(w) || /^--(recursive|dereference-recursive|directories=recurse)$/.test(w) || w === 'recurse');
+    excludes = words.flatMap((w, i) => (/^--exclude(-dir)?=/.test(w) ? [w.split('=')[1]] : w === '--exclude' ? [words[i + 1] || ''] : []));
+  } else if (name === 'rg' || name === 'ripgrep') {
+    reads = words.some((w) => /^(--hidden|--no-ignore|--no-ignore-vcs|--no-ignore-dot|-\.|-u+)$/.test(w));
+    excludes = words.flatMap((w, i) => (/^(-g|--glob|--iglob)$/.test(w) ? [words[i + 1] || ''] : /^--i?glob=/.test(w) ? [w.split('=')[1]] : [])).filter((g) => /^["']?!/.test(g));
+  }
+  if (reads && !excludesEnv(excludes) && insideAny(searchDirs(words, searchCwd))) {
+    feedback(`Blocked: this recursive search also reads the real .env, which holds secrets (G06). Use the Grep tool, which skips it, or exclude it: grep -r --exclude='.env*' ... / rg -g '!.env*' ...`);
+  }
+}
+if (/\bfind\b[^|;&]*(-exec(dir)?\s+(grep|cat|head|tail|less|more|sed|awk|strings)\b|\|\s*xargs\s+(\S+\s+)*?(grep|cat|head|tail|less|more|sed|awk|strings)\b)/.test(text)
+    && !/(!|-not)\s+-i?(name|path)\s+["']?\*?[./]*\.env/.test(text)
+    && insideAny(searchDirs((text.match(/\bfind\b((?:\s+[^\s-][^\s]*)*)/)?.[1] || ' .').trim().split(/\s+/).reduce((a, w) => [...a, w], ['find']), payload.cwd || root))) {
+  feedback(`Blocked: find passes every file to a reader, the real .env included (G06). Use the Grep tool, or leave it out: find ... ! -name '.env*' ...`);
+}
+
+// Code files are written with Write and Edit, not from the shell: only those trigger the formatter
+// after every edit (H01, H02), and a shell write on Windows can leave CRLF line endings. In fmcinfo a
+// heredoc or a Python one-liner slipped through three times. Only in standardized projects; files
+// outside django/ and angular/src/ (scratch, temporary scripts) stay free.
+const CODE_FILE = /\.(py|ts|js|mjs|html|scss|css|json|toml|ya?ml|po|xlf|txt)$/i;
+const isProjectCode = (target, cwd) => {
+  const rel = toPosix(path.relative(root, path.resolve(cwd, target.replace(/^["']|["']$/g, ''))));
+  return !rel.startsWith('..') && /^(django|angular\/src)\//.test(rel) && CODE_FILE.test(rel);
+};
+if (existsSync(path.join(root, '.claude', 'standards'))) {
+  let writeCwd = payload.cwd || root;
+  const shellTargets = [];
+  for (const segment of segments(text)) {
+    const words = segment.split(/\s+/);
+    if (words[0] === 'cd' && words[1]) writeCwd = path.resolve(writeCwd, words[1].replace(/^["']|["']$/g, ''));
+    for (const m of segment.matchAll(/(?:^|[^<>&\d])>{1,2}\s*([^\s<>|&;]+)/g)) shellTargets.push([m[1], writeCwd]);
+    const name = (words[0] || '').toLowerCase();
+    if (name === 'tee') words.slice(1).filter((w) => !w.startsWith('-')).forEach((w) => shellTargets.push([w, writeCwd]));
+    if (/^(sed|perl)$/.test(name) && /\s-i/.test(segment)) words.slice(1).filter((w) => !w.startsWith('-')).forEach((w) => shellTargets.push([w, writeCwd]));
+    if (/^(set-content|add-content|out-file)$/.test(name)) words.slice(1).filter((w) => !w.startsWith('-')).forEach((w) => shellTargets.push([w, writeCwd]));
+  }
+  // A script that writes files (python -c, python - <<EOF, node -e): the quoted paths it names.
+  if (/\b(write_text|write_bytes|writeFileSync|appendFileSync)\b|\bopen\([^)]*["'][wa]\+?["']/.test(text)) {
+    for (const m of text.matchAll(/(["'])([^"'\s]+)\1/g)) shellTargets.push([m[2], writeCwd]);
+  }
+  const hit = shellTargets.find(([t, cwd]) => isProjectCode(t, cwd));
+  if (hit) {
+    feedback(`Blocked: ${hit[0]} is a code file of the project. Write it with the Write or Edit tool, not from the shell: only those run the formatter after the edit (H01, H02) and keep LF line endings (G09).`);
+  }
+}
+
 // .claude/standards/ changes only by copying from the plugin (/fmc:standardizza, /fmc:aggiorna-standard).
 // Checked command by command: reading the folder is always fine, and the plugin path elsewhere in
 // the line does not unlock a write.
@@ -285,7 +390,43 @@ for (const segment of segments(text)) {
 if (/\bxargs\b[^|;&]*\bgit\b[^|;&]*\badd\b/.test(text) || /\bgit\s+(?:-C\s+\S+\s+)?add\b[^|;&]*(\$\(|`)/.test(text)) {
   feedback('Blocked: name the files in git add one by one, the same ones you listed to the user (Q03). A list built by another command (xargs, $(...)) can pick up files nobody reviewed.');
 }
+// Q24 and Q26 protect the main of this project only. A git command can work on another repository
+// (git -C ../fmc-django push, or cd ../fmc-ui && git push): its main is not checked against this
+// project's plan and verifications, but still asks for confirmation like any push to main.
+const toplevel = (dir) => {
+  const posixDrive = isWindows ? dir.replace(/^\/([a-zA-Z])\//, '$1:/') : dir;
+  const res = run('git', ['-C', posixDrive, 'rev-parse', '--show-toplevel'], { cwd: root });
+  return res.ok ? path.resolve(res.output.trim().replace(/^\/([a-zA-Z])\//, isWindows ? '$1:/' : '/$1/')) : null;
+};
+const sameDir = (a, b) => (isWindows ? a.toLowerCase() === b.toLowerCase() : a === b);
+const projectTop = toplevel(root);
+let workDir = payload.cwd || root;
+let otherRepo = false;
+const packagesAllowed = mayChangePackages(root);
+const PACKAGE_WRITERS = /^(tee|mv|cp|rm|rmdir|unlink|truncate|dd|touch|chmod|chown|set-content|add-content|out-file|new-item|remove-item|move-item|copy-item|rename-item|clear-content)$/;
+const unquote = (w) => w.replace(/^["']|["']$/g, '');
+
 for (const segment of segments(text)) {
+  const cd = segment.match(/^\s*cd\s+("[^"]+"|'[^']+'|\S+)\s*$/);
+  if (cd) workDir = path.resolve(workDir, unquote(cd[1]).replace(isWindows ? /^\/([a-zA-Z])\// : /^$/, '$1:/'));
+  const dashC = segment.match(/^\s*git\s+-C\s+("[^"]+"|'[^']+'|\S+)/);
+  const repoDir = dashC ? path.resolve(workDir, unquote(dashC[1]).replace(isWindows ? /^\/([a-zA-Z])\// : /^$/, '$1:/')) : workDir;
+  const repoTop = /^\s*(git|gh)\b/.test(segment) ? toplevel(repoDir) : null;
+  otherRepo = Boolean(projectTop && repoTop && !sameDir(projectTop, repoTop));
+  // K05: in a project that does not develop the shared packages, their repositories are read-only.
+  if (!packagesAllowed) {
+    const words = segment.replace(/^\s*(?:[A-Za-z_]\w*=\S*\s+)*/, '').split(/\s+/);
+    const name = (words[0] || '').toLowerCase().replace(/^.*[\\/]/, '').replace(/^["']|["']$/g, '');
+    let pkg = '';
+    if (name === 'git' && repoTop && otherRepo) {
+      const { sub, args } = gitCall(words);
+      if (!READ_GIT.has(sub) || gitChanges(sub, args)) pkg = fmcPackageOf(repoTop);
+    } else if (writesFile(segment) || PACKAGE_WRITERS.test(name) || /^(sed|perl)$/.test(name) && /\s-i/.test(segment)) {
+      const targets = words.slice(1).map((w) => unquote(w.replace(/^\d?>{1,2}/, ''))).filter((w) => w && !w.startsWith('-'));
+      pkg = targets.map((w) => fmcPackageOf(path.resolve(workDir, w))).find(Boolean) || '';
+    }
+    if (pkg) feedback(`Blocked: this command changes the shared package ${pkg}, which changes only in its own repository, from the projects that develop it ("developsPackages": true in .claude/fmc.json, K05). Tell the user what should change and why; the user changes the package.`);
+  }
   // A pull request merged from the terminal lands on main like a push (Q24).
   if (/^\s*gh\s+pr\s+merge\b/.test(segment)) {
     requireVerified('HEAD');
@@ -308,7 +449,7 @@ for (const segment of segments(text)) {
     ask('Pushing a tag starts the build of the production images (P06): confirm that the user approved this release.');
   }
   if (/^push\b/.test(args)) {
-    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
+    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoTop || root }).output;
     if (/\b(main|master)\b/.test(args) || (!/\s\S+\s+\S+/.test(` ${args.slice(4)}`) && /^(main|master)$/.test(current))) {
       // What reaches main: the left side of "branch:main", otherwise main itself (or HEAD when on main).
       const refspec = args.match(/\s(\S+):(?:refs\/heads\/)?(?:main|master)\b/);
@@ -317,7 +458,7 @@ for (const segment of segments(text)) {
     }
   }
   if (/^merge\b/.test(args) && !/\s--(abort|continue|quit)\b/.test(` ${args}`)) {
-    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
+    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoTop || root }).output;
     if (/^(main|master)$/.test(current)) {
       const source = args.replace(/^merge\s*/, '').split(/\s+/).filter((w) => w && !w.startsWith('-') && !/^["']/.test(w)).pop();
       if (source) requireVerified(source);
@@ -328,7 +469,7 @@ for (const segment of segments(text)) {
     feedback('Blocked: git commit -a takes every changed file. Add the files one by one with git add, then commit (Q03).');
   }
   if (/^commit\b/.test(args)) {
-    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).output;
+    const current = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoTop || root }).output;
     if (/^(main|master)$/.test(current)) ask('Commit on main: confirm that the user saw the files and the message (Q03).');
   }
   if (/^(reset\s+--hard|clean\s+-\w*f|checkout\s+--\s|checkout\s+\.\s*$|restore\s+(?!--staged)|stash\s+(drop|clear)|branch\s+-D|rebase)\b/.test(args)) {

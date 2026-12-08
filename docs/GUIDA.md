@@ -2,16 +2,26 @@
 
 ## 1. Preparazione (una volta sul PC)
 
-1. **Claude Code da riga di comando.** L'app desktop ha il suo Claude Code incorporato, ma non mette il comando `claude` nel terminale: senza, i comandi `claude plugin ...` (aggiornare il plugin a mano, validarlo) danno «not recognized», e non li può lanciare nemmeno Claude dall'app. In PowerShell, senza diritti di amministratore:
-   ```powershell
-   irm https://claude.ai/install.ps1 | iex
-   ```
-   Poi apri un PowerShell **nuovo** e controlla con `claude --version` (deve stampare un numero di versione). Se l'installazione finisce con «`C:\Users\<utente>\.local\bin` is not in your PATH» e `claude` resta «not recognized», aggiungi la cartella al PATH del tuo utente (senza diritti di amministratore), poi chiudi **tutti** i terminali e riaprili:
-   ```powershell
-   [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")
-   ```
-   La versione da terminale e l'app desktop usano la stessa cartella `C:\Users\<utente>\.claude`: impostazioni, plugin e marketplace sono in comune, quindi ciò che installi o aggiorni da una parte vale anche per l'altra.
-2. **Plugin.** Nel file `C:\Users\<utente>\.claude\settings.json` aggiungi (dentro le graffe esterne, con le virgole giuste):
+1. **Claude Code da riga di comando.** L'app desktop ha il suo Claude Code incorporato, ma non mette il comando `claude` nel terminale: senza, i comandi `claude plugin ...` (aggiornare il plugin a mano, validarlo) danno «not recognized» o «command not found», e non li può lanciare nemmeno Claude dall'app. Non servono diritti di amministratore.
+   - **Windows** (PowerShell):
+     ```powershell
+     irm https://claude.ai/install.ps1 | iex
+     ```
+     Se l'installazione finisce con «`C:\Users\<utente>\.local\bin` is not in your PATH», aggiungi la cartella al PATH del tuo utente, poi chiudi **tutti** i terminali (anche Windows Terminal) e riaprili:
+     ```powershell
+     [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")
+     ```
+   - **Linux** (bash):
+     ```bash
+     curl -fsSL https://claude.ai/install.sh | bash
+     ```
+     Se dice che `~/.local/bin` non è nel PATH, aggiungilo e apri un terminale nuovo:
+     ```bash
+     echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+     ```
+
+   Controlla in un terminale nuovo con `claude --version` (deve stampare un numero di versione). La versione da terminale e l'app desktop usano la stessa cartella (`C:\Users\<utente>\.claude` su Windows, `~/.claude` su Linux): impostazioni, plugin e marketplace sono in comune, quindi ciò che installi o aggiorni da una parte vale anche per l'altra.
+2. **Plugin.** Nel file `settings.json` della cartella `.claude` (`C:\Users\<utente>\.claude\settings.json` su Windows, `~/.claude/settings.json` su Linux) aggiungi (dentro le graffe esterne, con le virgole giuste):
    ```json
    "extraKnownMarketplaces": {
      "fmc-standards": { "source": { "source": "github", "repo": "FMC-info/fmc-standards" } }
@@ -25,13 +35,13 @@
    ```
    npx skills add https://github.com/angular/skills -g -a claude-code
    ```
-6. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Nel terminale di Windows: `winget install --id GitHub.cli -e`, poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser) e `gh auth status` per controllare. L'accesso lo fai tu: Claude non vede né scrive il token.
+6. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Su Windows (PowerShell): `winget install --id GitHub.cli -e`; su Linux (Debian/Ubuntu): `sudo apt install gh`. Poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser) e `gh auth status` per controllare. L'accesso lo fai tu: Claude non vede né scrive il token.
 7. Chiudi e riapri Claude Code (o l'app desktop).
 
 Per controllare: scrivendo `/` compaiono i comandi `fmc:...`; `claude plugin list` (o, nell'app, Impostazioni → Plugin) mostra `fmc` attivo con la sua versione. I plugin funzionano nelle sessioni locali, non in quelle cloud.
 
-**Aggiornare il plugin a mano** (quando `/fmc:aggiorna-standard` dice che è uscita una versione nuova, o se l'aggiornamento automatico non è ancora passato). In PowerShell, fuori da Claude Code:
-```powershell
+**Aggiornare il plugin a mano** (quando `/fmc:aggiorna-standard` dice che è uscita una versione nuova, o se l'aggiornamento automatico non è ancora passato). Nel terminale (PowerShell su Windows, bash su Linux: i comandi sono gli stessi), fuori da Claude Code:
+```
 claude plugin marketplace update fmc-standards
 claude plugin update fmc@fmc-standards
 ```
@@ -108,7 +118,7 @@ I controlli di stile e i test partono solo nei progetti già standardizzati.
 ```json
 { "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
 ```
-`djangoTestEnv` aggiunge variabili ai test lanciati a fine risposta (qui: SQLite al posto di PostgreSQL); `"angularTests": false` spegne i test Angular a fine risposta. Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
+`djangoTestEnv` aggiunge variabili ai test lanciati a fine risposta (qui: SQLite al posto di PostgreSQL); `"angularTests": false` spegne i test Angular a fine risposta. `"developsPackages": true` permette a Claude di modificare i repository `fmc-django` e `fmc-ui` da questo progetto: va messo solo nei progetti che sviluppano i pacchetti (oggi fmcinfo). Senza, Claude li legge ma non li cambia (K05). Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
 
 ## 6b. Programmi del plugin (senza intelligenza artificiale)
 I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):

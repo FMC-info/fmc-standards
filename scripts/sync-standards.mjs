@@ -1,7 +1,9 @@
 // Brings the plugin rules into a project's .claude/standards/ (Strumenti X07), for /fmc:aggiorna-standard.
 // Without --apply it only reports what would change; with --apply it copies the rule files, VERSION
 // and check-rules.mjs, removes rule files the plugin no longer has, and adds the missing
-// permissions.deny entries to .claude/settings.json without touching the others.
+// permissions.deny entries to .claude/settings.json without touching the others. It also replaces
+// an old version number written in CLAUDE.md ("copia di fmc-standards 0.7.3"), which went stale at
+// every update, with a pointer to .claude/standards/VERSION.
 //
 // Usage (from the project root): node sync-standards.mjs [--apply] [--json]
 // Exit codes: 0 already up to date or applied, 1 changes pending (report only), 2 not an FMC project.
@@ -48,9 +50,15 @@ const wantedDeny = readJson(path.join(plugin, 'templates', 'claude-settings.json
 const haveDeny = settings.permissions?.deny || [];
 const missingDeny = wantedDeny.filter((rule) => !haveDeny.includes(rule));
 
+// CLAUDE.md of projects standardized before 0.10: the version was written in the text.
+const claudeFile = path.join(root, 'CLAUDE.md');
+const STALE_VERSION = /\(copia di fmc-standards \d+\.\d+\.\d+\)/;
+const claudeText = read(claudeFile);
+const staleClaude = claudeText !== null && STALE_VERSION.test(claudeText);
+
 const versionBefore = (read(path.join(target, 'VERSION')) || 'none').trim();
 const versionAfter = (read(path.join(plugin, 'rules', 'VERSION')) || '?').trim();
-const pending = files.some((f) => f.status !== 'same') || obsolete.length > 0 || missingDeny.length > 0;
+const pending = files.some((f) => f.status !== 'same') || obsolete.length > 0 || missingDeny.length > 0 || staleClaude;
 
 if (apply && pending) {
   mkdirSync(target, { recursive: true });
@@ -61,9 +69,10 @@ if (apply && pending) {
     mkdirSync(path.dirname(settingsFile), { recursive: true });
     writeFileSync(settingsFile, JSON.stringify(merged, null, 2) + '\n');
   }
+  if (staleClaude) writeFileSync(claudeFile, claudeText.replace(STALE_VERSION, '(copia di fmc-standards, versione in `.claude/standards/VERSION`)'));
 }
 
-const report = { versionBefore, versionAfter, applied: apply && pending, files: files.filter((f) => f.status !== 'same').map(({ from, ...f }) => f), obsolete, missingDeny };
+const report = { versionBefore, versionAfter, applied: apply && pending, files: files.filter((f) => f.status !== 'same').map(({ from, ...f }) => f), obsolete, missingDeny, staleClaude };
 if (json) {
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 } else {
@@ -71,6 +80,7 @@ if (json) {
   for (const f of report.files) out.push(`  ${f.status.padEnd(7)} ${f.name} (${f.linesBefore} -> ${f.linesAfter} lines)`);
   for (const f of obsolete) out.push(`  removed ${f} (no longer in the plugin)`);
   if (missingDeny.length) out.push(`  .claude/settings.json: add deny ${missingDeny.join(', ')}`);
+  if (staleClaude) out.push('  CLAUDE.md: replace the old version number with a pointer to .claude/standards/VERSION');
   if (!pending) out.push('  nothing to copy');
   out.push('', 'Next: git diff -- .claude/standards/ to read what changed in each rule.');
   process.stdout.write(out.join('\n') + '\n');

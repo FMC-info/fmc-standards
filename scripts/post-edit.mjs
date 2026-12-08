@@ -17,13 +17,15 @@ if (!isStandardized(root)) process.exit(0);
 const file = path.resolve(rawFile);
 const problems = [];
 
-if (file.endsWith('.py') && isInside(root, file, ['django'])) {
+// Migrations are left alone (D29); --force-exclude makes ruff honour the project's exclude list
+// for a file named on the command line.
+if (file.endsWith('.py') && isInside(root, file, ['django']) && !file.split(path.sep).includes('migrations')) {
   const cwd = path.join(root, 'django');
   const ruff = venvExecutable(root, 'ruff') || 'ruff';
-  const format = runRetry(ruff, ['format', '--quiet', file], { cwd });
+  const format = runRetry(ruff, ['format', '--force-exclude', '--quiet', file], { cwd });
   if (!format.missing) {
     // E9: the file does not parse. Nothing else here: see the comment at the top.
-    const syntax = runRetry(ruff, ['check', '--no-fix', '--quiet', '--select', 'E9', file], { cwd });
+    const syntax = runRetry(ruff, ['check', '--no-fix', '--force-exclude', '--quiet', '--select', 'E9', file], { cwd });
     if (!syntax.ok && syntax.output) problems.push(`ruff (syntax):\n${tail(syntax.output, 40)}`);
   }
 }

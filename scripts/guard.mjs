@@ -2,7 +2,7 @@
 // so they do not depend on Claude remembering the rules.
 
 import path from 'node:path';
-import { feedback, projectDir, readPayload, run, toPosix } from './lib.mjs';
+import { feedback, fmcPackageOf, mayChangePackages, projectDir, readPayload, run, toPosix } from './lib.mjs';
 import { findSecret, SECRET_PATTERNS, TEST_FILE } from './secrets.mjs';
 
 const payload = readPayload();
@@ -30,6 +30,12 @@ if (/\/migrations\/\d{4}_[^/]+\.py$/.test(file)) {
   if (tracked.ok) {
     feedback('Blocked: this migration is already committed and must not be edited by hand. Create a new migration with makemigrations instead.');
   }
+}
+
+// 3b. Shared packages (K05): written only from the projects that develop them.
+const pkg = fmcPackageOf(path.resolve(root, file));
+if (pkg && !mayChangePackages(root)) {
+  feedback(`Blocked: ${file} is part of the shared package ${pkg}: it changes only in its own repository, from the projects that develop it (\"developsPackages\": true in .claude/fmc.json, K05). Tell the user what should change and why; the user changes the package.`);
 }
 
 // 4. Secrets written into code. Token-shaped secrets are blocked everywhere; a password or key

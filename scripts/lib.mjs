@@ -2,7 +2,7 @@
 // Hooks receive a JSON payload on stdin and must work on Windows, macOS and Linux.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -146,4 +146,37 @@ export function feedback(message) {
 /** True when the project is under fmc-standards: formatting and test hooks run only there. */
 export function isStandardized(root) {
   return existsSync(path.join(root, '.claude', 'standards'));
+}
+
+/**
+ * The shared package (fmc-django or @fmc/ui, K04) whose repository contains `target`, or ''.
+ * Recognised by the package name in pyproject.toml / package.json, not by the folder name.
+ */
+export function fmcPackageOf(target) {
+  let dir = path.resolve(target);
+  try {
+    if (!statSync(dir).isDirectory()) dir = path.dirname(dir);
+  } catch {
+    dir = path.dirname(dir);
+  }
+  for (;;) {
+    let py = '';
+    try {
+      py = readFileSync(path.join(dir, 'pyproject.toml'), 'utf8');
+    } catch {
+      // no pyproject.toml here
+    }
+    if (/^\s*name\s*=\s*["']fmc-django["']/m.test(py)) return 'fmc-django';
+    for (const pkg of [path.join(dir, 'package.json'), path.join(dir, 'projects', 'fmc-ui', 'package.json')]) {
+      if (readJson(pkg, null)?.name === '@fmc/ui') return '@fmc/ui';
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return '';
+    dir = up;
+  }
+}
+
+/** K05: only the projects that develop the packages ("developsPackages": true) or a package itself may change them. */
+export function mayChangePackages(root) {
+  return projectSettings(root).developsPackages === true || fmcPackageOf(root) !== '';
 }

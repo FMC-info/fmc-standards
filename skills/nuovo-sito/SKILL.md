@@ -10,7 +10,12 @@ disable-model-invocation: true
 Richiesta: $ARGUMENTS
 
 ## 0. Materiali
-Il progetto nuovo nasce in `C:\Users\Oratore\Documents\PyCharmProject\website_<nome>` (o accanto al progetto corrente). L'utente prepara prima la cartella dei materiali `website_<nome>/design/`:
+**Prima di tutto chiedi all'utente dove salvare il progetto**: il nome della cartella o il percorso completo. Proposta di default: `website_<nome>` accanto alla cartella da cui è aperto Claude Code (mostra il percorso intero che ne risulta, con i separatori del sistema in uso, Windows o Linux). Un nome senza percorso va accanto alla cartella corrente; un percorso relativo parte dalla cartella corrente. Non inventare percorsi e non scriverne di fissi.
+- Cartella che non esiste: la crei tu, dopo la risposta.
+- Cartella che esiste con dentro solo `design/` (o vuota): si usa quella.
+- Cartella che esiste con altri file: **fermati** e chiedi se usarne un'altra; non sovrascrivere niente.
+
+Nella cartella scelta l'utente prepara la cartella dei materiali `design/`:
 
 ```
 design/

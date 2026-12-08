@@ -47,7 +47,7 @@ if (isFmcProject) {
 
 // 3. Documents Claude rereads often (Q07): when they grow, propose the cleanup that moves history
 // to docs/HISTORY.md. Sizes in bytes; docs/HISTORY.md itself is never loaded, so it has no limit.
-const LIMITS = { 'HANDOFF.md': 4000, 'PROGETTO.md': 15000, [path.join('docs', 'standardizzazione.md')]: 20000 };
+const LIMITS = { 'HANDOFF.md': 4000, 'PROGETTO.md': 20000, [path.join('docs', 'standardizzazione.md')]: 20000 };
 if (existsSync(path.join(root, '.claude', 'standards'))) {
   const big = Object.entries(LIMITS)
     .filter(([file, limit]) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).size > limit)

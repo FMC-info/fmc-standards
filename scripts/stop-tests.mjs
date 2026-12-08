@@ -40,13 +40,18 @@ const angularChanged = changed.some(({ file }) => inAngular(file));
 const failures = [];
 
 // 1. Full ruff check on the changed Python files (fixes first, then what is left).
-const pyFiles = existing.filter((f) => inDjango(f) && f.endsWith('.py')).map((f) => path.join(root, f));
+// Migrations are never touched (D29): a committed one that was only moved shows up as changed,
+// and ruff ignores the project's exclude list for files named on the command line unless
+// --force-exclude is given.
+const pyFiles = existing
+  .filter((f) => inDjango(f) && f.endsWith('.py') && !f.split('/').includes('migrations'))
+  .map((f) => path.join(root, f));
 if (pyFiles.length) {
   const ruff = venvExecutable(root, 'ruff') || 'ruff';
   const cwd = path.join(root, 'django');
-  const fix = runRetry(ruff, ['check', '--fix', '--quiet', ...pyFiles], { cwd });
+  const fix = runRetry(ruff, ['check', '--fix', '--force-exclude', '--quiet', ...pyFiles], { cwd });
   if (!fix.missing) {
-    runRetry(ruff, ['format', '--quiet', ...pyFiles], { cwd });
+    runRetry(ruff, ['format', '--force-exclude', '--quiet', ...pyFiles], { cwd });
     if (!fix.ok && fix.output) failures.push(`ruff:\n${tail(fix.output, 40)}`);
   }
 }

@@ -10,7 +10,7 @@
   },
   "sideEffects": false,
   "description": "Componenti e servizi comuni dei progetti Angular di FMC-info.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/FMC-info/fmc-ui.git"
