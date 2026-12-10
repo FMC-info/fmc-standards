@@ -45,7 +45,7 @@ fmc-django/
 
 ```
 fmc-ui/
-  package.json            nome @fmc/ui; peerDependencies su @angular/* della stessa versione principale dei progetti, PrimeNG
+  package.json            nome @fmc/ui; peerDependencies su @angular/* della stessa versione principale dei progetti, @angular/cdk, daisyui, chart.js
   projects/fmc-ui/src/
     crud/  table/  form/  dialog/  layout/  states/      scheletri (punti di ingresso separati: @fmc/ui/crud, @fmc/ui/dialog...)
     log/  auth/  consent/                               pagine e servizi comuni
@@ -54,7 +54,7 @@ fmc-ui/
 
 - Punti di ingresso separati: il progetto importa solo ciò che usa e il pacchetto iniziale resta leggero (C07).
 - **Campi del form**: un componente per tipo di campo, con struttura e stati comuni e aspetto dai token `--brand-field-*` (S10). Nessun form preconfezionato: un form contatti si compone con i campi, il consenso e reCAPTCHA.
-- **Dashboard** (`@fmc/ui/dashboard`): scheletro a griglia, `fmc-stat-card` e `fmc-chart`, tutto PrimeNG (oggi `p-chart`). I progetti non importano librerie di grafici dirette; la libreria sotto `fmc-chart` si può cambiare dentro il pacchetto (C08).
+- **Dashboard** (`@fmc/ui/dashboard`): scheletro a griglia, `fmc-stat-card` e `fmc-chart` (su Chart.js), con le classi DaisyUI. I progetti non importano librerie di grafici dirette; la libreria sotto `fmc-chart` si può cambiare dentro il pacchetto (C08).
 - **Pagina-catalogo** (`@fmc/ui/catalog`): ogni componente in ogni stato. Lo script lanciato da `prestart` ne fa il prerender con percorsi relativi in `design/preview/`, da aprire dal PC come file (S11, A19, X03).
 - Grafica solo con i token `--brand-*` (S03) e le classi `fmc-`: ogni sito tiene i suoi colori.
 - Testi con `$localize` e id `@@fmc.<area>.<chiave>`. **Da provare all'inizio della fase 14:** che `ng extract-i18n` del progetto raccolga anche i testi della libreria; se no, le traduzioni stanno nel pacchetto e il progetto le unisce ai suoi XLIFF.
@@ -78,7 +78,7 @@ Non sempre si possono tenere tutti i progetti sulla stessa versione (oggi bartol
 - La CI del pacchetto prova un'app di prova con ogni versione principale dichiarata (oggi 21 e 22).
 - Quando l'ultimo progetto lascia la versione più vecchia, si alza la base: nuova MAJOR del pacchetto.
 - Un progetto rimasto indietro di più di 2 versioni usa un ramo di manutenzione della sua MAJOR, con sole correzioni, e mette in programma l'aggiornamento.
-- PrimeNG ha una versione per ogni Angular: il pacchetto usa solo le sue parti stabili e la CI le prova con le versioni abbinate.
+- Angular CDK ha una versione per ogni Angular: la CI le prova con le versioni abbinate.
 - Stesso schema per `fmc-django`: intervallo di Django e Python dichiarato e provato in CI; base alzata con una MAJOR.
 - Tabella di compatibilità nel README di ogni pacchetto.
 

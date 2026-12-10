@@ -9,5 +9,12 @@ extend-exclude = ["migrations", "*/migrations/*"]
 
 [lint]
 # E4 import, E7 istruzioni, E9 errori di sintassi, F pyflakes, B bugbear, UP pyupgrade,
-# DJ flake8-django, C4 comprehension, I ordine degli import.
-select = ["E4", "E7", "E9", "F", "B", "UP", "DJ", "C4", "I"]
+# DJ flake8-django, C4 comprehension, I ordine degli import, S sicurezza (come bandit, X13): eval,
+# subprocess con la shell, password nel codice, mark_safe, richieste senza timeout, hash deboli.
+# Un'eccezione voluta si scrive sulla riga con `# noqa: S...` e il motivo.
+select = ["E4", "E7", "E9", "F", "B", "UP", "DJ", "C4", "I", "S"]
+
+[lint.per-file-ignores]
+# Nei test: assert e password finte sono normali.
+"**/tests/**" = ["S101", "S105", "S106", "S107", "S311"]
+"**/test_*.py" = ["S101", "S105", "S106", "S107", "S311"]

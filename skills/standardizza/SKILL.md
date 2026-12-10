@@ -14,7 +14,7 @@ Porta il progetto corrente sotto le regole. Nulla viene modificato senza approva
 - Crea un ramo `fmc/standardizza` (`git switch -c fmc/standardizza`).
 
 ## 2. Regole nel progetto
-- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md`, `${CLAUDE_PLUGIN_ROOT}/rules/VERSION` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs` in `.claude/standards/` con Bash (`cp`). `.claude/standards/` si cambia solo copiando dal plugin: non scrivere i file a mano, il controllo dei comandi lo blocca.
+- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md`, `${CLAUDE_PLUGIN_ROOT}/rules/VERSION`, `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-production.mjs` in `.claude/standards/` con Bash (`cp`). `.claude/standards/` si cambia solo copiando dal plugin: non scrivere i file a mano, il controllo dei comandi lo blocca.
 
 ## 3. File del progetto
 Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
@@ -23,6 +23,7 @@ Partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
   - fatti del progetto (cliente, domini, servizi, scelte particolari) → vanno in `PROGETTO.md`;
   - regole che contraddicono gli standard → righe della tabella Scelte e deroghe di `PROGETTO.md`, da confermare con l'utente.
   Poi riscrivi i `CLAUDE.md` dal modello, sostituendo `{{PROJECT_NAME}}` con il nome del progetto.
+- **`docs/permessi.md`**: dal modello `templates/docs/permessi.md`, con la tabella dei permessi del progetto (se `PROGETTO.md` ne ha già una, si sposta qui e in `PROGETTO.md` resta il rimando).
 - **`PROGETTO.md`**: dal modello, compilato con i fatti trovati (servizi aggiuntivi compresi: container in compose, script, variabili come `GEOCODER_URL`) (anche da un eventuale `REGOLE-PROGETTO.md` o `docs/`). Solo ciò che il codice non dice: niente elenchi di file, modelli o comandi.
 - **Controllo veloce**: lancia `node .claude/standards/check-rules.mjs --all`. Gli errori vanno nel controllo di conformità; le regole che saranno sistemate da una fase successiva vanno in `skipRules` di `.claude/fmc.json` (chiedi all'utente, motivo in `PROGETTO.md`), così hook e CI restano verdi. Il passo nella CI si aggiunge solo quando check-rules finisce senza errori.
 - **Test delle regole**: lancia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` sul codice del progetto. Quelli verdi si copiano in `django/common/tests/` (crea `__init__.py` se manca, senza sovrascrivere file con lo stesso nome); quelli rossi non si copiano, perché bloccherebbero CI e hook: i problemi trovati vanno nel controllo di conformità (passo 4) e il test si aggiunge nella fase che li corregge. Un test rosso senza una violazione vera è un difetto del modello: segnalalo all'utente.

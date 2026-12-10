@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.11.0 (2026-12-11)
+
+- X19: in `/fmc:verifica` i revisori per area partono dopo gli script, con impegno `medium`, e ne ricevono l'esito; in `/fmc:task` il revisore riceve l'ultimo esito di `fmc-check`. Le istruzioni di `fmc:reviewer` elencano cosa coprono già fmc-check, check-rules, i test delle regole e check-production, e lo concentrano su logica, permessi pensati male e casi limite.
+
+- X18: nuovo script `check-production.mjs`, copiato nei progetti con le regole. Controlla senza AI nginx (`X-Forwarded-For` mai da `$proxy_add_x_forwarded_for`, `log_format` senza `$request`, `$request_uri`, `$args`, `$query_string`, `$http_referer`: P14), l'utente non root del backend (P02), il `.env` escluso dai `.dockerignore` (P07) e lancia `check --deploy --fail-level WARNING` con i settings di produzione e un `.env` finto preso da `.env.example`, senza leggere quello vero (D08). Gira in `fmc-check` (quando c'è `django/Dockerfile`), nella CI al posto del vecchio passo `check --deploy` e prima del rilascio. P14 ora dice anche come passare l'IP del visitatore.
+
+- X17: check-rules segnala `bypassSecurityTrust*`, `[innerHTML]` e `localStorage`/`sessionStorage` senza un commento che nomini A20 (nuova regola A20, avviso) e le unità degli XLIFF tradotti senza traduzione o con `state` new/needs-translation (G03, errore). Le voci vuote o fuzzy dei `.po` le controlla già il test delle regole `test_translations.py`.
+
+- X16: cinque test delle regole nuovi in `templates/tests/`: tabella dei permessi (B03), limite sulle azioni anonime (D22), viste del cliente limitate alla sua società (B03, D15), modelli tracciati nel log (L17), file con dati personali con nome casuale (D27); esenzioni nell'elenco `EXEMPT` con il motivo. D13: a capo uniformati a `\n` nei testi in ingresso (fmc-django 0.3.3). D27: file con dati personali con nome casuale (`RandomName`).
+
+- X13: regole di sicurezza di ruff (gruppo `S`, come bandit) nel modello `templates/django/ruff.toml`, con le eccezioni per i test. X14: fmc-check controlla le dipendenze con pip-audit (`requirements.txt`) e `npm audit --omit=dev --audit-level=high`; senza rete o senza pip-audit il controllo si salta, non fallisce; le vulnerabilità accettate in `.claude/fmc.json` (`auditIgnore`) con il motivo in `PROGETTO.md`. X15: fmc-check fa girare insieme backend, frontend e controlli del progetto, con il resoconto nello stesso ordine; `--serial` per il giro in fila, `--no-audit` per saltare gli audit.
+
+- B03, Q07: la tabella dei permessi passa da `PROGETTO.md` a `docs/permessi.md` (modello in `templates/docs/`), letto quando si tocca un endpoint: `PROGETTO.md`, caricato in ogni sessione, resta corto.
+
+- AU06: solo un superuser concede o toglie `is_staff`. D07: le date dal database sono in UTC, `timezone.localtime()` prima di anno, mese, giorno e formattazione; check-rules lo segnala come avviso (`xxx_at.year`, `.strftime()`...).
+
+- AU02: tentativi della doppia chiave limitati anche per utente, con riga nel log ed email al superamento; email di avviso all'utente a ogni cambio dei suoi metodi; avviso all'avvio per i metodi spenti (`fmc_auth.W002`). D37: porta SMTP limitata alle porte di posta ed errori di invio generici verso lo staff.
+
+- Q26: chiusura della standardizzazione. Dopo il rilascio che la porta in produzione, `/fmc:rilascio` toglie tutto ciò che serviva solo al processo (piano, catena delle verifiche, deroghe a tempo scadute, commenti con numeri di fase, documenti di lavoro, rami `std/*` con conferma) e lascia una riga in `HANDOFF.md` e un riassunto in `docs/HISTORY.md`. G08: niente numeri di fase o nomi di rami nei commenti.
+
+- C01, C03, C04, C07, C08, U01, U08-U10, F13: PrimeNG tolto (licenza commerciale dalla v22 e dai temi `@primeuix/themes` 3.x). Una sola libreria di componenti, DaisyUI, con Angular CDK dentro `@fmc/ui` per il comportamento e Chart.js sotto `fmc-chart`.
+- C09 (nuova): solo dipendenze con licenza permissiva; le altre solo con una deroga in `PROGETTO.md`.
+- S02, S05: i componenti DaisyUI si cambiano con `@utility <componente>` (Tailwind 4 mette i componenti dei plugin nel livello `utilities`) e tengono il loro nome, senza prefisso `fmc-`.
+- U05: anche «Annulla» chiede conferma se ci sono modifiche non salvate; la logica si prova con test che non dipendono dal DOM.
+- Correzione X11 (`release.yml`): il token della CI non può creare un tag su un commit che modifica `.github/workflows/` (HTTP 403). Alla prima esecuzione, dopo la 0.10.0, il workflow si era fermato alla v0.4.0. Ora non si ferma: crea le altre release e, per quelle che non può creare, scrive nel riepilogo dell'esecuzione i comandi `gh release create` da lanciare sul PC.
+- Q08: nuovo «modo autonomo della fila», su richiesta esplicita. Claude porta avanti tutti i rami rimasti: domande tutte all'inizio, ogni ramo chiuso da solo con gli stessi passi di `/fmc:verifica`, domande nuove decise con la proposta più prudente e segnate da rivedere, fermate solo per errori gravi, migrazioni distruttive e azioni che i controlli fanno confermare. Mai il rilascio. Riepilogo unico alla fine.
+- U05: una finestra con un form non si chiude con il clic fuori e, con `Esc` o la X, chiede conferma se ci sono modifiche non salvate; il clic fuori chiude solo conferme, dettagli e log. In fmcinfo un clic accidentale fuori dalla finestra di un preventivo faceva perdere le righe non salvate.
+
 ## 0.10.0 (2026-12-08)
 - Nuovo blocco in H10: nei progetti standardizzati i file di codice in `django/` e `angular/src/` non si scrivono dalla shell (redirezioni, heredoc, `tee`, `sed -i`, script Python o Node che scrivono file): si usano Write ed Edit, gli unici che fanno partire il formattatore dopo la modifica (H01, H02) e lasciano gli a capo LF. In fmcinfo era successo tre volte, e da lì erano venuti anche i CRLF. File fuori da quelle cartelle e file temporanei restano liberi. Con test.
 - Q07 e H04: la soglia di `PROGETTO.md` passa da 15 a 20 KB. In un gestionale la tabella dei permessi (B03) è lunga ed è giusto che stia lì: in fmcinfo, a 19 KB e senza niente da togliere, il plugin avvisava a ogni apertura.

@@ -122,7 +122,8 @@ I controlli di stile e i test partono solo nei progetti già standardizzati.
 
 ## 6b. Programmi del plugin (senza intelligenza artificiale)
 I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):
-- `node <plugin>/scripts/fmc-check.mjs`: tutti i controlli del progetto, una riga per controllo;
+- `node <plugin>/scripts/fmc-check.mjs`: tutti i controlli del progetto (backend, frontend, regole, audit delle dipendenze, configurazione di produzione) in contemporanea, una riga per controllo; `--serial` li fa in fila, `--no-audit` salta gli audit;
+- `node .claude/standards/check-production.mjs`: solo la configurazione di produzione (nginx, Dockerfile, `.dockerignore`, `check --deploy` con un `.env` finto); il comando è uguale su Windows e su Linux;
 - `node <plugin>/scripts/diff-areas.mjs main`: cosa è cambiato rispetto a `main`, diviso per area;
 - `node <plugin>/scripts/release-facts.mjs`: cosa andrebbe in produzione dall'ultimo rilascio;
 - `node <plugin>/scripts/sync-standards.mjs`: quali regole del progetto sono vecchie rispetto al plugin.

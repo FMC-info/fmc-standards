@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// Production configuration check (fmc-standards X18): reads the files that go to the server and
+// runs Django's deploy checks, without AI and without the real .env. Self-contained (no imports
+// from the plugin) because projects keep a copy in .claude/standards/ for their CI.
+//
+// What it checks:
+//   P14  NGINX.CONF: X-Forwarded-For never from $proxy_add_x_forwarded_for (the client could choose
+//        its own IP), log_format without $request, $request_uri, $args, $query_string, $http_referer.
+//   P02  django/Dockerfile: the last stage runs as a non-root USER.
+//   P07  django/.dockerignore and angular/.dockerignore exclude .env.
+//   D08  manage.py check --deploy --fail-level WARNING with the production settings and a fake
+//        .env built from django/.env.example (the real .env is never read).
+//
+// Usage (from the project root, or with --root):
+//   node check-production.mjs [--json] [--no-deploy-check] [--root <dir>]
+// The production settings module is config.settings.prod, or "productionSettings" in .claude/fmc.json.
+// Exit codes: 0 no errors, 1 errors found.
+
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const json = args.includes('--json');
+const root = path.resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : process.cwd());
+const isWindows = process.platform === 'win32';
+const findings = [];
+const notes = [];
+const report = (file, line, rule, level, message) => findings.push({ file, line, rule, level, message });
+
+const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+const lineOf = (text, index) => text.slice(0, index).split('\n').length;
+let fmcSettings = {};
+try {
+  fmcSettings = JSON.parse(readText(path.join(root, '.claude', 'fmc.json')) || '{}');
+} catch {
+  fmcSettings = {};
+}
+
+// --- P14: nginx --------------------------------------------------------------------------------
+/** Comments become spaces, so positions and line numbers stay the same. */
+function stripNginxComments(text) {
+  return text.replace(/(^|[\s;{}])#[^\n]*/g, (m, lead) => lead + ' '.repeat(m.length - lead.length));
+}
+
+function checkNginx() {
+  const name = readdirSync(root).find((f) => f.toLowerCase() === 'nginx.conf');
+  if (!name) return notes.push('no NGINX.CONF in the project root: nginx not checked');
+  const text = stripNginxComments(readText(path.join(root, name)));
+  for (const m of text.matchAll(/\$proxy_add_x_forwarded_for\b/g)) {
+    report(name, lineOf(text, m.index), 'P14', 'error', 'X-Forwarded-For from $proxy_add_x_forwarded_for: the visitor can add a fake IP. Use $remote_addr.');
+  }
+  for (const m of text.matchAll(/\blog_format\s+\S+([^;]*);/g)) {
+    const forbidden = [...m[1].matchAll(/\$(request|request_uri|args|query_string|http_referer)\b(?!_)/g)].map((v) => v[0]);
+    for (const variable of new Set(forbidden)) {
+      report(name, lineOf(text, m.index), 'P14', 'error', `log_format writes ${variable}: query strings and referers may carry tokens, never log them.`);
+    }
+  }
+}
+
+// --- P02: backend image user -------------------------------------------------------------------
+function checkDockerfile() {
+  const file = path.join('django', 'Dockerfile');
+  const text = readText(path.join(root, file));
+  if (text === null) return notes.push('no django/Dockerfile: image user not checked');
+  const shown = file.split(path.sep).join('/');
+  const lines = text.split(/\r?\n/);
+  const lastFrom = lines.findLastIndex((l) => /^\s*FROM\s/i.test(l));
+  const users = lines.map((l, i) => ({ i, m: l.match(/^\s*USER\s+(\S+)/i) })).filter((u) => u.m && u.i > lastFrom);
+  const last = users.at(-1);
+  if (!last) {
+    report(shown, lastFrom + 1, 'P02', 'error', 'The last stage has no USER: the backend would run as root.');
+  } else if (/^(root|0)(:.*)?$/.test(last.m[1])) {
+    report(shown, last.i + 1, 'P02', 'error', `The last stage runs as ${last.m[1]}: use a non-root user.`);
+  }
+}
+
+// --- P07: .env out of the images ---------------------------------------------------------------
+/** Docker ignore pattern to a regular expression (enough for the patterns used for .env). */
+function ignoreRegex(pattern) {
+  let p = pattern.replace(/^\/+/, '').replace(/\/+$/, '');
+  let out = '';
+  for (let i = 0; i < p.length; i++) {
+    if (p.startsWith('**/', i)) {
+      out += '(?:.*/)?';
+      i += 2;
+    } else if (p.startsWith('**', i)) {
+      out += '.*';
+      i += 1;
+    } else if (p[i] === '*') out += '[^/]*';
+    else if (p[i] === '?') out += '[^/]';
+    else out += p[i].replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`);
+}
+
+/** True when the .dockerignore leaves out a file at the given path; the last matching line wins. */
+function ignores(text, file) {
+  let ignored = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const negated = line.startsWith('!');
+    if (ignoreRegex(negated ? line.slice(1).trim() : line).test(file)) ignored = !negated;
+  }
+  return ignored;
+}
+
+function checkDockerignore() {
+  for (const side of ['django', 'angular']) {
+    if (!existsSync(path.join(root, side, 'Dockerfile'))) continue;
+    const shown = `${side}/.dockerignore`;
+    const text = readText(path.join(root, side, '.dockerignore'));
+    if (text === null) report(shown, 1, 'P07', 'error', 'Missing: without it the .env enters the image.');
+    else if (!ignores(text, '.env')) report(shown, 1, 'P07', 'error', 'It does not exclude .env: add a line ".env" (or "**/.env*").');
+  }
+}
+
+// --- D08: Django deploy checks -----------------------------------------------------------------
+// The project's settings read python-decouple's `config`: the bootstrap replaces it with one that
+// reads only the fake file, so the real django/.env stays closed. manage.py runs unchanged.
+const BOOTSTRAP = [
+  'import os, runpy, sys',
+  'try:',
+  '    import decouple',
+  'except ImportError:',
+  '    print("FMC_NO_DECOUPLE"); sys.exit(3)',
+  'decouple.config = decouple.Config(decouple.RepositoryEnv(sys.argv[1]))',
+  'sys.argv = ["manage.py", "check", "--deploy", "--fail-level", "WARNING"]',
+  'sys.path.insert(0, os.getcwd())',
+  'runpy.run_path("manage.py", run_name="__main__")',
+].join('\n');
+
+function findPython() {
+  const exe = isWindows ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
+  const dirs = [path.join(root, 'django'), root, path.dirname(root)].flatMap((d) => [path.join(d, '.venv'), path.join(d, 'venv')]);
+  return dirs.map((d) => path.join(d, exe)).find((p) => existsSync(p)) || (isWindows ? 'python' : 'python3');
+}
+
+/** The keys of .env.example with their fake values, plus the ones that must look like production. */
+function fakeEnv(example) {
+  const values = {};
+  for (const line of example.split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+    if (m) values[m[1]] = m[2].trim();
+  }
+  // Long and random, or Django warns (security.W009); DB_ENGINE empty: no database driver needed,
+  // the deploy checks do not connect.
+  Object.assign(values, { SECRET_KEY: randomBytes(48).toString('base64url'), DEBUG: 'False', DB_ENGINE: '' });
+  return Object.entries(values);
+}
+
+function checkDeploy() {
+  if (args.includes('--no-deploy-check')) return;
+  const django = path.join(root, 'django');
+  if (!existsSync(path.join(django, 'manage.py'))) return;
+  const example = readText(path.join(django, '.env.example'));
+  if (example === null) return report('django/.env.example', 1, 'D08', 'error', 'Missing: the deploy check builds its fake .env from it.');
+  const dir = mkdtempSync(path.join(tmpdir(), 'fmc-deploy-'));
+  const envFile = path.join(dir, 'fake.env');
+  const fake = fakeEnv(example);
+  writeFileSync(envFile, fake.map(([k, v]) => `${k}=${v}`).join('\n'));
+  const env = { ...process.env, DJANGO_SETTINGS_MODULE: fmcSettings.productionSettings || 'config.settings.prod', PYTHONIOENCODING: 'utf-8' };
+  // Values of the fake file win over anything the shell exported (decouple reads os.environ first).
+  for (const [key] of fake) delete env[key];
+  const res = spawnSync(findPython(), ['-c', BOOTSTRAP, envFile], { cwd: django, env, encoding: 'utf8', timeout: 300000 });
+  rmSync(dir, { recursive: true, force: true });
+  const output = `${res.stdout || ''}${res.stderr || ''}`;
+  if (res.error) return notes.push(`deploy check skipped: ${res.error.code === 'ENOENT' ? 'Python not found' : res.error.message}`);
+  if (/FMC_NO_DECOUPLE|Couldn't import Django|No module named '?django'?/.test(output)) {
+    return notes.push('deploy check skipped: Django or python-decouple not installed for this Python');
+  }
+  if (res.status === 0) return;
+  const missing = output.match(/UndefinedValueError: (\w+) not found/);
+  if (missing) return report('django/.env.example', 1, 'D08', 'error', `${missing[1]} is required by the settings but missing from .env.example.`);
+  const issues = output.split(/\r?\n/).filter((l) => /\([a-z_]+\.[EW]\d+\)/.test(l));
+  const lines = issues.length ? issues : output.trim().split(/\r?\n/).slice(-8);
+  for (const l of lines) report('django', 1, 'D08', 'error', `check --deploy: ${l.trim()}`);
+}
+
+checkNginx();
+checkDockerfile();
+checkDockerignore();
+checkDeploy();
+
+const errors = findings.filter((f) => f.level === 'error').length;
+if (json) {
+  process.stdout.write(JSON.stringify({ errors, findings, notes }, null, 2) + '\n');
+} else {
+  for (const f of findings) process.stdout.write(`ERROR ${f.file}:${f.line} [${f.rule}] ${f.message}\n`);
+  for (const n of notes) process.stdout.write(`note  ${n}\n`);
+  process.stdout.write(`check-production: ${errors} errors${notes.length ? `, ${notes.length} notes` : ''}\n`);
+}
+process.exit(errors ? 1 : 0);

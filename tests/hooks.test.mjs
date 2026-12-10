@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -362,9 +362,197 @@ test('fmc-check reports failures with the essential lines only', () => {
   assert.ok(back.results.every((r) => !['Django tests', 'migrations', 'check-rules'].includes(r.name)));
 });
 
+test('fmc-check runs backend and frontend at the same time, and --serial one after the other (X15)', () => {
+  // Each fake check writes when it starts and ends: overlapping intervals mean the lanes ran together.
+  const stamp = (name) => `node stamp.js ${name}`;
+  const root = makeProject({
+    'django/manage.py': [
+      'import subprocess, sys',
+      'if sys.argv[1] == "test":',
+      '    subprocess.run(["node", "../angular/stamp.js", "django"], check=True)',
+      '    print("Ran 1 test in 0.1s")',
+      '    print()',
+      '    print("OK")',
+      'else:',
+      '    print("No changes detected")',
+      '',
+    ].join('\n'),
+    'angular/stamp.js': [
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "const log = path.join(__dirname, '..', 'stamps.log');",
+      "fs.appendFileSync(log, `${process.argv[2]} start ${Date.now()}\\n`);",
+      "const end = Date.now() + 1500;",
+      'while (Date.now() < end) {}',
+      "fs.appendFileSync(log, `${process.argv[2]} end ${Date.now()}\\n`);",
+      "console.log('Application bundle generation complete.');",
+      '',
+    ].join('\n'),
+    'angular/node_modules/.keep': '',
+    'angular/package.json': JSON.stringify({ scripts: { build: stamp('angular') } }),
+  });
+  const intervals = () => {
+    const rows = readFileSync(path.join(root, 'stamps.log'), 'utf8').trim().split('\n').map((l) => l.split(' '));
+    const at = (who, what) => Number(rows.find((r) => r[0] === who && r[1] === what)[2]);
+    return { django: [at('django', 'start'), at('django', 'end')], angular: [at('angular', 'start'), at('angular', 'end')] };
+  };
+  const overlap = ({ django, angular }) => django[0] < angular[1] && angular[0] < django[1];
+
+  const together = fmcCheck(root, ['--no-audit', '--no-rules', '--json']);
+  const report = JSON.parse(together.stdout);
+  // The report keeps the order of the checks, not the order in which they finished.
+  assert.deepEqual(
+    // (ruff may or may not be installed where the tests run: only these three are compared.)
+    report.results.map((r) => r.name).filter((n) => ['migrations', 'Django tests', 'build'].includes(n)),
+    ['migrations', 'Django tests', 'build'],
+  );
+  assert.ok(overlap(intervals()), 'backend and frontend should overlap');
+
+  rmSync(path.join(root, 'stamps.log'));
+  const serial = JSON.parse(fmcCheck(root, ['--no-audit', '--no-rules', '--serial', '--json']).stdout);
+  assert.equal(serial.passed, report.passed);
+  assert.ok(!overlap(intervals()), '--serial should not overlap');
+});
+
+test('fmc-check skips the dependency audits when they cannot run, without failing (X14)', () => {
+  // No requirements.txt: no pip-audit step; no package-lock.json: npm audit cannot run, so SKIP.
+  const root = fakeChecksProject();
+  const report = JSON.parse(fmcCheck(root, ['--json']).stdout);
+  const npmAudit = report.results.find((r) => r.name === 'npm audit');
+  assert.equal(npmAudit.status, 'SKIP', JSON.stringify(npmAudit));
+  assert.equal(report.results.find((r) => r.name === 'pip-audit'), undefined);
+  assert.equal(report.passed, true);
+  // --no-audit leaves them out.
+  const without = JSON.parse(fmcCheck(root, ['--no-audit', '--json']).stdout);
+  assert.ok(!without.results.some((r) => /audit/.test(r.name)));
+});
+
 test('fmc-check says when there is nothing to check', () => {
   const root = makeProject({ 'README.md': 'x' });
   assert.equal(fmcCheck(root).status, 2);
+});
+
+// --- check-production.mjs -------------------------------------------------------------
+
+function checkProduction(root, extraArgs = []) {
+  const res = spawnSync(process.execPath, [path.join(scripts, 'check-production.mjs'), '--json', ...extraArgs], { cwd: root, encoding: 'utf8' });
+  return { status: res.status, report: JSON.parse(res.stdout) };
+}
+
+const goodNginx = [
+  '# $request and $proxy_add_x_forwarded_for in a comment are fine',
+  "log_format site_noquery '$remote_addr [$time_local] \"$request_method $uri $server_protocol\" $status';",
+  'server {',
+  '    location /api/ { proxy_set_header X-Forwarded-For $remote_addr; }',
+  '}',
+  '',
+].join('\n');
+const goodDockerfile = 'FROM python:3.14-slim AS build\nRUN pip wheel .\nFROM python:3.14-slim\nRUN useradd app\nUSER app\n';
+
+test('check-production accepts a correct production configuration (X18)', () => {
+  const root = makeProject({
+    'NGINX.CONF': goodNginx,
+    'django/manage.py': '',
+    'django/Dockerfile': goodDockerfile,
+    'django/.dockerignore': '__pycache__/\n.env\n',
+    'angular/Dockerfile': 'FROM node:24\n',
+    'angular/.dockerignore': 'node_modules/\n**/*.env\n',
+  });
+  const { status, report } = checkProduction(root, ['--no-deploy-check']);
+  assert.equal(status, 0, JSON.stringify(report));
+  assert.deepEqual(report.findings, []);
+});
+
+test('check-production finds the forbidden nginx variables, a root backend and a .env in the image (X18)', () => {
+  const root = makeProject({
+    'nginx.conf': [
+      "log_format bad '$remote_addr \"$request\" $http_referer'",
+      "               ' $args';",
+      'location / { proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }',
+      '',
+    ].join('\n'),
+    'django/manage.py': '',
+    'django/Dockerfile': 'FROM python:3.14-slim AS build\nUSER app\nFROM python:3.14-slim\nRUN true\n',
+    'django/.dockerignore': '.env\n!.env\n',
+    'angular/Dockerfile': 'FROM node:24\n',
+  });
+  const { status, report } = checkProduction(root, ['--no-deploy-check']);
+  assert.equal(status, 1);
+  const found = report.findings.map((f) => `${f.rule}:${f.file}:${f.line}:${f.message.split(' ').slice(0, 3).join(' ')}`).sort();
+  assert.deepEqual(found, [
+    'P02:django/Dockerfile:3:The last stage',
+    'P07:angular/.dockerignore:1:Missing: without it',
+    'P07:django/.dockerignore:1:It does not',
+    'P14:nginx.conf:1:log_format writes $args:',
+    'P14:nginx.conf:1:log_format writes $http_referer:',
+    'P14:nginx.conf:1:log_format writes $request:',
+    'P14:nginx.conf:3:X-Forwarded-For from $proxy_add_x_forwarded_for:',
+  ]);
+});
+
+test('check-production runs check --deploy with a fake .env from .env.example, never the real one (X18)', () => {
+  // A fake decouple and manage.py: manage.py prints what it received and fails like Django on a bad value.
+  const root = makeProject({
+    'django/decouple.py': [
+      'class RepositoryEnv:',
+      '    def __init__(self, path):',
+      '        self.data = dict(l.split("=", 1) for l in open(path).read().splitlines() if "=" in l)',
+      'class Config:',
+      '    def __init__(self, repository):',
+      '        self.repository = repository',
+      '    def __call__(self, key):',
+      '        if key not in self.repository.data:',
+      '            raise Exception(f"UndefinedValueError: {key} not found. Declare it as envvar or define a default value.")',
+      '        return self.repository.data[key]',
+      'def config(key):',
+      '    return open(".env").read()',
+      '',
+    ].join('\n'),
+    'django/manage.py': [
+      'import os, sys',
+      'import decouple',
+      'assert sys.argv[1:] == ["check", "--deploy", "--fail-level", "WARNING"], sys.argv',
+      'assert os.environ["DJANGO_SETTINGS_MODULE"] == "config.settings.prod"',
+      'cfg = decouple.config',
+      'assert len(cfg("SECRET_KEY")) >= 50 and cfg("DEBUG") == "False" and cfg("DB_ENGINE") == ""',
+      'assert "real-secret" not in str(cfg.repository.data)',
+      'cfg("EMAIL_HOST_USER")',
+      'if cfg("SECURE_SSL_REDIRECT") != "True":',
+      '    print("?: (security.W008) Your SECURE_SSL_REDIRECT setting is not set to True.")',
+      '    print("System check identified 1 issue (0 silenced).")',
+      '    sys.exit(1)',
+      'print("System check identified no issues (0 silenced).")',
+      '',
+    ].join('\n'),
+    'django/.env': 'SECRET_KEY=real-secret\n',
+    'django/.env.example': '# example\nSECRET_KEY=change-me\nDEBUG=True\nSECURE_SSL_REDIRECT=False\n',
+  });
+  const missing = checkProduction(root);
+  assert.equal(missing.status, 1);
+  assert.match(missing.report.findings[0].message, /EMAIL_HOST_USER is required by the settings but missing from \.env\.example/);
+
+  write(root, 'django/.env.example', '# example\nSECRET_KEY=change-me\nDEBUG=True\nEMAIL_HOST_USER=me@example.test\nSECURE_SSL_REDIRECT=False\n');
+  const warned = checkProduction(root);
+  assert.equal(warned.status, 1);
+  assert.deepEqual(warned.report.findings.map((f) => f.message), ['check --deploy: ?: (security.W008) Your SECURE_SSL_REDIRECT setting is not set to True.']);
+
+  write(root, 'django/.env.example', 'SECRET_KEY=x\nEMAIL_HOST_USER=me@example.test\nSECURE_SSL_REDIRECT=True\n');
+  const ok = checkProduction(root);
+  assert.equal(ok.status, 0, JSON.stringify(ok.report));
+});
+
+test('fmc-check runs check-production only for projects with django/Dockerfile (X18)', () => {
+  const root = fakeChecksProject();
+  const before = JSON.parse(fmcCheck(root, ['--no-audit', '--json']).stdout);
+  assert.equal(before.results.find((r) => r.name === 'check-production'), undefined);
+  write(root, 'django/Dockerfile', goodDockerfile);
+  write(root, 'django/.dockerignore', '.env\n');
+  const after = JSON.parse(fmcCheck(root, ['--no-audit', '--json']).stdout);
+  const step = after.results.find((r) => r.name === 'check-production');
+  // No .env.example: the deploy check cannot build its fake .env.
+  assert.equal(step.status, 'FAIL');
+  assert.match(step.details, /\.env\.example/);
+  assert.equal(JSON.parse(fmcCheck(root, ['--no-audit', '--no-production', '--json']).stdout).results.find((r) => r.name === 'check-production'), undefined);
 });
 
 // --- release-facts.mjs -------------------------------------------------------------
@@ -467,6 +655,7 @@ test('sync-standards reports, then copies the plugin rules and adds the deny rul
   const report = JSON.parse(dry.stdout);
   assert.equal(report.files.find((f) => f.name === 'general.md').status, 'changed');
   assert.equal(report.files.find((f) => f.name === 'check-rules.mjs').status, 'new');
+  assert.equal(report.files.find((f) => f.name === 'check-production.mjs').status, 'new');
   assert.deepEqual(report.obsolete, ['retired.md']);
   assert.ok(report.missingDeny.includes('Read(**/.env)'));
   assert.equal(readFileSync(path.join(root, '.claude/standards/general.md'), 'utf8'), 'old text\n'); // nothing written yet
@@ -985,6 +1174,50 @@ test('check-rules finds Italian names and the other fixed-pattern violations', (
   ]) {
     assert.ok(found.includes(expected), `missing ${expected} in ${found.join(', ')}`);
   }
+});
+
+test('check-rules warns about datetimes used in UTC (D07)', () => {
+  const root = makeProject({ 'django/manage.py': '' });
+  write(root, 'django/apps/crm/reports.py', 'def row(e):\n    return e.started_at.strftime("%d/%m"), e.created_at.year\n');
+  write(root, 'django/apps/crm/ok.py', 'from django.utils import timezone\n\ndef row(e):\n    return timezone.localtime(e.started_at).strftime("%d/%m")\n');
+  write(root, 'django/apps/crm/tests/test_x.py', 'def test_x(e):\n    assert e.started_at.year\n');
+  const { status, report } = checkRules(root, ['--all']);
+  const d07 = report.findings.filter((f) => f.rule === 'D07');
+  assert.equal(status, 0, 'D07 is only a warning');
+  assert.deepEqual(d07.map((f) => `${f.file}:${f.line}:${f.level}`), ['django/apps/crm/reports.py:2:warning', 'django/apps/crm/reports.py:2:warning']);
+});
+
+test('check-rules warns about trusted HTML, URLs and browser storage without a reason (A20)', () => {
+  const root = makeProject({ 'django/manage.py': '' });
+  write(root, 'angular/src/app/x/embed.ts', "export class E {\n  url = this.s.bypassSecurityTrustResourceUrl(this.src);\n  k = localStorage.getItem('k');\n}\n");
+  write(root, 'angular/src/app/x/ok.ts', "export class E {\n  // A20: only the prefixes of ALLOWED, never an address typed by a user.\n  url = this.s.bypassSecurityTrustResourceUrl(this.src);\n}\n");
+  write(root, 'angular/src/app/x/x.html', '<div [innerHTML]="html"></div>\n<!-- A20: text from our own translations -->\n<p [innerHTML]="safe"></p>\n');
+  write(root, 'angular/src/app/x/embed.spec.ts', "localStorage.setItem('a', '1');\n");
+  const { status, report } = checkRules(root, ['--all']);
+  const a20 = report.findings.filter((f) => f.rule === 'A20').map((f) => `${f.file}:${f.line}:${f.level}`);
+  assert.equal(status, 0, 'A20 is only a warning');
+  assert.deepEqual(a20.sort(), ['angular/src/app/x/embed.ts:2:warning', 'angular/src/app/x/embed.ts:3:warning', 'angular/src/app/x/x.html:1:warning']);
+});
+
+test('check-rules finds untranslated units in the translated XLIFF files only (G03)', () => {
+  const root = makeProject({ 'django/manage.py': '' });
+  const unit = (id, target) => `<trans-unit id="${id}" datatype="html"><source>Ciao</source>${target}</trans-unit>`;
+  write(root, 'angular/src/locale/messages.xlf', `<xliff version="1.2"><file source-language="it">${unit('a', '')}</file></xliff>\n`);
+  write(
+    root,
+    'angular/src/locale/messages.en.xlf',
+    `<xliff version="1.2"><file source-language="it" target-language="en">\n${unit('ok', '<target>Hello</target>')}\n${unit('none', '')}\n${unit('empty', '<target></target>')}\n${unit('new', '<target state="new">Ciao</target>')}\n</file></xliff>\n`,
+  );
+  write(root, 'django/locale/it/LC_MESSAGES/django.xlf', '<xliff target-language="it"><trans-unit id="x"></trans-unit></xliff>\n');
+  const { status, report } = checkRules(root, ['--all']);
+  const g03 = report.findings.filter((f) => f.rule === 'G03');
+  assert.equal(status, 1);
+  assert.deepEqual(g03.map((f) => f.message).sort(), [
+    'Unit "empty" without a translation.',
+    'Unit "new" not translated yet (state="new").',
+    'Unit "none" without a translation.',
+  ]);
+  assert.ok(g03.every((f) => f.file === 'angular/src/locale/messages.en.xlf'));
 });
 
 test('check-rules checks the makemessages scripts (G02)', () => {

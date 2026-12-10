@@ -50,9 +50,9 @@ Lancia `fmc:architect` sul piano dei contenuti per la struttura del progetto. Mo
 
 ## 4. Progetto
 - **Backend** (`django/`): `config/settings/{base,dev,prod}.py` letti da `.env` con python-decouple, `.env.example` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/.env.example` (solo i blocchi che servono, E04-E05), `docker-entrypoint.sh` dal modello con il server scelto in `APP_SERVER` (P13), `apps/account/` con il modello Utente del progetto, `requirements.txt` e `requirements-dev.txt` con versioni esatte, ruff configurato. Tutte le funzioni standard predisposte e spente dove non servono (E06): doppia chiave con codice e passkey, `apps/system/settings/` con i segreti cifrati, mail sistemistica e posta dell'applicazione (D37, D38). Poi le tabelle del piano dei contenuti, ognuna come in `/fmc:nuova-entita`.
-- **Frontend** (`angular/`): `ng new` standalone, zoneless e strict seguendo le skill ufficiali di Angular, Tailwind v4 e (per i gestionali) PrimeNG, alias `@core` e `@shared`, `engines` + `.npmrc`, Vitest, i18n con sorgente italiano, proxy verso il backend.
+- **Frontend** (`angular/`): `ng new` standalone, zoneless e strict seguendo le skill ufficiali di Angular, Tailwind v4, DaisyUI e `@fmc/ui` (con Angular CDK), alias `@core` e `@shared`, `engines` + `.npmrc`, Vitest, i18n con sorgente italiano, proxy verso il backend.
 - **Test delle regole**: copia `${CLAUDE_PLUGIN_ROOT}/templates/tests/*.py` in `django/common/tests/`: in un progetto nuovo devono essere tutti verdi.
-- **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole, `rules/VERSION` e `check-rules.mjs` copiati dal plugin in `.claude/standards/`; `.claude/settings.json` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` (niente lettura del `.env` vero, G06), `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
+- **Radice**: `CLAUDE.md`, `django/CLAUDE.md`, `angular/CLAUDE.md`, `PROGETTO.md`, `HANDOFF.md` e `docs/permessi.md` da `${CLAUDE_PLUGIN_ROOT}/templates/`; regole, `rules/VERSION`, `check-rules.mjs` e `check-production.mjs` copiati dal plugin in `.claude/standards/`; `.claude/settings.json` dal modello `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` (niente lettura del `.env` vero, G06), `.gitattributes`, `.gitignore` (con `.claude/visual-check/`), `.github/workflows/ci.yml` (job backend e frontend), Dockerfile dei due lati secondo `production.md`.
 
 ## 5. Grafica
 Prima di tutto `npm start` deve rigenerare la pagina di esempio in `design/preview/` (S11, A19): mostrala all'utente con i token scelti prima di lanciare lo stylist.
@@ -62,7 +62,7 @@ Lancia l'agente `fmc:stylist`, passandogli il percorso dello script di confronto
 Se in `design/logo/` ci sono `logo_dark.png` e `logo_transparent.png`, genera favicon, icone e immagine per i social con il Python del virtualenv del progetto (`python` su Windows, `python3` su Linux) `"${CLAUDE_PLUGIN_ROOT}/scripts/generate-assets.py" --project . --bg "<colore scuro del tema>"` (serve Pillow nel virtualenv del progetto).
 
 ## 6. Verifica e commit
-- Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs"`: il progetto deve passare ruff, test, `makemigrations --check`, lint, test e build del frontend e check-rules.
+- Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs"`: il progetto deve passare ruff, test, `makemigrations --check`, lint, test e build del frontend, check-rules e check-production (file di produzione e `check --deploy`).
 - Lancia `fmc:reviewer`.
 - Mostra il riepilogo (piano dei contenuti realizzato, screenshot affiancati, esito dei controlli, cosa resta da fare) e attendi l'approvazione prima del primo commit. `design/` si committa con il progetto.
 

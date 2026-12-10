@@ -32,7 +32,7 @@ const AREAS = [
   {
     name: 'API',
     match: /^django\/.*\/api\/|(^|\/)(serializers|views|permissions|urls|viewsets)\.py$/,
-    rules: 'django.md (API), auth.md, tabella dei permessi di PROGETTO.md',
+    rules: 'django.md (API), auth.md, tabella dei permessi di docs/permessi.md',
   },
   {
     name: 'Log, email, file e integrazioni',

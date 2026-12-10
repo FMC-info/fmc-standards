@@ -51,7 +51,7 @@ const skipRules = new Set(settings.skipRules || []);
 
 // --- Which files ---------------------------------------------------------------------------
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.angular', '.venv', 'venv', '__pycache__', 'coverage', 'staticfiles', 'media', 'locale', '.git', '.claude', 'design', 'docs']);
-const CHECKED = /\.(py|ts|html|css|scss|sh|cmd|bat|ps1)$/;
+const CHECKED = /\.(py|ts|html|css|scss|sh|cmd|bat|ps1|xlf)$/;
 const SCRIPT = /\.(sh|cmd|bat|ps1)$/;
 
 function git(gitArgs) {
@@ -59,10 +59,15 @@ function git(gitArgs) {
   return result.status === 0 ? result.stdout : '';
 }
 
+/** angular/src/locale holds the XLIFF translations (G03): it is checked, Django's locale/ is not. */
+function isFrontendLocale(dir) {
+  return /(^|\/)src\/locale$/.test(posix(path.relative(root, dir)));
+}
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) walk(path.join(dir, entry.name), out);
+      if (!SKIP_DIRS.has(entry.name) || isFrontendLocale(path.join(dir, entry.name))) walk(path.join(dir, entry.name), out);
     } else if (CHECKED.test(entry.name)) {
       out.push(posix(path.relative(root, path.join(dir, entry.name))));
     }
@@ -86,7 +91,7 @@ let files = args.length ? args.map((f) => posix(path.relative(root, path.resolve
 files = files.filter(
   (f) =>
     CHECKED.test(f) &&
-    !f.split('/').some((part) => SKIP_DIRS.has(part)) &&
+    !f.split('/').some((part, i, parts) => SKIP_DIRS.has(part) && !(part === 'locale' && parts[i - 1] === 'src' && f.endsWith('.xlf'))) &&
     !ignorePrefixes.some((prefix) => f.startsWith(prefix)) &&
     existsSync(path.join(root, f)) &&
     statSync(path.join(root, f)).isFile(),
@@ -167,6 +172,10 @@ function checkPython(file, text) {
     for (const m of code.matchAll(/^\s*print\(/gm)) {
       report(file, lineOf(code, m.index), 'G08', 'warning', 'print() left in the code: use the logger.');
     }
+    // Datetimes read from the database are in UTC: year, month, day and formatting need localtime() first.
+    for (const m of code.matchAll(/\b\w+_at\.(strftime\(|year\b|month\b|day\b|hour\b|date\(\))/g)) {
+      report(file, lineOf(code, m.index), 'D07', 'warning', 'Datetime read in UTC: wrap it in timezone.localtime() before .year/.month/.day/.hour/.date()/.strftime().');
+    }
   }
 }
 
@@ -188,6 +197,17 @@ function checkTypeScript(file, text) {
     report(file, lineOf(text, m.index), 'A15', 'error', 'Token saved in the browser storage: the frontend uses the session cookie, no tokens.');
   }
   if (!/\.spec\.ts$/.test(file)) {
+    // A20: trusted HTML or URLs and browser storage need a reason, written as a comment that names A20.
+    const lines = text.split('\n');
+    const justified = (index) => {
+      const at = lineOf(code, index) - 1;
+      return lines.slice(Math.max(0, at - 3), at + 1).some((l) => /\bA20\b/.test(l));
+    };
+    for (const m of code.matchAll(/\bbypassSecurityTrust\w+\(|\b(localStorage|sessionStorage)\./g)) {
+      if (justified(m.index)) continue;
+      const what = m[0].startsWith('bypass') ? m[0].slice(0, -1) : m[1];
+      report(file, lineOf(code, m.index), 'A20', 'warning', `${what} without a reason: write it in a comment that names A20 (what makes it safe).`);
+    }
     for (const m of code.matchAll(/\bconsole\.log\(/g)) {
       report(file, lineOf(code, m.index), 'G08', 'warning', 'console.log left in the code.');
     }
@@ -199,6 +219,13 @@ function checkHtml(file, raw) {
   for (const m of text.matchAll(/<button\b[^>]*>/gis)) {
     if (!/\btype\s*=|\[type\]|\[attr\.type\]/i.test(m[0])) {
       report(file, lineOf(text, m.index), 'A09', 'error', '<button> without an explicit type.');
+    }
+  }
+  for (const m of text.matchAll(/\[innerHTML\]|\[outerHTML\]/gi)) {
+    // The comments are blanked out in `text`: the reason is read from the raw file.
+    const before = raw.slice(0, m.index).split('\n').slice(-4).join('\n');
+    if (!/\bA20\b/.test(before)) {
+      report(file, lineOf(text, m.index), 'A20', 'warning', `${m[0]} binding without a reason: write it in a comment that names A20.`);
     }
   }
   if (/(^|\/)index\.html$/.test(file)) {
@@ -252,9 +279,28 @@ function checkTranslationScript(file, text) {
   }
 }
 
+/**
+ * G03: every unit of a translated XLIFF file has its translation. Only files with a target
+ * language (XLIFF 1.2 target-language, 2.0 trgLang): the source file has no targets by design.
+ */
+function checkXliff(file, text) {
+  if (!/target-language\s*=|trgLang\s*=/.test(text)) return;
+  for (const m of text.matchAll(/<(trans-unit|unit)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+    const id = (m[2].match(/\bid\s*=\s*"([^"]*)"/) || [])[1] || '?';
+    const target = m[3].match(/<target\b([^>]*)>([\s\S]*?)<\/target>|<target\b[^>]*\/>/);
+    const state = target?.[1]?.match(/\bstate\s*=\s*"([^"]*)"/)?.[1] || '';
+    if (!target || !(target[2] || '').trim()) {
+      report(file, lineOf(text, m.index), 'G03', 'error', `Unit "${id}" without a translation.`);
+    } else if (/^(new|needs-translation|initial)$/.test(state)) {
+      report(file, lineOf(text, m.index), 'G03', 'error', `Unit "${id}" not translated yet (state="${state}").`);
+    }
+  }
+}
+
 for (const file of files) {
   const text = readFileSync(path.join(root, file), 'utf8');
   if (SCRIPT.test(file)) checkTranslationScript(file, text);
+  else if (file.endsWith('.xlf')) checkXliff(file, text);
   else if (file.endsWith('.py')) checkPython(file, text);
   else if (file.endsWith('.ts')) checkTypeScript(file, text);
   else if (file.endsWith('.html')) checkHtml(file, text);

@@ -21,7 +21,7 @@ Leggi l'HTML e i CSS e prepara un riepilogo breve:
 - immagini (file, ruolo, dimensioni) e font non Google (vanno in `public/fonts/`).
 
 ## 2. Token e font
-- Valori come token `--brand-*` nel blocco `@theme` di `src/styles.css` (nei gestionali anche nel tema PrimeNG). Nessun colore o font scritto a mano nei componenti.
+- Valori come token `--brand-*` nel blocco `@theme` di `src/styles.css`. Nessun colore o font scritto a mano nei componenti.
 - Font con `<link>` in `index.html`; font locali in `public/fonts/`.
 - Controlli comuni (pulsanti, campi) definiti una volta sola in `@layer components`, classi con prefisso `fmc-`.
 

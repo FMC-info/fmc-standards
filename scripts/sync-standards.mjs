@@ -1,6 +1,6 @@
 // Brings the plugin rules into a project's .claude/standards/ (Strumenti X07), for /fmc:aggiorna-standard.
 // Without --apply it only reports what would change; with --apply it copies the rule files, VERSION
-// and check-rules.mjs, removes rule files the plugin no longer has, and adds the missing
+// check-rules.mjs and check-production.mjs, removes rule files the plugin no longer has, and adds the missing
 // permissions.deny entries to .claude/settings.json without touching the others. It also replaces
 // an old version number written in CLAUDE.md ("copia di fmc-standards 0.7.3"), which went stale at
 // every update, with a pointer to .claude/standards/VERSION.
@@ -27,11 +27,12 @@ if (!existsSync(target) && !apply) {
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 const lines = (text) => (text === null ? 0 : text.split(/\r?\n/).length);
 
-// Plugin files that a project keeps as copies: every rule, the version, the fast rule check.
+// Plugin files that a project keeps as copies: every rule, the version, the two checks used by the CI.
 const sources = [
   ...readdirSync(path.join(plugin, 'rules')).filter((f) => f.endsWith('.md')).map((f) => ({ name: f, from: path.join(plugin, 'rules', f) })),
   { name: 'VERSION', from: path.join(plugin, 'rules', 'VERSION') },
   { name: 'check-rules.mjs', from: path.join(plugin, 'scripts', 'check-rules.mjs') },
+  { name: 'check-production.mjs', from: path.join(plugin, 'scripts', 'check-production.mjs') },
 ];
 
 const files = sources.map(({ name, from }) => {
