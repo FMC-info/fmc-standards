@@ -18,7 +18,7 @@
 - In sviluppo nessun dato, link o servizio di produzione. (G07)
 
 ## Commenti
-- Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. (G08)
+- Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. Mai numeri di fase o nomi di rami nei commenti: chi legge il codice dopo la standardizzazione non li ritrova più. (G08)
 
 ## File di testo
 - LF e UTF-8. `.gitattributes` nella radice del repository con almeno `* text=auto eol=lf` e `*.sh eol=lf`. (G09)
@@ -31,7 +31,8 @@
 |---|---|
 | Regole comuni | `.claude/standards/` (questa cartella) |
 | Istruzioni per Claude | `CLAUDE.md` corto; `django/CLAUDE.md` e `angular/CLAUDE.md` solo con le eccezioni |
-| Fatti del progetto e deroghe | `PROGETTO.md`, con la tabella Scelte e deroghe; solo ciò che il codice non dice (scelte, motivi, eccezioni, tabella dei permessi), mai l'elenco di file o modelli |
+| Fatti del progetto e deroghe | `PROGETTO.md`, con la tabella Scelte e deroghe; solo ciò che il codice non dice (scelte, motivi, eccezioni), mai l'elenco di file o modelli |
+| Permessi delle API (chi legge e chi scrive ogni tabella, azioni anonime) | `docs/permessi.md`, letto quando si tocca un endpoint (B03) |
 | Stato del lavoro | `HANDOFF.md` corto; storico in `docs/HISTORY.md` |
 | Documentazione per persone | `docs/` |
 | Materiali grafici di riferimento (HTML e file collegati, logo, foto, brief) | `design/` (`reference/`, `logo/`, `images/`, `brief.md`); si committa, non entra nelle immagini Docker |

@@ -10,15 +10,7 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - Domini e sottosistemi del log:
 
 ## Permessi delle tabelle
-Chi legge e chi scrive ogni tabella esposta dalle API (regola B03 di `django.md`). Si aggiorna prima di aggiungere o cambiare un endpoint.
-
-| Tabella | Pubblico (lettura) | Cliente | Gestione | Filtro |
-|---|---|---|---|---|
-
-Azioni anonime (`AllowAny`, solo POST, con throttling):
-
-| Azione | URL | Scope di throttling |
-|---|---|---|
+In `docs/permessi.md` (regola B03 di `django.md`): si legge e si aggiorna prima di aggiungere o cambiare un endpoint.
 
 ## Servizi
 Servizi aggiuntivi in container propri (regola P12 di `production.md`), oltre a backend, frontend, nginx e PostgreSQL condivisi. Script in `deploy/services/<servizio>/`. Se la tabella è vuota il sito non ne ha.

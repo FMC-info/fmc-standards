@@ -2,12 +2,18 @@
 // It replaces fmc:tester when the job is only to run the checks: Claude reads one line per
 // check and the essential error lines, never whole logs. Writing missing tests stays with the agent.
 //
-// Usage (from the project root): node fmc-check.mjs [--only backend|frontend] [--no-build] [--no-rules] [--json]
+// Backend, frontend and the project-wide checks run at the same time, each lane in its own order
+// (X15); the report keeps the same order as before. --serial runs everything one after the other.
+// The dependency audits (X14) need the network: without it, or without pip-audit, they are skipped.
+// check-production (X18) runs once the project has django/Dockerfile, that is once it goes to production.
+//
+// Usage (from the project root):
+//   node fmc-check.mjs [--only backend|frontend] [--no-build] [--no-rules] [--no-production] [--no-audit] [--serial] [--json]
 // Exit codes: 0 everything passed, 1 something failed, 2 nothing could run (no django/ nor angular/).
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { findPython, isWindows, projectSettings, readJson, run, tail, venvExecutable } from './lib.mjs';
+import { findPython, isWindows, projectSettings, readJson, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : '';
@@ -17,6 +23,21 @@ const django = path.join(root, 'django');
 const angular = path.join(root, 'angular');
 const settings = projectSettings(root);
 const npm = isWindows ? 'npm.cmd' : 'npm';
+const audit = !args.includes('--no-audit');
+
+// Audits: a vulnerability found fails the check, a tool or network problem only skips it.
+function pipAuditOutcome(res) {
+  if (/No known vulnerabilities found/i.test(res.output)) return { status: 'PASS', summary: 'No known vulnerabilities found' };
+  const found = res.output.match(/Found \d+ known vulnerabilit\w+ in \d+ packages?/i);
+  if (found) return { status: 'FAIL', summary: found[0] };
+  return { status: 'SKIP', summary: 'audit not available (network or pip-audit error)' };
+}
+function npmAuditOutcome(res) {
+  if (res.ok) return { status: 'PASS', summary: res.output.match(/found 0 vulnerabilities/i)?.[0] || 'no high or critical vulnerabilities' };
+  const found = res.output.match(/\d+ (?:\w+ severity )?vulnerabilit\w+.*$/im);
+  if (found && /high|critical/i.test(res.output)) return { status: 'FAIL', summary: found[0].trim() };
+  return { status: 'SKIP', summary: 'audit not available (network, lockfile or npm error)' };
+}
 
 /** One check: where it runs, the command, and how to read a one-line summary from its output. */
 function backendSteps() {
@@ -29,6 +50,18 @@ function backendSteps() {
     { name: 'ruff format', cwd: django, cmd: ruff, args: ['format', '--check', '.'], summary: /\d+ files? (already formatted|would be reformatted).*/ },
     { name: 'migrations', cwd: django, cmd: python, args: ['manage.py', 'makemigrations', '--check', '--dry-run'], env, summary: /No changes detected|Migrations for .*/ },
     { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput'], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m },
+    ...(audit && existsSync(path.join(django, 'requirements.txt'))
+      ? [
+          {
+            name: 'pip-audit',
+            cwd: django,
+            cmd: venvExecutable(root, 'pip-audit') || 'pip-audit',
+            // Vulnerabilities accepted on purpose: .claude/fmc.json auditIgnore, with the reason in PROGETTO.md.
+            args: ['-r', 'requirements.txt', '--progress-spinner', 'off', ...(settings.auditIgnore || []).flatMap((id) => ['--ignore-vuln', id])],
+            outcome: pipAuditOutcome,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -43,6 +76,8 @@ function frontendSteps() {
   if (scripts['format:check']) steps.push({ name: 'Prettier', cwd: angular, cmd: npm, args: ['run', 'format:check', '--silent'], summary: /All matched files use Prettier code style!|Code style issues.*/ });
   if (scripts.test) steps.push({ name: 'Angular tests', cwd: angular, cmd: npm, args: ['test', '--silent', '--', '--watch=false'], summary: /Tests\s+\d+.*$/m });
   if (scripts.build && !args.includes('--no-build')) steps.push({ name: 'build', cwd: angular, cmd: npm, args: ['run', 'build', '--silent'], summary: /Application bundle generation (complete|failed).*/ });
+  // Only the packages that reach the browser, and only high or critical (X14).
+  if (audit) steps.push({ name: 'npm audit', cwd: angular, cmd: npm, args: ['audit', '--omit=dev', '--audit-level=high'], outcome: npmAuditOutcome });
   return steps;
 }
 
@@ -50,6 +85,14 @@ function rulesStep() {
   const copy = path.join(root, '.claude', 'standards', 'check-rules.mjs');
   const script = existsSync(copy) ? copy : path.join(import.meta.dirname, 'check-rules.mjs');
   return [{ name: 'check-rules', cwd: root, cmd: process.execPath, args: [script, '--all'], summary: /check-rules: .*/ }];
+}
+
+/** Production files and Django's deploy checks (X18), from the project's copy when there is one. */
+function productionStep() {
+  if (!existsSync(path.join(django, 'Dockerfile'))) return [];
+  const copy = path.join(root, '.claude', 'standards', 'check-production.mjs');
+  const script = existsSync(copy) ? copy : path.join(import.meta.dirname, 'check-production.mjs');
+  return [{ name: 'check-production', cwd: root, cmd: process.execPath, args: [script], summary: /check-production: .*/ }];
 }
 
 /** The lines that explain a failure: errors and failed tests first, otherwise the end of the output. */
@@ -63,34 +106,44 @@ function essentials(output) {
 
 // --silent keeps npm from echoing the script line, which could be mistaken for its output.
 const projectSteps = [...(only === 'frontend' ? [] : backendSteps()), ...(only === 'backend' ? [] : frontendSteps())];
-const steps = [...projectSteps, ...(only || args.includes('--no-rules') ? [] : rulesStep())];
+const steps = [...projectSteps, ...(only || args.includes('--no-rules') ? [] : rulesStep()), ...(only || args.includes('--no-production') ? [] : productionStep())];
 if (!projectSteps.length) {
   process.stdout.write('fmc-check: no django/manage.py and no angular/package.json here: run it from the project root.\n');
   process.exit(2);
 }
 
-const results = [];
-for (const step of steps) {
-  if (step.skip) {
-    results.push({ name: step.name, status: 'SKIP', summary: step.skip });
-    continue;
-  }
+async function runStep(step) {
+  if (step.skip) return { name: step.name, status: 'SKIP', summary: step.skip };
   const started = Date.now();
-  const res = run(step.cmd, step.args, { cwd: step.cwd, env: step.env || process.env });
+  const res = await runAsync(step.cmd, step.args, { cwd: step.cwd, env: step.env || process.env });
   const seconds = Math.round((Date.now() - started) / 1000);
-  if (res.missing) {
-    results.push({ name: step.name, status: 'SKIP', summary: `${step.cmd} not found`, seconds });
-    continue;
+  if (res.missing) return { name: step.name, status: 'SKIP', summary: `${step.cmd} not found`, seconds };
+  if (step.outcome) {
+    const outcome = step.outcome(res);
+    return { name: step.name, ...outcome, seconds, details: outcome.status === 'FAIL' ? essentials(res.output) : undefined };
   }
   const found = [step.summary, step.result].filter(Boolean).map((re) => res.output.match(re)?.[0]?.trim()).filter(Boolean);
-  results.push({
+  return {
     name: step.name,
     status: res.ok ? 'PASS' : 'FAIL',
     summary: found.join(' - ') || (res.ok ? 'ok' : `exit code ${res.status}`),
     seconds,
     details: res.ok ? undefined : essentials(res.output),
-  });
+  };
 }
+
+/** The steps of one lane, one after the other (they may share files or the database). */
+async function runLane(lane) {
+  const out = [];
+  for (const step of lane) out.push(await runStep(step));
+  return out;
+}
+
+// Lanes: backend, frontend, project-wide checks. Each lane keeps its order; the lanes run together.
+const lanes = args.includes('--serial') ? [steps] : [steps.filter((s) => s.cwd === django), steps.filter((s) => s.cwd === angular), steps.filter((s) => s.cwd !== django && s.cwd !== angular)];
+// Report in the order of `steps`, whatever lane finished first (step names are unique).
+const order = (r) => steps.findIndex((s) => s.name === r.name);
+const results = (await Promise.all(lanes.map(runLane))).flat().sort((a, b) => order(a) - order(b));
 
 const failed = results.filter((r) => r.status === 'FAIL');
 if (json) {

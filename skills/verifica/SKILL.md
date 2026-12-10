@@ -16,17 +16,21 @@ Cosa si controlla: $ARGUMENTS
 - Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/diff-areas.mjs" <riferimento>` (vuoto, `main`, `rilascio`; `--from <commit>` per i soli commit dopo l'ultima verifica): ti dà i file divisi per area, con le regole di ognuna e i file senza area. Non elencare né smistare i file a mano. Ogni area è un agente: su un ramo grande la verifica completa costa molto e può arrivare al limite di utilizzo.
 - Se `HANDOFF.md` ha una riga `Ultima verifica:` con lo stesso riferimento e un commit che è ancora antenato di `HEAD`, proponi di far rivedere ai revisori solo i commit dopo quello (`<commit>..HEAD`): il resto è già stato rivisto. check-rules e `fmc-check` girano comunque su tutto. Con più di 150 file e nessuna verifica precedente, dillo all'utente prima di lanciare i revisori.
 
-## 1. Controlli veloci (senza agenti, in parallelo)
+## 1. Controlli veloci (senza agenti, in parallelo fra loro)
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs"` (con `--since <tag>` per il rilascio): nomi italiani, colori scritti a mano, classi senza `fmc-`, `__all__`, `os.environ`, `../`, `any`, pulsanti senza `type`, script esterni. Le eccezioni del progetto stanno in `.claude/fmc.json` (`checkRules`).
-- `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs" --no-rules` dalla radice del progetto: ruff, formattazione, migrazioni mancanti, test Django, lint, Prettier, test Angular e build, con una riga per controllo e solo le righe essenziali degli errori. Non serve un agente.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs" --no-rules` dalla radice del progetto: ruff, formattazione, migrazioni mancanti, test Django, lint, Prettier, test Angular, build, audit delle dipendenze e configurazione di produzione (check-production), con una riga per controllo e solo le righe essenziali degli errori. Non serve un agente.
 
-## 2. Revisori per area (in parallelo, solo le aree toccate)
-Usa l'elenco di `diff-areas` (la tabella qui sotto è la stessa che usa lo script). Per ogni area con almeno un file lancia un `fmc:reviewer`, passandogli **solo** i suoi file e le sue regole; un'area senza modifiche non si lancia.
+## 2. Revisori per area (dopo gli script, in parallelo, solo le aree toccate)
+I revisori partono **quando i controlli del punto 1 sono finiti**, non insieme. Usa l'elenco di `diff-areas` (la tabella qui sotto è la stessa che usa lo script). Per ogni area con almeno un file lancia un `fmc:reviewer` con impegno (effort) `medium`, passandogli:
+- **solo** i suoi file, le sue regole e il comando del diff;
+- l'esito degli script: le righe `PASS`/`FAIL`/`SKIP` di `fmc-check` e gli errori di check-rules che riguardano i suoi file. Così non ricontrolla ciò che gli script coprono (l'elenco è nelle istruzioni del revisore) e giudica solo logica, permessi pensati male e casi limite. Un controllo saltato (`SKIP`) diglielo in chiaro: quella parte torna a lui.
+
+Un'area senza modifiche non si lancia.
 
 | Area | File | Regole da passare |
 |---|---|---|
 | Modelli e migrazioni | `models.py`, `choices.py`, `managers.py`, `migrations/`, `signals.py` | `django.md` (Modelli, App e dipendenze, Migrazioni), D28-D29 di `workflow.md` |
-| API | `api/`, `serializers.py`, `views.py`, `permissions.py`, `urls.py`, `viewsets.py` | `django.md` (API), `auth.md`, tabella dei permessi di `PROGETTO.md` |
+| API | `api/`, `serializers.py`, `views.py`, `permissions.py`, `urls.py`, `viewsets.py` | `django.md` (API), `auth.md`, tabella dei permessi di `docs/permessi.md` |
 | Log, email, file e integrazioni | `common/logging/`, `emails.py`, `templates/**/email/`, `common/integrations/`, `apps/system/` | `audit-log.md`, `integrations.md`, `django.md` (Email e file) |
 | Componenti Angular | `angular/src/app/**/*.ts`, `*.html` | `angular.md`, `ui.md`, `shared-code.md` |
 | Stili e grafica | `*.css`, `*.scss`, `styles.css` | `styles.md`, `ui.md` |

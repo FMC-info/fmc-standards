@@ -1,7 +1,7 @@
 // Shared helpers for the fmc hook scripts.
 // Hooks receive a JSON payload on stdin and must work on Windows, macOS and Linux.
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -51,6 +51,28 @@ export function run(command, args, options = {}) {
     stdout: result.stdout || '',
     output: `${result.stdout || ''}${result.stderr || ''}`.trim(),
   };
+}
+
+/** Like run(), but without blocking: several commands can run at the same time (fmc-check, X15). */
+export function runAsync(command, args, options = {}) {
+  const needsShell = isWindows && /\.(cmd|bat)$/i.test(command);
+  const quoted = needsShell ? args.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)) : args;
+  const executable = needsShell && /\s/.test(command) ? `"${command}"` : command;
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let child;
+    try {
+      child = spawn(executable, quoted, { shell: needsShell, ...options });
+    } catch (error) {
+      resolve({ ok: false, missing: error.code === 'ENOENT', status: null, stdout: '', output: String(error) });
+      return;
+    }
+    child.stdout?.setEncoding('utf8').on('data', (d) => (stdout += d));
+    child.stderr?.setEncoding('utf8').on('data', (d) => (stderr += d));
+    child.on('error', (error) => resolve({ ok: false, missing: error.code === 'ENOENT', status: null, stdout, output: `${stdout}${stderr}`.trim() }));
+    child.on('close', (status) => resolve({ ok: status === 0, missing: false, status, stdout, output: `${stdout}${stderr}`.trim() }));
+  });
 }
 
 /** Pause the hook synchronously (hooks are short scripts, there is nothing else to do). */

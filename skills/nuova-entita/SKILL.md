@@ -14,7 +14,7 @@ Entità da creare: $ARGUMENTS
    - modello in `apps/<app>/models.py` sulla base comune di `common/models.py`, `verbose_name` in `_()`, FK per stringa con `related_name`, QuerySet personalizzato se servono letture riusabili;
    - scelte in `apps/<app>/choices.py` come `TextChoices`;
    - `translation.py` se i contenuti vanno tradotti;
-   - riga nuova nella tabella dei permessi di `PROGETTO.md`;
+   - riga nuova nella tabella dei permessi di `docs/permessi.md`;
    - serializer con `fields` espliciti in `apps/<app>/api/serializers.py`; un ViewSet per ogni pubblico, ognuno dalla sua base di `common/viewsets.py` con il suo permesso; registrazione nel router di `apps/<app>/urls.py` con il prefisso del pubblico (`manage/`, `client/`);
    - signal in `apps/<app>/signals.py` con gli aiuti di `common/logging/`: creazione, modifica e cancellazione con i numeri 01-03 del dominio dell'app, campi personali in `gdpr_sensitive_fields` (regola `audit-log.md`);
    - migrazione generata e riletta;

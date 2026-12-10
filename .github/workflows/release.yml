@@ -44,6 +44,23 @@ jobs:
             awk -v v="## $version " 'index($0, v) == 1 {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
             [ -s notes.md ] || echo "Versione $version (sezione mancante in CHANGELOG.md)." > notes.md
             latest=false; [ "$version" = "$current" ] && latest=true
-            gh release create "$tag" --target "$commit" --title "$tag" --notes-file notes.md --latest="$latest"
-            echo "Released $tag at $commit"
+            # GITHUB_TOKEN may not create a tag on a commit that changes .github/workflows/ (HTTP 403):
+            # those are listed for the maintainer, the others go on.
+            if gh release create "$tag" --target "$commit" --title "$tag" --notes-file notes.md --latest="$latest"; then
+              echo "Released $tag at $commit"
+            else
+              echo "::warning::$tag not released by the workflow (commit $commit changes .github/workflows/?)"
+              echo "gh release create $tag --repo $GITHUB_REPOSITORY --target $commit --title $tag --notes \"See CHANGELOG.md, section $version\"" >> manual.txt
+            fi
           done
+          if [ -s manual.txt ]; then
+            {
+              echo "### Releases to create by hand"
+              echo "The workflow token cannot tag these commits. Run on your PC (same command on Windows and Linux, needs gh):"
+              echo '```'
+              cat manual.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat manual.txt
+            exit 1
+          fi
