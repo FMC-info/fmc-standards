@@ -2,6 +2,7 @@
 
 ## Meccanismo
 - Sessione Django + CSRF come standard unico. JWT solo per client che non sono un browser (app mobile, integrazioni). (D21)
+- **Durata della sessione dal `.env`**: `SESSION_COOKIE_AGE` (secondi, default `28800` = 8 ore) con `SESSION_SAVE_EVERY_REQUEST = True`, quindi la sessione scade dopo quel tempo **senza attività**, non dal login. Cookie `HttpOnly`, `Secure` (da `.env`, `False` solo in sviluppo) e `SameSite=Strict`. Al posto della durata dei token JWT, nei progetti che li usavano. (D21)
 - Frontend senza token: protezione XSRF nativa di Angular. (A15)
 - Il pacchetto di autenticazione (`fmc_django.auth`) contiene: login e logout, registrazione, verifica dell'email, cambio e recupero password, limite ai tentativi, doppia chiave. Lavora con il modello Utente del progetto senza imporlo. (AU01, K03)
 - **Utente personalizzato dalla prima migrazione.** Ogni progetto ha `AUTH_USER_MODEL = "account.CustomUser"`, creato prima della prima `migrate`: dopo, Django non permette di passarci senza un intervento pesante. Il modello eredita da una delle due basi astratte di `fmc-django`, login con l'email o con un alias (username): gerarchia dei superuser (AU06), email senza maiuscole doppie (AU07), doppia chiave e attivazione stanno nella base, uguali ovunque. Il progetto aggiunge solo i suoi campi (società, partita IVA, telefono...). `/fmc:nuovo-sito` chiede all'installazione il tipo di login e i campi in più e genera modello e prima migrazione. Profilo e gestione utenti del frontend leggono i campi dai metadati, quindi si adattano da soli. (AU08)

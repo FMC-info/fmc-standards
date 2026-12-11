@@ -1,5 +1,9 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- D21: durata della sessione esplicita nelle regole: `SESSION_COOKIE_AGE` dal `.env` (default 8 ore), rinnovata a ogni richiesta (`SESSION_SAVE_EVERY_REQUEST`), cookie `HttpOnly`, `Secure` e `SameSite=Strict`; prende il posto della durata dei token JWT (bartolomeo).
+
 ## 0.11.0 (2026-12-11)
 
 - X19: in `/fmc:verifica` i revisori per area partono dopo gli script, con impegno `medium`, e ne ricevono l'esito; in `/fmc:task` il revisore riceve l'ultimo esito di `fmc-check`. Le istruzioni di `fmc:reviewer` elencano cosa coprono già fmc-check, check-rules, i test delle regole e check-production, e lo concentrano su logica, permessi pensati male e casi limite.
