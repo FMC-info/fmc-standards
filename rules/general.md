@@ -15,7 +15,7 @@
 
 ## Segreti e ambienti
 - Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. (G06)
-- In sviluppo nessun dato, link o servizio di produzione. (G07)
+- In sviluppo nessun dato, link o servizio di produzione. Unica eccezione: i servizi aggiuntivi in sola lettura e senza dati personali, raggiunti con un tunnel SSH (P12). (G07)
 
 ## Commenti
 - Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. Mai numeri di fase o nomi di rami nei commenti: chi legge il codice dopo la standardizzazione non li ritrova più. (G08)
