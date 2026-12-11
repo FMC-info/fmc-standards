@@ -10,14 +10,17 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - Per gestire una tabella non si scrive un componente: si scrive un file `features/admin/<dominio>/<dominio>.config.ts` di poche righe e lo si monta con `crud(CONFIG)` in `app.routes.ts`. Dieci tabelle da gestire = dieci file di configurazione, un solo componente. (U02)
 - Comprende: lista con filtri, ordinamento e paginazione, pulsante nuovo, form in finestra, conferma di cancellazione.
 - `CrudConfig`: `path` (endpoint relativo), `columns`, `filters`, `labels`, `singular`, `canCreate`, `canEdit`, `canDelete`, `dependencies`, più le opzioni della tabella.
+- **Incorporata**: `embedded` (senza intestazione né filtri propri, filtri ricevuti dalla pagina con `externalFilters`), per le pagine con più elenchi affiancati e un filtro comune, ognuno con la sua paginazione; `fixedParams` e `defaultFilters` nella config. (UI66)
 
 ## Tabella: `shared/ui/data-table/`
 - Guidata da `CrudColumn[]`. Tipi di colonna fissi: testo, numero, data, badge, stato, immagine, icona, link, azioni. Un tipo nuovo si aggiunge allo scheletro solo se serve a più tabelle; altrimenti `ng-template` nella feature. (U03)
 - **Su mobile**: scorrimento orizzontale di default. Righe come schede impilate solo se la config della tabella lo chiede (`mobile: 'cards'`), decidendo tabella per tabella. (U03)
+- Larghezza minima per tipo di colonna e una sola barra di scorrimento orizzontale, incollata in fondo allo schermo. La riga espandibile si apre anche cliccandola (non sulle celle di azioni e selezione). Colonne per il download (file scaricato dall'API con il nome dato dal backend, D50), più documenti, testo con gli a capo, mese. Un'azione per riga disabilitata dice il motivo nel `title`. (UI65)
 
 ## Form: `shared/ui/meta-form/`
 - Campi generati dai metadati `OPTIONS` di DRF: tipo, obbligatorietà, choices, etichette tradotte. Il form segue il modello Django e non si riscrive nel frontend. (U04)
 - Select a cascata con `dependencies`; gli errori del server si mostrano sul campo che li ha causati.
+- Sezioni con titolo e nota, spazio in una sezione per contenuto della pagina (es. righe annidate), campo attivo solo se un altro è valorizzato (`enableWhen`), FK con ricerca scrivibile al posto della tendina (`autocomplete`), campo indirizzo con suggerimenti (`addressSearch`, I07). (UI62, UI63)
 
 ## Caricamento di immagini e file
 - Un solo tipo di campo nel form generato (`meta-form`): un pulsante che apre la scelta del file (non la casella nativa del browser), anteprima per le immagini, nome e dimensione per gli altri file, limiti di peso e formati letti dai metadati del backend (mai scritti a mano nel frontend), errori mostrati sul campo. (U17)
@@ -25,6 +28,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 ## Finestre
 - Una sola finestra per tipo, in `shared/ui/`: conferma di cancellazione (con il numero di record collegati restituito dal `400` di `ProtectedError`), conferma `409`, dettaglio del record, dettaglio del log (`log-detail`). (U05)
 - All'apertura il focus va dentro la finestra (sul primo campo o sul pulsante principale) e `Tab` non esce finché resta aperta (`<dialog>` con `showModal()` lo fa da solo). `Esc` chiude e il focus torna al pulsante che l'ha aperta. Il clic fuori chiude solo le finestre senza dati da perdere (conferme, dettagli, log). Una finestra con un form **non** si chiude con il clic fuori; con `Esc`, con la X o con «Annulla», se ci sono modifiche non salvate, chiede prima conferma («Chiudere senza salvare?»); senza modifiche chiude subito. Si fa una volta nella finestra di `@fmc/ui`, con la logica provata da test che non dipendono dal DOM, così vale per tutte le pagine di gestione. (U05)
+- Una finestra aperta da un'altra resta sopra; alla chiusura il focus torna alla prima. (UI68)
 
 ## Area riservata
 - **Uguale in tutti i progetti.** Barra in alto con il logo in alto a sinistra; il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. (U18)
@@ -32,6 +36,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 
 ## Menu laterale del gestionale
 - Una sola configurazione, accanto al componente del layout admin (es. `features/layouts/admin/admin-menu.config.ts`), con gruppi e voci (etichetta, icona, percorso, permesso richiesto). Il layout admin la legge; una voce senza permesso non si vede. (U06)
+- Il clic su un gruppo apre la tendina e va alla sua pagina principale; una voce si accende solo per l'URL esatto (`/activities` non accende `/activities/documents`). (UI67)
 - Su mobile il menu diventa un pannello apribile (`drawer` di DaisyUI, dal pannello di `@fmc/ui`), con `aria-expanded` sul pulsante.
 
 ## Barra di navigazione del sito

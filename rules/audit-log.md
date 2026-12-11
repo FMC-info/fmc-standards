@@ -40,6 +40,7 @@ Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
 
 - L'entità (la tabella) non sta nel codice ma in un campo apposito, filtrabile: niente costanti per tabella. (L05)
 - Un codice ha un solo significato. Un test di integrità del registro fallisce se dominio, sottosistema, severità o numero non sono nel vocabolario, o se due costanti hanno lo stesso codice con significati diversi. (L11, L20)
+- L'elenco leggibile dei codici lo stampa il comando del pacchetto `python manage.py log_codes` (riservati e propri del progetto, con il significato): nessun elenco committato. (L26)
 
 ## Severità
 | Lettera | Nome | Quando |
@@ -57,6 +58,7 @@ Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
 - **Una modifica che non cambia nulla non si logga.** (L07)
 - **Molti-a-molti**: aggiunte, rimozioni e svuotamenti (`m2m_changed`). (L15)
 - **Operazioni in blocco**: una riga di riepilogo con i conteggi, dentro `bulk_operation()`, che sospende le righe per singolo record. (L16)
+- **Un evento, una riga**, scritta da chi conclude l'operazione; chi la avvia scrive solo il fallimento (un PDF riuscito lo registra chi lo archivia). Un elenco di righe figlie sostituito in blocco (`delete` + `bulk_create`, che non emettono segnali) si confronta prima: identico, nessuna scrittura e nessuna riga; altrimenti una riga con aggiunti, rimossi e invariati. (L27)
 - **Richieste rifiutate ed errori**: il gestore delle eccezioni comune (D20) logga ogni esito con i numeri 90-99, attribuendolo al dominio dell'app che serviva la richiesta. (L12)
 - **Login fallito**: avviso `W` con il motivo; la password non compare mai. (L13)
 - **Operazioni proprie** (email inviate, PDF generati, chiamate esterne, ricalcoli): un codice dal 04 in su.
@@ -77,6 +79,7 @@ Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per
 - `changes`: un elemento per campo cambiato; i campi a scelta con l'**etichetta leggibile**, non il valore grezzo. (L14)
 - `data`: alla cancellazione, **copia intera dei dati** del record con le FK risolte, recuperabile a mano. I file caricati non si copiano: si registra il percorso (il file segue D27). (L09)
 - Testo di sintesi: `VERBO | 'nome' | Tabella | percorso` (per i record con dati personali, `Model #id` al posto del nome) più una riga per dettaglio, al massimo 2.000 caratteri; generato da `log_event()`, non scritto a mano. (L08)
+- Il `__str__` dei modelli tracciati descrive l'identità stabile del record, mai uno stato che cambia: in una riga vecchia mostrerebbe quello di oggi. Se `__str__` fallisce, il log usa `Model #id` e la riga si scrive comunque. (L28)
 
 ## Dati personali
 - I campi elencati in `gdpr_sensitive_fields` del modello diventano `[REDACTED]` nella copia alla cancellazione e nelle modifiche. (L10)
@@ -105,3 +108,4 @@ Comando `cleanup_old_logs` schedulato: informazioni 365 giorni, avvisi ed errori
 
 ## Visualizzazione
 Pagina dei log nell'area di gestione, solo staff, con filtri per dominio, sottosistema, severità, entità, utente e periodo. Il dettaglio usa il componente `log-detail`: le modifiche si leggono campo per campo, valore vecchio e nuovo; alla cancellazione si vede la copia del record. (L24)
+- Il filtro del codice accetta i caratteri jolly (lookup `ilike`, D47: `REGDB01*` trova `REGDB01I`), con la sintassi nel segnaposto; la ricerca libera resta `icontains`. (L25)

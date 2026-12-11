@@ -9,6 +9,7 @@
 | Endpoint | `apps/<dominio>/urls.py` (router DRF), incluso da `config/urls.py` sotto `/api/<dominio>/`; un prefisso per pubblico (vedi API) |
 | Modello di dominio | `apps/<dominio>/models.py` |
 | Base astratta comune (date e utente di creazione e modifica) | `common/models.py` |
+| Base astratta condivisa da due domini (es. una fotografia ereditata da contabilità e archivio) | `common/models.py` del progetto, mai nel pacchetto (K06): le app non si importano (D02) |
 | Scelte di un campo | `apps/<dominio>/choices.py` come `TextChoices`/`IntegerChoices`; se servono a più app, `common/choices.py` |
 | Query di lettura | Metodi di `QuerySet`/`Manager` personalizzati in `models.py` (o `managers.py` se diventano tanti) |
 | Operazione con regole su più modelli | `apps/<dominio>/services.py` (solo in quel caso) |
@@ -33,7 +34,7 @@
 | Aiuti per i test | Utente e login in `common/testing.py`; record di prova in `apps/<dominio>/tests/factories.py` |
 | Traduzioni dell'interfaccia | `django/locale/<lingua>/` |
 
-(B01-B27, D01, D03, D10, D11, D12, D31, D32, D33, D34, V05-V08)
+(B01-B28, D01, D03, D10, D11, D12, D31, D32, D33, D34, V05-V08)
 
 ## App e dipendenze
 - Le app non si importano mai fra loro. Le FK verso un'altra app usano il riferimento per stringa (`ForeignKey('registry.Customer')`); ogni scambio passa da un segnale in `common/signals.py`. (D02)
@@ -41,6 +42,7 @@
   - Una lista di scelta con i record di un'altra app (es. il cliente in un contratto) arriva dalla FK per stringa (metadati `OPTIONS`) o dall'API dell'altra app, non da un import.
   - Eccezione: i test possono importare le factory di altre app.
   - `common` non importa nessuna app. Lo controlla il test `test_dependencies.py` (vedi `quality.md`).
+- **Ogni segnale** in `common/signals.py` ha sopra un commento con chi lo emette, gli argomenti, chi lo riceve e cosa risponde. Le risposte si leggono con una funzione accanto al segnale (`find_<cosa>`, `collect_<cosa>`), mai ripetendo il ciclo nelle app. `send()` quando un errore del ricevente deve annullare l'operazione (stessa transazione, D39); `send_robust()` solo per letture e operazioni accessorie, e allora la funzione scrive nel log ogni risposta che è un'eccezione, perché `send_robust()` la nasconde. (D42)
 - Se un'app si sposta, `AppConfig.label` resta invariato e si scrive nel docstring dell'`AppConfig`. Poi si cercano e si aggiornano tutti i riferimenti per stringa e si lancia `makemigrations --check`. (D04, D05, D29)
 
 ## Dove va la logica
@@ -51,6 +53,7 @@
 - Basi astratte in `common/models.py`. (D10)
 - Trappole dell'ORM: due `Sum` su relazioni diverse nella stessa query moltiplicano i totali (usa subquery); `first()` e `filter()` su un queryset con prefetch rifanno la query e ignorano il prefetch; le date e ore lette dal database sono in UTC, quindi prima di anno, mese, giorno, ora o formattazione (`.year`, `.month`, `.strftime()`, `.date()`) passano da `timezone.localtime()`, con un test su un'ora vicina alla mezzanotte. (D07)
 - `USE_TZ = True`; `False` solo come deroga motivata. (D36)
+  - Un progetto con `USE_TZ = False` passa a `True` in una fase a sé. Su PostgreSQL i dati non si convertono: le date sono già salvate con il fuso (guida di Django sui fusi orari). Un database SQLite di sviluppo invece si converte o si ricrea. Il lavoro è nel codice: date senza fuso dai form, confronti con `date.today()`, `localtime()` (D07).
 
 ## API
 - **Un endpoint per tabella e per pubblico**, mai un endpoint unico che serve pubblici diversi. Si creano solo quelli che servono, ognuno dalla sua base in `common/viewsets.py` e con il suo prefisso: (B03, D15)
@@ -73,7 +76,9 @@
 - Prima di spostare, unire o cambiare il permesso di un endpoint si scrivono i **test dei permessi**: anonimo, cliente sul proprio record, cliente su un record di un'altra società, staff. Spostare il codice non cambia gli URL e i test restano verdi. (D14)
 - Serializer con `fields` espliciti (mai `__all__`), mai password o token in uscita, validazione in `validate()`. I testi in ingresso hanno gli a capo uniformati a `\n`: i form con un file partono in multipart e il browser li manda come `\r\n`; lo fa `fmc-django` (dalla 0.3.3) per tutti i `ModelSerializer`, i testi già salvati si correggono con una migrazione di dati. (D13)
 - FK nei form generici: `<nome>_id` in scrittura, `<nome>` annidato in lettura. (D17)
-- Filtri con `filter_map` dichiarativo; booleani come `1`/`0`. (D16)
+- Filtri con `filter_map` dichiarativo, dal `FilterMapMixin` di `fmc-django` (una sola copia); booleani come `1`/`0`. Un valore che non si converte (data, numero, id) risponde `400` sul parametro, mai ignorato in silenzio. Niente django-filter. (D16, D41)
+- **Ricerca con caratteri jolly**: lookup `ilike` di `fmc-django` (`*` qualsiasi sequenza, `%` un carattere, `_` letterale; pattern ancorato; `UPPER() LIKE`, che funziona anche su SQLite), dove l'utente cerca codici (log, numeri di documento), con la sintassi nel segnaposto del campo. La ricerca libera resta `icontains`. (D47)
+- **Durate**: testo `HH:MM` in entrata e in uscita, con il campo serializer comune di `fmc-django`; nel database `DurationField`, nel frontend la formattazione di `@fmc/ui/format`. (D48)
 - `url_path` delle `@action` con i trattini (`reset-password`). (D18)
 - Paginazione con envelope `{count, results}`; metadata `OPTIONS` con le choices delle FK. (D19)
 - Ogni lista dell'API ha un **ordinamento totale**, che finisce con `pk` (es. `('-year', 'pk')`): senza, due righe con lo stesso valore possono scambiarsi fra una pagina e l'altra, e un record si ripete o sparisce. (D19)
@@ -84,6 +89,8 @@
 - Anche il **cambio password** (`THROTTLE_PASSWORD_CHANGE`, per utente) e la **richiesta di reset** (`THROTTLE_PASSWORD_RESET_IP` e `THROTTLE_PASSWORD_RESET_EMAIL`) hanno i loro limiti: chi ha rubato una sessione non prova password all'infinito, e nessuno riempie di email la casella di un altro. (D22)
 - **Scritture su più tabelle in una transazione**: un salvataggio che scrive più righe (un preventivo con le sue voci, un serializer con righe annidate, un'operazione di `services.py`) sta tutto in `transaction.atomic()`. Un test fa fallire una scrittura a metà e verifica che non sia cambiato niente. (D39)
 - **Numeri progressivi** (preventivi, fatture, protocolli): si assegnano dentro la transazione con `select_for_update()` sull'ultimo numero (o su una riga contatore) e un vincolo unico sul numero, così due salvataggi contemporanei non prendono lo stesso. (D40)
+- **Valori unici senza maiuscole e minuscole**: un vincolo unico su testo scritto dagli utenti (nomi, codici, indirizzi) è un `UniqueConstraint` su `Lower()` dei campi; il serializer fa lo stesso controllo prima, per un `400` sul campo, e il vincolo resta la garanzia. Come l'email (AU07). (D45)
+- Validatori italiani (partita IVA, SDI, telefono, CAP, provincia), validatori della password (D23), arrotondamento e formattazione di importi e date ed elenco delle province (sigla e nome) stanno in `fmc-django`: i progetti non li ricopiano. (D49)
 
 ## Settings e dipendenze
 - Settings divisi in `base`/`dev`/`prod`; `LOGGING` su console; `check --deploy` senza avvisi. (D08)
@@ -103,7 +110,13 @@
   - mai nel log, nei messaggi di errore o nelle risposte; nel log della modifica compare solo il nome del campo.
   - Un test delle regole fallisce se un serializer espone in lettura un campo cifrato.
 - **File caricati**: quando un file viene sostituito o il record cancellato, di default **il file vecchio si cancella**, per tenere pulito il server. Per i campi in cui serve conservare lo storico (documenti, contratti...) si dichiara la conservazione sul campo: il file si rinomina e si registra nella tabella di sistema `apps/system/files/` (percorso, file originale, record, data); il comando schedulato `cleanup_retained_files` lo cancella dopo `FILE_RETENTION_DAYS` giorni (da `.env`). Un file con dati personali (foto di una persona, documento; il campo è in `gdpr_sensitive_fields`) si salva con un nome casuale, `upload_to=RandomName("<cartella>")` di `common/utils/files.py`: il nome scelto dall'utente può contenere nome e cognome e i file di `/media/` hanno un indirizzo pubblico. (D27)
+- **Documenti riservati**: i file con dati di clienti, fiscali o personali (fatture, contratti, preventivi, documenti, PDF generati per i clienti) stanno in uno spazio privato fuori da `MEDIA_ROOT` e si scaricano solo dall'API, con il permesso della vista e una riga di log. nginx serve i byte con `X-Accel-Redirect` verso una `location` `internal` (`production.md`), così Django non li legge in memoria. `/media/` resta per le immagini e i file pubblici del sito. (D50)
 - **Stato del sito**: `GET /api/health/` in `apps/system/`, `AllowAny`, risponde `200 {"status": "ok"}` se database e cache rispondono, altrimenti `503`; nessun altro dato. Lo usa `update-site.sh` dopo il riavvio. (P10)
+
+## Esportazioni
+- Il formato si sceglie con il parametro `output` (`xlsx`, `pdf`, `zip`), mai `format`: DRF lo usa per scegliere il renderer e risponde `404`. (D43)
+- **Elenchi per le persone** (report, totali per il commercialista): xlsx e PDF a tabella con le utilità di `fmc-django` (openpyxl come dipendenza facoltativa del pacchetto). Importi come numeri veri (`Decimal`), etichette delle choices passate da `str()`, intestazioni leggibili nella lingua del sito. Il file si genera in memoria e non si archivia. (D44)
+- **Esportazione per la migrazione**: il cliente deve poter portare i suoi dati in un altro software. Un archivio ZIP con un file CSV per tabella e uno `schema.json`. CSV secondo RFC 4180: UTF-8, separatore virgola, punto decimale, date e ore ISO 8601, prima riga con i nomi dei campi del modello; ogni riga con la sua chiave `id` e le FK come id, così le relazioni si ricostruiscono. `schema.json` descrive per ogni tabella i campi, il tipo, l'etichetta leggibile, i valori ammessi delle choices e le relazioni. Mai password, segreti o campi cifrati (D38). Solo staff, dalla pagina Impostazioni, con una riga di log; vista e comando comuni in `fmc-django`, il progetto dichiara le tabelle che esporta. (D52)
 
 ## Migrazioni
 - Compatibili con la versione precedente del codice: un campo o una tabella si rimuove in un rilascio successivo a quello in cui il codice smette di usarli; un campo nuovo obbligatorio nasce con un default o in due passi. Così il ritorno indietro è solo un cambio di immagine (P11).
