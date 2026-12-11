@@ -2,6 +2,8 @@
 
 ## Non ancora pubblicato
 
+- G06: `.claude/settings.local.json` nel `.gitignore` di ogni progetto (in fmcinfo restava fra i file non tracciati).
+
 - P12, G07: in sviluppo un servizio aggiuntivo che il sito legge soltanto (es. Photon) si usa dal container del server con un tunnel SSH (script `tunnel.cmd` e `tunnel.sh` in `deploy/services/<servizio>/`, indirizzo nel `.env`), invece di installarlo sul PC; è l'unica eccezione a G07.
 
 - D21: durata della sessione esplicita nelle regole: `SESSION_COOKIE_AGE` dal `.env` (default 8 ore), rinnovata a ogni richiesta (`SESSION_SAVE_EVERY_REQUEST`), cookie `HttpOnly`, `Secure` e `SameSite=Strict`; prende il posto della durata dei token JWT (bartolomeo).

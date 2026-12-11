@@ -14,7 +14,7 @@
 - Cerca nella struttura standard (`django.md`, `angular.md`) dove va la cosa e verifica se esiste già, nel progetto o nei pacchetti condivisi. (G05)
 
 ## Segreti e ambienti
-- Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. (G06)
+- Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. Anche `.claude/settings.local.json` (permessi e cartelle del PC di chi lavora) sta nel `.gitignore`. (G06)
 - In sviluppo nessun dato, link o servizio di produzione. Unica eccezione: i servizi aggiuntivi che il sito legge soltanto, raggiunti con un tunnel SSH (P12). (G07)
 
 ## Commenti
