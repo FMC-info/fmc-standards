@@ -20,11 +20,15 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - Select a cascata con `dependencies`; gli errori del server si mostrano sul campo che li ha causati.
 
 ## Caricamento di immagini e file
-- Un solo tipo di campo nel form generato (`meta-form`): anteprima per le immagini, nome e dimensione per gli altri file, limiti di peso e formati letti dai metadati del backend (mai scritti a mano nel frontend), errori mostrati sul campo. (U17)
+- Un solo tipo di campo nel form generato (`meta-form`): un pulsante che apre la scelta del file (non la casella nativa del browser), anteprima per le immagini, nome e dimensione per gli altri file, limiti di peso e formati letti dai metadati del backend (mai scritti a mano nel frontend), errori mostrati sul campo. (U17)
 
 ## Finestre
 - Una sola finestra per tipo, in `shared/ui/`: conferma di cancellazione (con il numero di record collegati restituito dal `400` di `ProtectedError`), conferma `409`, dettaglio del record, dettaglio del log (`log-detail`). (U05)
 - All'apertura il focus va dentro la finestra (sul primo campo o sul pulsante principale) e `Tab` non esce finché resta aperta (`<dialog>` con `showModal()` lo fa da solo). `Esc` chiude e il focus torna al pulsante che l'ha aperta. Il clic fuori chiude solo le finestre senza dati da perdere (conferme, dettagli, log). Una finestra con un form **non** si chiude con il clic fuori; con `Esc`, con la X o con «Annulla», se ci sono modifiche non salvate, chiede prima conferma («Chiudere senza salvare?»); senza modifiche chiude subito. Si fa una volta nella finestra di `@fmc/ui`, con la logica provata da test che non dipendono dal DOM, così vale per tutte le pagine di gestione. (U05)
+
+## Area riservata
+- **Uguale in tutti i progetti.** Barra in alto con il logo in alto a sinistra; il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. (U18)
+- **Sezione Sistema solo per lo staff**, anche in sola lettura: log, impostazioni e le altre pagine di sistema non si vedono nel menu di chi non è staff e le loro API rispondono `403` anche alle `GET` (D14). (U19)
 
 ## Menu laterale del gestionale
 - Una sola configurazione, accanto al componente del layout admin (es. `features/layouts/admin/admin-menu.config.ts`), con gruppi e voci (etichetta, icona, percorso, permesso richiesto). Il layout admin la legge; una voce senza permesso non si vede. (U06)
@@ -57,7 +61,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - WhatsApp e "torna su" in `shared/ui/`, con config (numero WhatsApp dai dati aziendali, testo precompilato, posizione). Nascosti nell'area riservata. (U14)
 
 ## Lingua
-- Selettore della lingua nella navbar del sito e nell'area riservata: cambia il prefisso `/it/` o `/en/` restando sulla stessa pagina. (U15)
+- Solo nei progetti multilingua: selettore della lingua nella navbar del sito e nella barra in alto dell'area riservata (U18): cambia il prefisso `/it/` o `/en/` restando sulla stessa pagina. (U15)
 
 ## Pagine di errore
 - Pagina 404 del frontend (rotta `**`), pagina di errore generico, pagina di manutenzione servita da nginx durante gli aggiornamenti. Mai una pagina bianca o l'errore grezzo del server. (U16)

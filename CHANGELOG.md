@@ -2,6 +2,8 @@
 
 ## Non ancora pubblicato
 
+- Decisioni dell'11/12/2026 dalla prova di fmcinfo. X03: tutti i progetti usabili da telefono, ogni pagina controllata a 390 px. U18: area riservata uguale ovunque (barra in alto con il logo, lingua solo se multilingua; barra laterale sempre, con in fondo l'utente e il menu Profilo, Impostazioni (solo staff), Esci). U19: sezione Sistema solo per lo staff, anche in lettura. AU09: login senza lunghezza minima nel frontend e senza casella del consenso, con la frase e i link a privacy e cookie policy. S12, S13: asterisco dei campi obbligatori nel colore del testo; caricamento file come pulsante con anteprima delle immagini. D51: email di sistema e applicative con stili distinti, anteprima locale di tutte. AU10: ogni utente appartiene a una società, compresi staff e superuser.
+
 - G06: `.claude/settings.local.json` nel `.gitignore` di ogni progetto (in fmcinfo restava fra i file non tracciati).
 
 - P12, G07: in sviluppo un servizio aggiuntivo che il sito legge soltanto (es. Photon) si usa dal container del server con un tunnel SSH (script `tunnel.cmd` e `tunnel.sh` in `deploy/services/<servizio>/`, indirizzo nel `.env`), invece di installarlo sul PC; è l'unica eccezione a G07.

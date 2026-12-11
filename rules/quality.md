@@ -18,6 +18,7 @@
 
 ## Accessibilità
 - ESLint `templateAccessibility`, label su ogni campo, `aria` dove serve, aree cliccabili di almeno 44 px, link "Salta al contenuto", rispetto di `prefers-reduced-motion`. (X01)
+- **Usabili da telefono**: tutti i progetti, area riservata compresa. Ogni pagina si controlla a 390 px di larghezza: la pagina non scorre in orizzontale (una tabella larga scorre dentro il suo riquadro, U03), il testo si legge senza ingrandire, menu, form e finestre si usano con il dito. Il controllo si fa con le schermate a 390 px di `scripts/visual-check.mjs`, su ogni pagina nuova o toccata. (X03)
 
 ## SEO (solo siti pubblici)
 - Un solo `h1` per pagina, meta, canonical, hreflang, `robots.txt`, `sitemap.xml`. (X02)

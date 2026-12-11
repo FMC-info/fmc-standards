@@ -26,7 +26,7 @@ In sviluppo iubenda, reCAPTCHA, Google Analytics e gli altri tracker non sono at
 ## Privacy e cookie policy (iubenda)
 - I testi stanno su iubenda, non nel sito. (I03)
 - Il footer ha i link a privacy e cookie policy con le classi `iubenda-embed` (non modificarle: le usa lo script) e un pulsante Preferenze cookie che riapre il banner.
-- Ogni form con dati personali ha la casella di accettazione della privacy obbligatoria e, al submit, registra la prova nel Consent Database (`ConsentService.logConsent`, con la versione della privacy accettata). Alla prova vanno solo i dati che identificano chi accetta (nome, email) e le caselle accettate: mai il testo del messaggio né gli altri campi del form. Se iubenda non risponde, il form prosegue. (I03)
+- Ogni form con dati personali ha la casella di accettazione della privacy obbligatoria e, al submit, registra la prova nel Consent Database (`ConsentService.logConsent`, con la versione della privacy accettata). Alla prova vanno solo i dati che identificano chi accetta (nome, email) e le caselle accettate: mai il testo del messaggio né gli altri campi del form. Se iubenda non risponde, il form prosegue. Il login fa eccezione: nessuna casella, solo la frase con i link (AU09). (I03)
 
 ## Google Analytics 4 e altri tracker
 - Gli script si aggiungono con `type="text/plain"` e classe `_iub_cs_activate-inline`: iubenda li attiva solo dopo il consenso alle statistiche. (I04)
