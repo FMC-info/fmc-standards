@@ -23,6 +23,7 @@
 
 ## File di testo
 - LF e UTF-8. `.gitattributes` nella radice del repository con almeno `* text=auto eol=lf` e `*.sh eol=lf`. (G09)
+- Eseguibile (permesso `100755` in git) solo un file con lo shebang (`#!`) o con un'estensione da script (`.sh`, `.bash`, `.cmd`, `.bat`, `.ps1`): un documento o un file di configurazione eseguibile è rumore e torna a ogni copia. `check-rules` segnala gli altri come avviso; il permesso si toglie con `git update-index --chmod=-x <file>`, uguale su Windows e su Linux. (G09)
 
 ## Regole non ancora applicate
 - Una regola nuova (o la standardizzazione di un progetto esistente) non si applica tutta in una volta: ogni differenza va in `docs/standardizzazione.md` con la fase che la corregge, o in `docs/lavori-futuri.md` quando la standardizzazione è chiusa e la correzione è rinviata a un rilascio successivo (P11), con il motivo. Finché la fase o il lavoro non arriva, la differenza è **pianificata**: vale come deroga temporanea, senza riga in `PROGETTO.md`, e `/fmc:verifica` la elenca a parte senza contarla fra i problemi gravi. Una differenza senza fase è una violazione. Una differenza di sicurezza (segreti, permessi, dati personali esposti) si mette nella prima fase utile, non in fondo al piano. (G11)

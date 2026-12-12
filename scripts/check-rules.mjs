@@ -87,6 +87,7 @@ function changedFiles() {
   return [...names];
 }
 
+const requested = args.length ? args.map((f) => posix(path.relative(root, path.resolve(root, f)))) : all ? null : changedFiles();
 let files = args.length ? args.map((f) => posix(path.relative(root, path.resolve(root, f)))) : all ? walk(root) : changedFiles();
 files = files.filter(
   (f) =>
@@ -464,6 +465,24 @@ for (const file of files) {
   else if (file.endsWith('.html')) checkHtml(file, text);
   else checkStyles(file, text);
 }
+
+// G09: only a script is executable. In fmcinfo dozens of files (CLAUDE.md, NGINX.CONF, package.json...)
+// were in git with mode 100755: an executable bit on a document is noise, and on Windows it comes
+// back with every copy. Executable only with a shebang or a script extension.
+const SCRIPT_EXTENSION = /\.(sh|bash|cmd|bat|ps1)$/i;
+function checkExecutableBits() {
+  const listed = git(['ls-files', '-s', '--', ...(requested || [])]);
+  for (const line of listed.split(/\r?\n/)) {
+    const m = line.match(/^100755 \S+ \d+\t(.+)$/);
+    if (!m) continue;
+    const file = posix(m[1]);
+    if (SCRIPT_EXTENSION.test(file) || ignorePrefixes.some((prefix) => file.startsWith(prefix)) || !existsSync(path.join(root, file))) continue;
+    const head = readFileSync(path.join(root, file)).subarray(0, 2).toString('latin1');
+    if (head === '#!') continue;
+    report(file, 1, 'G09', 'warning', 'Executable (mode 100755) but not a script: no shebang and no script extension. Remove the bit: git update-index --chmod=-x <file>.');
+  }
+}
+if (!requested || requested.length) checkExecutableBits();
 
 // --- Output --------------------------------------------------------------------------------
 findings.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || a.file.localeCompare(b.file) || a.line - b.line);

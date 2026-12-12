@@ -1900,3 +1900,21 @@ test('check-rules warns about phase numbers in comments and routes without a tit
   const found = report.findings.filter((f) => ['G08', 'X02'].includes(f.rule)).map((f) => `${f.rule}:${f.file.split('/').pop()}:${f.line}`);
   assert.deepEqual(found.sort(), ['G08:0002_new.py:1', 'G08:quote.service.ts:1', 'G08:services.py:1', 'X02:app.routes.ts:3', 'X02:app.routes.ts:6']);
 });
+
+test('check-rules warns about executable files that are not scripts (G09)', () => {
+  const root = makeProject({
+    'CLAUDE.md': '# Project\n',
+    'NGINX.CONF': 'server {}\n',
+    'deploy/install.sh': 'echo hi\n',
+    'scripts/run': '#!/usr/bin/env node\nconsole.log(1);\n',
+    'django/manage.py': 'print(1)\n',
+  });
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...a], { cwd: root, encoding: 'utf8' });
+  // The bit is set in the index, as on Windows (core.fileMode false): the check reads git, not the disk.
+  git('update-index', '--chmod=+x', 'CLAUDE.md', 'NGINX.CONF', 'deploy/install.sh', 'scripts/run');
+  git('commit', '-q', '-m', 'modes');
+  const { report } = checkRules(root, ['--all']);
+  const found = report.findings.filter((f) => f.rule === 'G09').map((f) => f.file).sort();
+  assert.deepEqual(found, ['CLAUDE.md', 'NGINX.CONF']);
+  assert.ok(report.findings.filter((f) => f.rule === 'G09').every((f) => f.level === 'warning'));
+});

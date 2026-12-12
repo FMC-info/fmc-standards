@@ -5,10 +5,13 @@
 services:
   photon:
     # Fixed version, the same for every site (the Servizi table of each PROGETTO.md says it too).
+    # PROVISIONAL: 2.4.0 comes from Docker Hub, not from the server; the version, the import mode and
+    # the region running today on shared-photon replace it (README.md, "Versione provvisoria").
     image: rtuszik/photon-docker:2.4.0
     container_name: shared-photon
     environment:
-      # Prebuilt index of one country (db mode): Italy.
+      # Italy. PROVISIONAL: for Photon 1.x the download server lists no ready database dump for Italy
+      # alone (only for Europe), so db mode may need another source; see README.md.
       - REGION=it
       # No automatic update at start: a restart never re-downloads the index. The index is renewed
       # on purpose every few months (README.md, "Aggiornare l'indice"), as a scheduled operation.
