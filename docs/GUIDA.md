@@ -90,7 +90,7 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:nuova-entita Contratto crm` | Aggiungere una tabella: modello, API, permesso, test e pagina di gestione |
 | `/fmc:commit` | Fare il commit di modifiche fatte a mano o fuori da `/fmc:task` |
 | `/fmc:verifica [rilascio]` | Controllo delle regole: script veloce, test e un revisore per ogni area toccata; con `rilascio` tutto dall'ultimo rilascio |
-| `/fmc:rilascio` | Portare in produzione il lavoro approvato su main: rapporto dei rischi (agente release-checker), tag `release-...`, build delle immagini, comando per il server, controllo finale |
+| `/fmc:rilascio` | Portare in produzione il lavoro approvato su main: rapporto dei rischi (agente release-checker), tag `release-...`, build delle immagini, prova delle migrazioni sulla copia del database con l'immagine nuova, comandi per il server (nginx compreso), controllo finale. Al primo rilascio, senza tag `release-*`, ti chiede l'output di due comandi sul server per sapere cosa c'è in produzione |
 | `/fmc:aggiorna-standard` | Quando Claude ti avvisa che le regole del progetto sono più vecchie del plugin |
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |

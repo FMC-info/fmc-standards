@@ -1,5 +1,9 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- `/fmc:rilascio`, dalla prima prova vera su fmcinfo: senza tag `release-*` il punto di partenza si ricava dalla produzione (immagine in uso, migrazioni applicate) e non da `HANDOFF.md`, e `fmc:release-checker` parte da quel commit; nuovo ordine tag, immagini, prova delle migrazioni sulla copia con l'immagine nuova, aggiornamento; configurazione nginx copiata subito prima dell'aggiornamento e ricaricata subito dopo; ritorno indietro con immagini backend e frontend precedenti e configurazione nginx `.prev`, controllo della salute che non fallisce sulle versioni senza `/api/health/` (P06, P08-P11); al primo rilascio con il workflow delle immagini lo dice e controlla la build con più attenzione; alla chiusura della standardizzazione le fasi non fatte vanno in `docs/lavori-futuri.md` (Q26, Q07).
+
 ## 0.12.0 (2026-12-12)
 
 - S16: testo d'aiuto dei campi sotto il campo fino a 40 caratteri, oltre solo il pallino «?» con il tooltip; lo decide `@fmc/ui` in base al testo nella lingua della pagina.
