@@ -389,7 +389,7 @@ if (existsSync(path.join(root, '.claude', 'standards'))) {
   }
   const prefixed = parts.find((s) => /^(?:env\s+(?:-\S+\s+)*)?[A-Za-z_][A-Za-z0-9_]*=\S*\s+\S/.test(s) || /^\$env:[A-Za-z_][A-Za-z0-9_]*\s*=/i.test(s));
   if (prefixed) {
-    feedback('Blocked: no variables in front of a command (G15). Django tests: python <project>/django/manage.py test --settings=config.settings.test (D55); a value a project needs goes in its settings, not in the command.');
+    feedback('Blocked: no variables in front of a command (G15). Django tests: python <project>/django/manage.py test <project>/django --settings=config.settings.test (D55); a value a project needs goes in its settings, not in the command.');
   }
 }
 

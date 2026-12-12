@@ -1237,6 +1237,40 @@ test('check-rules finds Italian names and the other fixed-pattern violations', (
   }
 });
 
+test('check-rules blocks tests that skip in silence on a database condition (D56)', () => {
+  const root = makeProject({ 'django/manage.py': '' });
+  write(root, 'django/apps/crm/tests/test_numbers.py', [
+    'from django.db import connection',
+    '',
+    'def test_concurrent():',
+    '    if connection.vendor != "postgresql":',
+    '        return',
+    '    assert True',
+    '',
+    'def test_inline():',
+    '    if not connection.features.has_select_for_update: return',
+    '',
+  ].join('\n'));
+  write(root, 'django/apps/crm/tests/test_ok.py', [
+    'from unittest import skipUnless',
+    'from django.db import connection',
+    'from django.test import TransactionTestCase, skipUnlessDBFeature',
+    '',
+    '@skipUnlessDBFeature("has_select_for_update")',
+    'class A(TransactionTestCase):',
+    '    pass',
+    '',
+    '@skipUnless(connection.vendor == "postgresql", "needs PostgreSQL row locks")',
+    'class B(TransactionTestCase):',
+    '    pass',
+    '',
+  ].join('\n'));
+  const { status, report } = checkRules(root, ['--all']);
+  const d56 = report.findings.filter((f) => f.rule === 'D56');
+  assert.equal(status, 1);
+  assert.deepEqual(d56.map((f) => `${f.file}:${f.line}`), ['django/apps/crm/tests/test_numbers.py:4', 'django/apps/crm/tests/test_numbers.py:9']);
+});
+
 test('check-rules warns about datetimes used in UTC (D07)', () => {
   const root = makeProject({ 'django/manage.py': '' });
   write(root, 'django/apps/crm/reports.py', 'def row(e):\n    return e.started_at.strftime("%d/%m"), e.created_at.year\n');

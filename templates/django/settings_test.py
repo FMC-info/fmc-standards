@@ -1,15 +1,58 @@
 """Settings for the test suite (D55).
 
-python <project>/django/manage.py test --settings=config.settings.test
-No variables before the command and no .env value that matters: what the tests need is fixed here.
+python <project>/django/manage.py test <project>/django --settings=config.settings.test
+
+The second path is the label: manage.py test looks for tests in the current folder, not in django/.
+
+The tests never read the .env file: only real environment variables count, and on the PC there are
+none, so the suite runs on in-memory SQLite. The CI sets DB_ENGINE=postgres and the DB_* values of
+its database service in the YAML (env:), never in front of the command (G15), and the same file then
+runs the suite on PostgreSQL. Tests that need PostgreSQL skip with a reason on SQLite (D56).
 """
 
-from .base import *  # noqa: F403
+import os
+
+import decouple
+
+# python-decouple reads .env on its first call: hand it an empty repository first, so base.py and
+# this file only see real environment variables. A value in a developer's .env (a feature switch, a
+# database) can no longer change the result of the tests.
+decouple.config.config = decouple.Config(decouple.RepositoryEmpty())
+
+# Keys that base.py reads without a default: fake values, so the tests run without a .env.
+# A real variable (from the CI YAML) wins. Add here every key of the project without a default.
+for key, value in {
+    "SECRET_KEY": "test-not-a-real-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz",
+    "EMAIL_HOST_USER": "test@example.com",
+    "EMAIL_HOST_PASSWORD": "test-not-a-real-password",
+    "DEFAULT_FROM_EMAIL": "test@example.com",
+    "CORS_ALLOWED_ORIGINS": "http://localhost",
+    "CSRF_TRUSTED_ORIGINS": "http://localhost",
+}.items():
+    os.environ.setdefault(key, value)
+
+from decouple import config  # noqa: E402
+
+from .base import *  # noqa: E402, F403
 
 DEBUG = False
 
-# In-memory SQLite: same result on the PC, in CI and on any machine, whatever DB_ENGINE says.
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
+if config("DB_ENGINE", default="") == "postgres":
+    # The CI job with the PostgreSQL service: concurrency (select_for_update) and column lengths are
+    # only checked here. Django creates and drops test_<DB_NAME>.
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": config("DB_NAME"),
+            "USER": config("DB_USER"),
+            "PASSWORD": config("DB_PASSWORD"),
+            "HOST": config("DB_HOST", default="127.0.0.1"),
+            "PORT": config("DB_PORT", default="5432"),
+        }
+    }
+else:
+    # In-memory SQLite: same result on the PC and in the CI job without a database service.
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 
 # Emails stay in django.core.mail.outbox; nothing leaves the machine.
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
