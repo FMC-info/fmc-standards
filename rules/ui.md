@@ -33,7 +33,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - Una finestra aperta da un'altra resta sopra; alla chiusura il focus torna alla prima. (UI68)
 
 ## Pagine con sezioni
-- Una pagina divisa in sezioni usa le schede attaccate al contenuto (`tabs-lift` di DaisyUI) o un menu orizzontale, dal componente di `@fmc/ui`; mai schede scollegate in alto, lontane dal contenuto che cambiano. Sul telefono le schede scorrono in orizzontale o diventano un select. (U20)
+- Una pagina divisa in sezioni usa le schede attaccate al contenuto (`tabs-lift` di DaisyUI) o un menu orizzontale, dal componente di `@fmc/ui`; mai schede scollegate in alto, lontane dal contenuto che cambiano. Sul telefono le schede scorrono di lato, mai un select: un select che cambia pagina appena si sceglie un valore crea problemi di accessibilità e toglie i link veri (apertura in un'altra scheda). (U20)
 
 ## Area riservata
 - **Uguale in tutti i progetti.** Logo sopra la barra laterale, centrato rispetto a lei, con il link alla homepage del sito; nella barra in alto il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. Impostazioni sta solo nel menu utente, non fra le voci della barra laterale. (U18)
