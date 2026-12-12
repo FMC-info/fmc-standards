@@ -52,7 +52,7 @@ File del progetto, partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
 - **`.claude/settings.json`**: unisci le regole `permissions.deny` di `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` a quelle che ci sono, senza togliere niente: impediscono a Read, Grep e Glob di leggere il `.env` vero (G06), oltre al controllo del plugin. Un `.claudeignore` del progetto si toglie: Claude Code non lo legge; le voci che servono passano in `permissions.deny` (X21).
 - **`.gitattributes`**: aggiungi `* text=auto eol=lf` e `*.sh eol=lf` se mancano.
 - **`.gitignore`**: aggiungi `.claude/visual-check/` se manca.
-- **`.claude/fmc.json`**: se i test del backend hanno bisogno di variabili particolari (per esempio `DB_ENGINE=` vuoto per usare SQLite al posto di PostgreSQL, come si vede dai comandi scritti nei vecchi `CLAUDE.md`), crealo con `{"djangoTestEnv": {"DB_ENGINE": ""}}`: lo usano i test lanciati a fine risposta. Con `"angularTests": false` i test Angular a fine risposta si spengono.
+- **`django/config/settings/test.py`**: se manca, crealo dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/settings_test.py` (D55), aggiungendo solo ciò che i test del progetto chiedono in più (per esempio i valori che i vecchi `CLAUDE.md` passavano con variabili davanti al comando, come `DB_ENGINE=`). Da lì i test si lanciano con `--settings=config.settings.test`, anche a fine risposta e in `fmc-check`; un `djangoTestEnv` in `.claude/fmc.json` si toglie. Con `"angularTests": false` in `.claude/fmc.json` i test Angular a fine risposta si spengono.
 
 ## 5. Ogni macro-parte in modo autonomo
 Come il modo autonomo di `workflow.md` (Q08), senza chiedere approvazioni fase per fase:

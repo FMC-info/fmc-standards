@@ -305,34 +305,91 @@ if (/\bfind\b[^|;&]*(-exec(dir)?\s+(grep|cat|head|tail|less|more|sed|awk|strings
   feedback(`Blocked: find passes every file to a reader, the real .env included (G06). Use the Grep tool, or leave it out: find ... ! -name '.env*' ...`);
 }
 
-// Code files are written with Write and Edit, not from the shell: only those trigger the formatter
-// after every edit (H01, H02), and a shell write on Windows can leave CRLF line endings. In fmcinfo a
-// heredoc or a Python one-liner slipped through three times. Only in standardized projects; files
-// outside django/ and angular/src/ (scratch, temporary scripts) stay free.
+// Files of the project are written with Write and Edit, not from the shell (H10, H13, G15): only
+// those trigger the formatter after every edit (H01, H02), and a shell write on Windows can leave
+// CRLF line endings. In fmcinfo a heredoc or a Python one-liner slipped through three times, and
+// sed -i was used on the documents. Only in standardized projects. In-place editors (sed -i,
+// perl -i, awk -i inplace) and scripts that write files are blocked on any file of the project;
+// redirections and tee on code files and Markdown documents; files outside the project
+// (scratch, temporary scripts) and logs stay free.
 const CODE_FILE = /\.(py|ts|js|mjs|html|scss|css|json|toml|ya?ml|po|xlf|txt)$/i;
-const isProjectCode = (target, cwd) => {
-  const rel = toPosix(path.relative(root, path.resolve(cwd, target.replace(/^["']|["']$/g, ''))));
-  return !rel.startsWith('..') && /^(django|angular\/src)\//.test(rel) && CODE_FILE.test(rel);
+const projectRelative = (target, cwd) => {
+  const rel = path.relative(root, path.resolve(cwd, target.replace(/^["']|["']$/g, '')));
+  return rel === '' || rel.startsWith('..') || path.isAbsolute(rel) ? null : toPosix(rel);
 };
+const isProjectCode = (target, cwd) => {
+  const rel = projectRelative(target, cwd);
+  return rel !== null && ((/^(django|angular\/src)\//.test(rel) && CODE_FILE.test(rel)) || /\.md$/i.test(rel));
+};
+const isProjectFile = (target, cwd) => {
+  const rel = projectRelative(target, cwd);
+  return rel !== null && !rel.startsWith('.git/');
+};
+/** Words of a simple command, with quotes removed ("a b" is one word). */
+const shellWords = (segment) => [...segment.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+
+/** Files an in-place editor would rewrite: sed -i, perl -i, awk -i inplace (the script is not a file). */
+function inPlaceTargets(segment) {
+  const [first = '', ...rest] = shellWords(segment);
+  const name = first.toLowerCase();
+  const isSedPerl = /^(sed|perl)$/.test(name) && rest.some((w) => /^-[a-zA-Z]*i/.test(w) || w.startsWith('--in-place'));
+  const isAwk = /^g?awk$/.test(name) && rest.some((w, i) => (w === '-i' && rest[i + 1] === 'inplace') || w === '-iinplace');
+  if (!isSedPerl && !isAwk) return [];
+  const withValue = new Set(['-e', '-f', '--expression', '--file', '-i', '-v']);
+  let scriptGiven = false;
+  const operands = [];
+  for (let i = 0; i < rest.length; i++) {
+    const w = rest[i];
+    if (['-e', '-f', '--expression', '--file'].includes(w) || /^--(expression|file)=/.test(w) || /^-[a-zA-Z]*e$/.test(w)) scriptGiven = true;
+    if (withValue.has(w) && !(isSedPerl && w === '-i')) {
+      i++;
+      continue;
+    }
+    if (/^-[a-zA-Z]*e$/.test(w)) {
+      i++;
+      continue;
+    }
+    if (!w.startsWith('-')) operands.push(w);
+  }
+  if (!scriptGiven) operands.shift();
+  return operands;
+}
+
 if (existsSync(path.join(root, '.claude', 'standards'))) {
   let writeCwd = payload.cwd || root;
   const shellTargets = [];
   for (const segment of segments(text)) {
     const words = segment.split(/\s+/);
     if (words[0] === 'cd' && words[1]) writeCwd = path.resolve(writeCwd, words[1].replace(/^["']|["']$/g, ''));
-    for (const m of segment.matchAll(/(?:^|[^<>&\d])>{1,2}\s*([^\s<>|&;]+)/g)) shellTargets.push([m[1], writeCwd]);
+    for (const m of segment.matchAll(/(?:^|[^<>&\d])>{1,2}\s*([^\s<>|&;]+)/g)) shellTargets.push([m[1], writeCwd, isProjectCode]);
     const name = (words[0] || '').toLowerCase();
-    if (name === 'tee') words.slice(1).filter((w) => !w.startsWith('-')).forEach((w) => shellTargets.push([w, writeCwd]));
-    if (/^(sed|perl)$/.test(name) && /\s-i/.test(segment)) words.slice(1).filter((w) => !w.startsWith('-')).forEach((w) => shellTargets.push([w, writeCwd]));
-    if (/^(set-content|add-content|out-file)$/.test(name)) words.slice(1).filter((w) => !w.startsWith('-')).forEach((w) => shellTargets.push([w, writeCwd]));
+    const operands = words.slice(1).filter((w) => !w.startsWith('-'));
+    if (name === 'tee') operands.forEach((w) => shellTargets.push([w, writeCwd, isProjectCode]));
+    if (/^(set-content|add-content|out-file)$/.test(name)) operands.forEach((w) => shellTargets.push([w, writeCwd, isProjectCode]));
+    for (const w of inPlaceTargets(segment)) shellTargets.push([w, writeCwd, isProjectFile]);
   }
   // A script that writes files (python -c, python - <<EOF, node -e): the quoted paths it names.
   if (/\b(write_text|write_bytes|writeFileSync|appendFileSync)\b|\bopen\([^)]*["'][wa]\+?["']/.test(text)) {
-    for (const m of text.matchAll(/(["'])([^"'\s]+)\1/g)) shellTargets.push([m[2], writeCwd]);
+    for (const m of text.matchAll(/(["'])([^"'\s]+)\1/g)) shellTargets.push([m[2], writeCwd, isProjectFile]);
   }
-  const hit = shellTargets.find(([t, cwd]) => isProjectCode(t, cwd));
+  const hit = shellTargets.find(([t, cwd, inside]) => inside(t, cwd));
   if (hit) {
-    feedback(`Blocked: ${hit[0]} is a code file of the project. Write it with the Write or Edit tool, not from the shell: only those run the formatter after the edit (H01, H02) and keep LF line endings (G09).`);
+    feedback(`Blocked: ${hit[0]} is a file of the project. Change it with the Edit or Write tool, not from the shell (sed, awk, perl, redirections or scripts): only those run the formatter after the edit (H01, H02) and keep LF line endings (G09, G15).`);
+  }
+
+  // H13, G15: absolute paths instead of cd, and no variables in front of a command. Quoted strings
+  // and heredoc bodies are left out, so a commit message or a file body never trips the check.
+  const skeleton = text
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, '<<HEREDOC')
+    .replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, 'Q');
+  const parts = segments(skeleton);
+  const first = (parts[0] || '').split(/\s+/)[0].toLowerCase();
+  if (parts.length > 1 && ['cd', 'pushd', 'chdir', 'set-location', 'sl'].includes(first)) {
+    feedback('Blocked: no cd in front of a command (G15). Use absolute paths or the option of the program: git -C <dir>, npm --prefix <dir>, python <dir>/manage.py.');
+  }
+  const prefixed = parts.find((s) => /^(?:env\s+(?:-\S+\s+)*)?[A-Za-z_][A-Za-z0-9_]*=\S*\s+\S/.test(s) || /^\$env:[A-Za-z_][A-Za-z0-9_]*\s*=/i.test(s));
+  if (prefixed) {
+    feedback('Blocked: no variables in front of a command (G15). Django tests: python <project>/django/manage.py test --settings=config.settings.test (D55); a value a project needs goes in its settings, not in the command.');
   }
 }
 

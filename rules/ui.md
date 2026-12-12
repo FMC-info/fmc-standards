@@ -21,7 +21,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 ## Form: `shared/ui/meta-form/`
 - Campi generati dai metadati `OPTIONS` di DRF: tipo, obbligatorietà, choices, etichette tradotte. Il form segue il modello Django e non si riscrive nel frontend. (U04)
 - Select a cascata con `dependencies`; gli errori del server si mostrano sul campo che li ha causati.
-- **Form lunghi divisi in gruppi per tipo** (dati generali, contatti, indirizzo, orari, social...), dichiarati dal backend nei metadati `OPTIONS` (gruppo di ogni campo, titolo e ordine dei gruppi): il form li mostra come sezioni, senza elenchi di campi scritti nel frontend. (U23)
+- **Form lunghi divisi in gruppi per tipo** (dati generali, contatti, indirizzo, orari, social...): un elenco unico nel serializer (`Meta.field_groups`), con per ogni gruppo il titolo e i campi, nell'ordine di visualizzazione. Il backend lo espone nei metadati `OPTIONS` e il form mostra i gruppi come sezioni, senza elenchi di campi scritti nel frontend. Un test controlla che ogni campo del serializer stia in un gruppo solo. (U23)
 - Sezioni con titolo e nota, spazio in una sezione per contenuto della pagina (es. righe annidate), campo attivo solo se un altro è valorizzato (`enableWhen`), FK con ricerca scrivibile al posto della tendina (`autocomplete`), campo indirizzo con suggerimenti (`addressSearch`, I07). (UI62, UI63)
 
 ## Caricamento di immagini e file

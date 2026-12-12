@@ -118,9 +118,9 @@ I controlli di stile e i test partono solo nei progetti già standardizzati.
 
 **Impostazioni per progetto** (facoltative), in `.claude/fmc.json` del progetto:
 ```json
-{ "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
+{ "angularTests": true }
 ```
-`djangoTestEnv` aggiunge variabili ai test lanciati a fine risposta (qui: SQLite al posto di PostgreSQL); `"angularTests": false` spegne i test Angular a fine risposta. `"developsPackages": true` permette a Claude di modificare i repository `fmc-django` e `fmc-ui` da questo progetto: va messo solo nei progetti che sviluppano i pacchetti (oggi fmcinfo). Senza, Claude li legge ma non li cambia (K05). Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
+I test di Django usano sempre `config/settings/test.py` (SQLite in memoria, email e cache isolate): non servono variabili. Il vecchio `djangoTestEnv` vale solo per i progetti che non hanno ancora quel file. `"angularTests": false` spegne i test Angular a fine risposta. `"developsPackages": true` permette a Claude di modificare i repository `fmc-django` e `fmc-ui` da questo progetto: va messo solo nei progetti che sviluppano i pacchetti (oggi fmcinfo). Senza, Claude li legge ma non li cambia (K05). Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
 
 ## 6b. Programmi del plugin (senza intelligenza artificiale)
 I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):

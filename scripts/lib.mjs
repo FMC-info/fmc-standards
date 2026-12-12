@@ -125,10 +125,24 @@ export function findPython(root) {
 
 /**
  * Optional per-project hook settings in .claude/fmc.json, for example:
- * { "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
+ * { "angularTests": true }
+ * djangoTestEnv ({ "DB_ENGINE": "" }) is only for projects without config/settings/test.py.
  */
 export function projectSettings(root) {
   return readJson(path.join(root, '.claude', 'fmc.json'), {});
+}
+
+/**
+ * How the Django checks run (D55): with django/config/settings/test.py the suite and the migration
+ * check use --settings=config.settings.test and no extra variables; without it, the old
+ * djangoTestEnv of .claude/fmc.json is still applied.
+ */
+export function djangoTestRun(root, settings = projectSettings(root)) {
+  const hasTestSettings = existsSync(path.join(root, 'django', 'config', 'settings', 'test.py'));
+  return {
+    args: hasTestSettings ? ['--settings=config.settings.test'] : [],
+    env: hasTestSettings ? { ...process.env } : { ...process.env, ...(settings.djangoTestEnv || {}) },
+  };
 }
 
 /** Directory for plugin state (kept across plugin updates). */

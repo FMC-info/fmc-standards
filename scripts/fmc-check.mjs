@@ -13,7 +13,7 @@
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { findPython, isWindows, projectSettings, readJson, runAsync, tail, venvExecutable } from './lib.mjs';
+import { djangoTestRun, findPython, isWindows, projectSettings, readJson, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : '';
@@ -44,12 +44,12 @@ function backendSteps() {
   if (!existsSync(path.join(django, 'manage.py'))) return [];
   const python = findPython(root);
   const ruff = venvExecutable(root, 'ruff') || 'ruff';
-  const env = { ...process.env, ...(settings.djangoTestEnv || {}) };
+  const { args: testSettings, env } = djangoTestRun(root, settings);
   return [
     { name: 'ruff check', cwd: django, cmd: ruff, args: ['check', '.'], summary: /All checks passed!|Found \d+ errors?.*/ },
     { name: 'ruff format', cwd: django, cmd: ruff, args: ['format', '--check', '.'], summary: /\d+ files? (already formatted|would be reformatted).*/ },
-    { name: 'migrations', cwd: django, cmd: python, args: ['manage.py', 'makemigrations', '--check', '--dry-run'], env, summary: /No changes detected|Migrations for .*/ },
-    { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput'], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m },
+    { name: 'migrations', cwd: django, cmd: python, args: ['manage.py', 'makemigrations', '--check', '--dry-run', ...testSettings], env, summary: /No changes detected|Migrations for .*/ },
+    { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput', ...testSettings], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m },
     ...(audit && existsSync(path.join(django, 'requirements.txt'))
       ? [
           {
