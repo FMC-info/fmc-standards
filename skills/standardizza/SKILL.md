@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /fmc:standardizza
 
-Porta il progetto corrente sotto le regole a **macro-parti** (C11): analisi, un questionario unico, un piano a 4-5 macro-parti, ognuna eseguita in modo autonomo e approvata una volta sola alla fine. Va bene anche per un sito fatto da terzi. Se l'utente chiede il flusso **una fase alla volta** o il **modo autonomo della fila**, vedi il passo 7.
+Porta il progetto corrente sotto le regole a **macro-parti** (C11, C12): analisi, un questionario unico, un piano a 4-5 macro-parti, ognuna eseguita in modo autonomo da un subagente `fmc:executor` e approvata una volta sola alla fine. La sessione principale fa da coordinatore. Va bene anche per un sito fatto da terzi. Se l'utente chiede il flusso **una fase alla volta** o il **modo autonomo della fila**, vedi il passo 7.
 
 Mai, in nessun passo: push, unione o pull request verso `main`, rilascio, deploy, modifiche al `.env` (Q08, Q26).
 
@@ -54,24 +54,23 @@ File del progetto, partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
 - **`.gitignore`**: aggiungi `.claude/visual-check/` se manca.
 - **`django/config/settings/test.py`**: se manca, crealo dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/settings_test.py` (D55), aggiungendo solo ciò che i test del progetto chiedono in più: ogni chiave che `base.py` legge senza default va fra i valori finti, così i test girano senza `.env` (prova: `python <radice>/django/manage.py check --settings=config.settings.test` senza `.env`). La CI si allinea al modello `${CLAUDE_PLUGIN_ROOT}/templates/github/ci.yml` (job PostgreSQL con `DB_ENGINE` nel YAML); i test che richiedono PostgreSQL saltano con il motivo (D56). Da lì i test si lanciano con `--settings=config.settings.test`, anche a fine risposta e in `fmc-check`; un `djangoTestEnv` in `.claude/fmc.json` si toglie. Con `"angularTests": false` in `.claude/fmc.json` i test Angular a fine risposta si spengono.
 
-## 5. Ogni macro-parte in modo autonomo
-Come il modo autonomo di `workflow.md` (Q08), senza chiedere approvazioni fase per fase:
-- per ogni fase: codice, test, `fmc-check`; **un commit per fase** con i test verdi, che aggiorna anche `HANDOFF.md` (In corso: fase fatta, prossima, decisioni prese);
-- una domanda nuova che **non** cambia il risultato si decide con la proposta più prudente e si scrive nel piano come «decisa in autonomia, da rivedere»;
-- **ci si ferma e si chiede** solo per:
-  - un test che resta rosso dopo 3 tentativi;
-  - una migrazione distruttiva;
-  - una domanda nuova che cambia il risultato (un dato mostrato, un comportamento, un nome visibile);
-  - una deroga nuova in `PROGETTO.md` o una regola nuova in `skipRules`: non si decidono mai in autonomia.
+## 5. Ogni macro-parte in un esecutore (C12)
+Da qui fai solo il **coordinatore**: non leggi il codice e non scrivi file del progetto, salvo `docs/standardizzazione.md` per le risposte dell'utente.
+- Avvia un `fmc:executor` **nuovo** per la macro-parte, con il nome del ramo e della macro-parte (per la prima: «comincia dalla preparazione»). Parte da `HANDOFF.md` e `docs/standardizzazione.md`, non dalla conversazione, quindi non si trascina compattazioni. Esegue le fasi in modo autonomo (Q08): un commit per fase con i test verdi e `HANDOFF.md` aggiornato; avvia lui `fmc:backend`, `fmc:frontend`, `fmc:tester`, `fmc:reviewer`, con impegno `high` nelle fasi a rischio (T13).
+- **Fermate**: l'esecutore si ferma per un test rosso dopo 3 tentativi, una migrazione distruttiva, una domanda nuova che cambia il risultato, una deroga o una regola in `skipRules` nuove; scrive il punto in `HANDOFF.md` e lo restituisce. Tu fai la domanda all'utente, scrivi la risposta in `docs/standardizzazione.md` e avvii un esecutore nuovo che riprende da lì.
+- Mentre l'esecutore lavora, se le impostazioni dei permessi di Claude Code chiedono conferma per un suo comando, la richiesta arriva all'utente nella conversazione principale, con il nome dell'agente. Il controllo dei comandi del plugin lascia passare il push del ramo `std/N` e blocca ogni push verso `main`, anche dall'esecutore.
 
 ## 6. Fine di ogni macro-parte
-1. Chiudi il ramo come dice Q26: `fmc-check` verde, `/fmc:verifica <ramo precedente>` con esito `PULITO` o `SOLO AVVISI` (i gravi si correggono prima), pulizia dei documenti (Q07), push del ramo, CI verde, riga del ramo in `HANDOFF.md`.
-2. Chiedi **un'approvazione sola**, con un riepilogo:
-   - fatto / da fare / fallito;
-   - decisioni prese in autonomia, da rivedere;
-   - **prove manuali**: pagine da provare (anche a 390 px, X03), flussi, email, con dove trovarle.
-3. Con il sì, crea il ramo della macro-parte successiva dal ramo appena chiuso e riparti dal passo 5. Dopo l'ultima ti fermi: `Stato: completata` lo approva l'utente e il rilascio si fa con `/fmc:rilascio`.
+1. L'esecutore chiude il ramo come dice Q26 (`fmc-check`, `/fmc:verifica <ramo precedente>`, pulizia, push del ramo, CI) e restituisce il riepilogo.
+2. **Controllo del coordinatore**, senza leggere il codice:
+   - i commit dichiarati dall'esecutore esistono sul ramo (`git log --oneline <ramo precedente>..<ramo>` e `git branch -r --contains <hash>` per l'ultimo, cioè il push è avvenuto);
+   - la CI del ramo è verde (`gh run list --branch <ramo> --limit 1`);
+   - `HANDOFF.md` è aggiornato: In corso dice che la macro-parte è chiusa e c'è la riga del ramo con commit e verifica.
+
+   Se qualcosa non torna, **non** chiedi l'approvazione: lo scrivi nel riepilogo, con cosa manca, e proponi di avviare un esecutore che lo sistemi.
+3. Se torna tutto, chiedi **un'approvazione sola**, con il riepilogo dell'esecutore: fatto / da fare / fallito, decisioni prese in autonomia da rivedere, fasi con impegno `high` e perché, **prove manuali** (pagine anche a 390 px, X03; flussi; email).
+4. Con il sì, crea il ramo della macro-parte successiva dal ramo appena chiuso e riparti dal passo 5 con un esecutore nuovo. Dopo l'ultima ti fermi: `Stato: completata` lo approva l'utente e il rilascio si fa con `/fmc:rilascio`.
 
 ## 7. Altri modi, solo su richiesta
 - **Una fase alla volta**: dopo il passo 4, ogni fase si esegue con `/fmc:task fase N di docs/standardizzazione.md`, con diff e approvazione per fase.
-- **Modo autonomo della fila** (Q08): tutte le macro-parti senza fermarsi tra un ramo e l'altro, con le fermate scritte in `workflow.md`.
+- **Modo autonomo della fila** (Q08): un esecutore per ramo, uno dopo l'altro, senza approvazioni fra un ramo e l'altro; il controllo del passo 6 si fa comunque a ogni ramo, e se non torna ci si ferma. Le fermate sono quelle di `workflow.md`.

@@ -206,6 +206,16 @@ test('shell-guard keeps read-only agents to reading commands', () => {
   assert.equal(shell(root, 'python manage.py migrate', { agent_type: 'fmc:backend' }).status, 0);
 });
 
+test('fmc:executor may push its std/ branch but never main (C12)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
+  const executor = { agent_type: 'fmc:executor', agent_id: 'e1' };
+  assert.equal(shell(root, 'git push -u origin std/2-backend', executor).status, 0);
+  assert.equal(shell(root, 'git commit -m "Phase 3: permissions table"', executor).status, 0);
+  assert.equal(shell(root, 'gh run list --branch std/2-backend --limit 1', executor).status, 0);
+  assert.equal(shell(root, 'git push origin std/2-backend:main', executor).status, 2);
+  assert.equal(shell(root, 'git push origin HEAD:main', executor).status, 2);
+});
+
 test('shell-guard lets read-only agents use git -C and nested reading commands', () => {
   const root = makeProject();
   const reviewer = { agent_type: 'fmc:reviewer', agent_id: 'r1' };
