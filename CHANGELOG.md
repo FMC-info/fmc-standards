@@ -1,6 +1,6 @@
 # Changelog
 
-## Non ancora pubblicato
+## 0.13.0 (2026-12-12)
 
 - `/fmc:rilascio` in due modi (C09): `immagini` (verifiche, chiusura della standardizzazione sull'ultimo ramo prima dell'unione, unione su `main`, tag, immagini nel registro con il controllo di tutte e due) e `server` (elenco unico delle operazioni in quattro sezioni, prova generale, prova delle migrazioni sulla copia, `update-site.sh`, controllo finale, riga `In produzione:`); senza argomento i due di fila. Al primo rilascio con il workflow delle immagini: permesso Write per ogni pacchetto e `gh auth refresh -s read:packages`.
 - Cosa gira in produzione in un posto solo (P05): riga `- In produzione: <tag> (<commit>), <data>` nei Fatti di `PROGETTO.md`, scritta solo dal modo `server`; `release-facts` parte da lì invece che dall'ultimo tag (P11 conta i rilasci arrivati in produzione). Immagini con `LABEL org.opencontainers.image.revision`, tag delle immagini ricavato dal tag `release-*`, niente `latest`: `check-production` controlla etichetta, `latest` nei workflow e nei compose, e il frontend che svuota `/output` prima di copiare (P03).
