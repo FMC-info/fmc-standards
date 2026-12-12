@@ -16,6 +16,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - Guidata da `CrudColumn[]`. Tipi di colonna fissi: testo, numero, data, badge, stato, immagine, icona, link, azioni. Un tipo nuovo si aggiunge allo scheletro solo se serve a più tabelle; altrimenti `ng-template` nella feature. (U03)
 - **Su mobile**: scorrimento orizzontale di default. Righe come schede impilate solo se la config della tabella lo chiede (`mobile: 'cards'`), decidendo tabella per tabella. (U03)
 - Larghezza minima per tipo di colonna e una sola barra di scorrimento orizzontale, incollata in fondo allo schermo. La riga espandibile si apre anche cliccandola (non sulle celle di azioni e selezione). Colonne per il download (file scaricato dall'API con il nome dato dal backend, D50), più documenti, testo con gli a capo, mese. Un'azione per riga disabilitata dice il motivo nel `title`. (UI65)
+- **Ordine di visualizzazione**: mai un campo nel form. Si cambia l'ordine delle righe della tabella, trascinandole o con i pulsanti su e giù, usabili da tastiera (Angular CDK, nello scheletro di `@fmc/ui`). (U21)
 
 ## Form: `shared/ui/meta-form/`
 - Campi generati dai metadati `OPTIONS` di DRF: tipo, obbligatorietà, choices, etichette tradotte. Il form segue il modello Django e non si riscrive nel frontend. (U04)
@@ -24,14 +25,18 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 
 ## Caricamento di immagini e file
 - Un solo tipo di campo nel form generato (`meta-form`): un pulsante che apre la scelta del file (non la casella nativa del browser), anteprima per le immagini, nome e dimensione per gli altri file, limiti di peso e formati letti dai metadati del backend (mai scritti a mano nel frontend), errori mostrati sul campo. (U17)
+- **Immagini con un formato** (foto di persone, loghi...): al caricamento si ritagliano con la proporzione dichiarata dal backend nei metadati `OPTIONS` del campo. (U22)
 
 ## Finestre
 - Una sola finestra per tipo, in `shared/ui/`: conferma di cancellazione (con il numero di record collegati restituito dal `400` di `ProtectedError`), conferma `409`, dettaglio del record, dettaglio del log (`log-detail`). (U05)
 - All'apertura il focus va dentro la finestra (sul primo campo o sul pulsante principale) e `Tab` non esce finché resta aperta (`<dialog>` con `showModal()` lo fa da solo). `Esc` chiude e il focus torna al pulsante che l'ha aperta. Il clic fuori chiude solo le finestre senza dati da perdere (conferme, dettagli, log). Una finestra con un form **non** si chiude con il clic fuori; con `Esc`, con la X o con «Annulla», se ci sono modifiche non salvate, chiede prima conferma («Chiudere senza salvare?»); senza modifiche chiude subito. Si fa una volta nella finestra di `@fmc/ui`, con la logica provata da test che non dipendono dal DOM, così vale per tutte le pagine di gestione. (U05)
 - Una finestra aperta da un'altra resta sopra; alla chiusura il focus torna alla prima. (UI68)
 
+## Pagine con sezioni
+- Una pagina divisa in sezioni usa le schede attaccate al contenuto (`tabs-lift` di DaisyUI) o un menu orizzontale, dal componente di `@fmc/ui`; mai schede scollegate in alto, lontane dal contenuto che cambiano. Sul telefono le schede scorrono in orizzontale o diventano un select. (U20)
+
 ## Area riservata
-- **Uguale in tutti i progetti.** Logo sopra la barra laterale, centrato rispetto a lei; nella barra in alto il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. (U18)
+- **Uguale in tutti i progetti.** Logo sopra la barra laterale, centrato rispetto a lei, con il link alla homepage del sito; nella barra in alto il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. Impostazioni sta solo nel menu utente, non fra le voci della barra laterale. (U18)
 - **Sezione Sistema solo per lo staff**, anche in sola lettura: log, impostazioni e le altre pagine di sistema non si vedono nel menu di chi non è staff e le loro API rispondono `403` anche alle `GET` (D14). (U19)
 
 ## Menu laterale del gestionale

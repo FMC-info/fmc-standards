@@ -80,6 +80,7 @@ Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per
 - `data`: alla cancellazione, **copia intera dei dati** del record con le FK risolte, recuperabile a mano. I file caricati non si copiano: si registra il percorso (il file segue D27). (L09)
 - Testo di sintesi: `VERBO | 'nome' | Tabella | percorso` (per i record con dati personali, `Model #id` al posto del nome) più una riga per dettaglio, al massimo 2.000 caratteri; generato da `log_event()`, non scritto a mano. (L08)
 - Il `__str__` dei modelli tracciati descrive l'identità stabile del record, mai uno stato che cambia: in una riga vecchia mostrerebbe quello di oggi. Se `__str__` fallisce, il log usa `Model #id` e la riga si scrive comunque. (L28)
+- **Messaggi parlanti**: il testo dice l'azione, il tipo di record (nome leggibile del modello, non la tabella) con il nome del record e i campi cambiati con la loro etichetta, mai i nomi tecnici; sempre nel rispetto di L10 (dati personali oscurati, `Model #id` per i record con dati personali). (L29)
 
 ## Dati personali
 - I campi elencati in `gdpr_sensitive_fields` del modello diventano `[REDACTED]` nella copia alla cancellazione e nelle modifiche. (L10)
