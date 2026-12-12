@@ -6,14 +6,17 @@
 // (X15); the report keeps the same order as before. --serial runs everything one after the other.
 // The dependency audits (X14) need the network: without it, or without pip-audit, they are skipped.
 // check-production (X18) runs once the project has django/Dockerfile, that is once it goes to production.
+// --postgres (X23) runs the Django tests a second time on a throwaway PostgreSQL container, the
+// major version of production ("- PostgreSQL in produzione: N" in PROGETTO.md, D57), when Docker is
+// there: the same check as the backend-postgres job of the CI, before the push.
 //
 // Usage (from the project root):
-//   node fmc-check.mjs [--only backend|frontend] [--no-build] [--no-rules] [--no-production] [--no-audit] [--serial] [--json]
+//   node fmc-check.mjs [--only backend|frontend] [--postgres] [--no-build] [--no-rules] [--no-production] [--no-audit] [--serial] [--json]
 // Exit codes: 0 everything passed, 1 something failed, 2 nothing could run (no django/ nor angular/).
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { djangoTestRun, findPython, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, runAsync, tail, venvExecutable } from './lib.mjs';
+import { djangoTestRun, findPython, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, run, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : '';
@@ -39,6 +42,57 @@ function npmAuditOutcome(res) {
   return { status: 'SKIP', summary: 'audit not available (network, lockfile or npm error)' };
 }
 
+// --- X23: Django tests on a throwaway PostgreSQL ------------------------------------------------
+const PG = { user: 'fmc', password: 'fmc-check-not-a-real-password', db: 'fmc' };
+let postgres = null; // { id } of the running container, or { skip: reason }
+
+function postgresVersion() {
+  const file = path.join(root, 'PROGETTO.md');
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  return text.match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || '17';
+}
+
+/** Start the container and wait until it accepts TCP connections (the image restarts once after init). */
+function startPostgres() {
+  if (!existsSync(path.join(django, 'config', 'settings', 'test.py'))) return { skip: 'no config/settings/test.py: the test settings choose PostgreSQL from DB_ENGINE (D55)' };
+  const image = `postgres:${postgresVersion()}`;
+  const started = run('docker', ['run', '-d', '--rm', '-e', `POSTGRES_USER=${PG.user}`, '-e', `POSTGRES_PASSWORD=${PG.password}`, '-e', `POSTGRES_DB=${PG.db}`, '-p', '127.0.0.1::5432', image]);
+  if (started.missing) return { skip: 'docker not found' };
+  if (!started.ok) return { skip: `docker could not start ${image}: ${started.output.split(/\r?\n/).at(-1)}` };
+  const id = started.stdout.trim();
+  const port = run('docker', ['port', id, '5432/tcp']).stdout.trim().split(/\r?\n/)[0]?.split(':').pop();
+  for (let i = 0; i < 90; i++) {
+    if (run('docker', ['exec', id, 'psql', '-h', '127.0.0.1', '-U', PG.user, '-d', PG.db, '-c', 'select 1']).ok) return { id, image, port };
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  }
+  run('docker', ['stop', id]);
+  return { skip: `${image} did not accept connections within 90 seconds` };
+}
+
+function stopPostgres() {
+  if (postgres?.id) run('docker', ['stop', postgres.id]);
+}
+
+function postgresStep(python, testSettings, env) {
+  if (!postgres) return [];
+  const name = 'Django tests (PostgreSQL)';
+  if (postgres.skip) return [{ name, cwd: django, skip: postgres.skip }];
+  return [
+    {
+      name,
+      cwd: django,
+      cmd: python,
+      args: ['manage.py', 'test', '--noinput', ...testSettings],
+      // Read by config/settings/test.py only (D55): the real .env is never involved.
+      env: { ...env, DB_ENGINE: 'postgres', DB_NAME: PG.db, DB_USER: PG.user, DB_PASSWORD: PG.password, DB_HOST: '127.0.0.1', DB_PORT: postgres.port },
+      summary: /Ran \d+ tests? in [\d.]+s/,
+      result: /^(OK.*|FAILED.*)$/m,
+      failWhen: [NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE],
+      label: postgres.image,
+    },
+  ];
+}
+
 /** One check: where it runs, the command, and how to read a one-line summary from its output. */
 function backendSteps() {
   if (!existsSync(path.join(django, 'manage.py'))) return [];
@@ -50,6 +104,7 @@ function backendSteps() {
     { name: 'ruff format', cwd: django, cmd: ruff, args: ['format', '--check', '.'], summary: /\d+ files? (already formatted|would be reformatted).*/ },
     { name: 'migrations', cwd: django, cmd: python, args: ['manage.py', 'makemigrations', '--check', '--dry-run', ...testSettings], env, summary: /No changes detected|Migrations for .*/ },
     { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput', ...testSettings], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m, failWhen: [NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE] },
+    ...postgresStep(python, testSettings, env),
     ...(audit && existsSync(path.join(django, 'requirements.txt'))
       ? [
           {
@@ -105,6 +160,13 @@ function essentials(output) {
 }
 
 // --silent keeps npm from echoing the script line, which could be mistaken for its output.
+if (args.includes('--postgres') && only !== 'frontend' && existsSync(path.join(django, 'manage.py'))) {
+  postgres = startPostgres();
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
+    stopPostgres();
+    process.exit(130);
+  });
+}
 const projectSteps = [...(only === 'frontend' ? [] : backendSteps()), ...(only === 'backend' ? [] : frontendSteps())];
 const steps = [...projectSteps, ...(only || args.includes('--no-rules') ? [] : rulesStep()), ...(only || args.includes('--no-production') ? [] : productionStep())];
 if (!projectSteps.length) {
@@ -127,6 +189,7 @@ async function runStep(step) {
     return { name: step.name, status: 'FAIL', summary: step.failWhen[1], seconds, details: essentials(res.output) };
   }
   const found = [step.summary, step.result].filter(Boolean).map((re) => res.output.match(re)?.[0]?.trim()).filter(Boolean);
+  if (step.label) found.push(step.label);
   return {
     name: step.name,
     status: res.ok ? 'PASS' : 'FAIL',
@@ -149,6 +212,7 @@ const lanes = args.includes('--serial') ? [steps] : [steps.filter((s) => s.cwd =
 const order = (r) => steps.findIndex((s) => s.name === r.name);
 const results = (await Promise.all(lanes.map(runLane))).flat().sort((a, b) => order(a) - order(b));
 
+stopPostgres();
 const failed = results.filter((r) => r.status === 'FAIL');
 if (json) {
   process.stdout.write(JSON.stringify({ passed: !failed.length, results }, null, 2) + '\n');

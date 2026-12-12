@@ -186,6 +186,47 @@ function checkPython(file, text) {
   }
 }
 
+/** The text between the parenthesis at `open` and its closing one (strings already blanked). */
+function callBody(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '(') depth++;
+    else if (code[i] === ')' && --depth === 0) return code.slice(open + 1, i);
+  }
+  return code.slice(open + 1);
+}
+
+// P11: a new NOT NULL column without a database default breaks the previous image, which keeps
+// inserting rows without it. Only new migrations (changed files, --since): old ones are history.
+// A model created by a migration of the same set (same app) is new too: no previous image uses it.
+const MIGRATION = /(^|\/)migrations\/\d{4}_[^/]*\.py$/;
+const createdModels = new Map();
+if (!all) {
+  for (const f of files.filter((f) => MIGRATION.test(f))) {
+    const app = path.posix.dirname(f);
+    const names = createdModels.get(app) || new Set();
+    for (const m of readFileSync(path.join(root, f), 'utf8').matchAll(/migrations\.CreateModel\(\s*name\s*=\s*["'](\w+)["']/g)) names.add(m[1].toLowerCase());
+    createdModels.set(app, names);
+  }
+}
+
+function checkMigration(file, text) {
+  if (all || !MIGRATION.test(file)) return;
+  const code = blankOut(text, 'py');
+  const created = createdModels.get(path.posix.dirname(file)) || new Set();
+  for (const m of code.matchAll(/migrations\.AddField\(/g)) {
+    const raw = callBody(text, m.index + m[0].length - 1);
+    const model = raw.match(/model_name\s*=\s*["'](\w+)["']/)?.[1]?.toLowerCase();
+    const field = raw.match(/\bname\s*=\s*["'](\w+)["']/)?.[1];
+    const definition = raw.match(/field\s*=\s*([\w.]+)\(/);
+    if (!model || !definition || created.has(model)) continue;
+    const fieldArgs = callBody(raw, definition.index + definition[0].length - 1);
+    if (/ManyToManyField|GeneratedField/.test(definition[1])) continue;
+    if (/\bnull\s*=\s*True\b/.test(fieldArgs) || /\bdb_default\s*=/.test(fieldArgs)) continue;
+    report(file, lineOf(text, m.index), 'P11', 'error', `New column ${model}.${field} is NOT NULL without a database default: the previous image cannot insert rows any more. Add db_default= (default= is only in Python) or null=True.`);
+  }
+}
+
 function checkTypeScript(file, text) {
   const code = blankOut(text, 'ts');
   checkItalianNames(file, code);
@@ -308,7 +349,10 @@ for (const file of files) {
   const text = readFileSync(path.join(root, file), 'utf8');
   if (SCRIPT.test(file)) checkTranslationScript(file, text);
   else if (file.endsWith('.xlf')) checkXliff(file, text);
-  else if (file.endsWith('.py')) checkPython(file, text);
+  else if (file.endsWith('.py')) {
+    checkPython(file, text);
+    checkMigration(file, text);
+  }
   else if (file.endsWith('.ts')) checkTypeScript(file, text);
   else if (file.endsWith('.html')) checkHtml(file, text);
   else checkStyles(file, text);

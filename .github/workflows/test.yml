@@ -41,7 +41,9 @@ jobs:
           ruff format --check --config templates/django/ruff.toml templates/django/settings_test.py
       - name: Entrypoint template syntax
         if: runner.os == 'Linux'
-        run: sh -n templates/django/docker-entrypoint.sh
+        run: |
+          sh -n templates/django/docker-entrypoint.sh
+          bash -n templates/server/update-site.sh
       - name: Hook tests
         run: node --test tests/hooks.test.mjs
       - name: Icon generator

@@ -1,0 +1,36 @@
+# Compose file of one FMC site on the server (fmc-standards rules P02, P05, P07, P13).
+# Model in fmc-standards/templates/server/; it lives in $SITES_DIR/<site>/compose.yml.
+#
+# Only the backend runs here. The frontend image is not a service: update-site.sh runs it once to
+# copy its files into www/frontend (P03), which shared-nginx serves.
+#
+# The variables come from image.env, written by update-site.sh (SITE, REGISTRY, IMAGE_TAG): the image
+# is always named by its own tag, never "latest" (P05). Start it only through update-site.sh, or by
+# hand with the same env file:
+#   docker compose -f compose.yml --env-file image.env up -d backend
+services:
+  backend:
+    image: "${REGISTRY}/${SITE}-backend:${IMAGE_TAG:?IMAGE_TAG missing, start it with update-site.sh}"
+    container_name: ${SITE}-backend
+    # Django settings (P07): only on the server, chmod 600, never in the image.
+    env_file: .env
+    # No command: and no entrypoint: the entrypoint of the image runs migrate, createcachetable,
+    # collectstatic, clearsessions and the application server chosen by APP_SERVER (P02, P13).
+    restart: unless-stopped
+    volumes:
+      # Written by collectstatic and by the uploads; served by shared-nginx as /var/www/<site>/.
+      - ./www/static:/app/staticfiles
+      - ./www/media:/app/media
+    networks:
+      # shared-nginx, shared-postgres and the shared services (shared-photon) are on this network.
+      - app_net
+    # Keeps a few days of logs without filling the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  app_net:
+    external: true

@@ -8,6 +8,9 @@
 //        its own IP), log_format without $request, $request_uri, $args, $query_string, $http_referer.
 //   P02  django/Dockerfile: the last stage runs as a non-root USER.
 //   P07  django/.dockerignore and angular/.dockerignore exclude .env.
+//   P05  both Dockerfiles label the image with its commit (org.opencontainers.image.revision); no
+//        "latest" tag in the workflows and compose files of the repository.
+//   P03  the frontend image empties /output before copying its files.
 //   D08  manage.py check --deploy --fail-level WARNING with the production settings and a fake
 //        .env built from django/.env.example (the real .env is never read).
 //
@@ -74,6 +77,61 @@ function checkDockerfile() {
     report(shown, lastFrom + 1, 'P02', 'error', 'The last stage has no USER: the backend would run as root.');
   } else if (/^(root|0)(:.*)?$/.test(last.m[1])) {
     report(shown, last.i + 1, 'P02', 'error', `The last stage runs as ${last.m[1]}: use a non-root user.`);
+  }
+}
+
+// --- P05: commit label, no "latest" -------------------------------------------------------------
+/** The lines of the last stage of a Dockerfile, with their line numbers. */
+function lastStage(text) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findLastIndex((l) => /^\s*FROM\s/i.test(l));
+  return lines.map((l, i) => ({ l, n: i + 1 })).slice(Math.max(start, 0));
+}
+
+function checkRevisionLabel() {
+  for (const side of ['django', 'angular']) {
+    const text = readText(path.join(root, side, 'Dockerfile'));
+    if (text === null) continue;
+    const stage = lastStage(text);
+    if (!stage.some(({ l }) => /^\s*LABEL\s.*org\.opencontainers\.image\.revision\s*=/i.test(l))) {
+      report(`${side}/Dockerfile`, stage[0]?.n || 1, 'P05', 'error', 'The last stage has no LABEL org.opencontainers.image.revision=$REVISION: the image would not say which commit it comes from (ARG REVISION, passed by the release workflow).');
+    }
+  }
+}
+
+/** Workflows and compose files of the repository: images only by their own tag. */
+function checkNoLatest() {
+  const files = [];
+  const workflows = path.join(root, '.github', 'workflows');
+  if (existsSync(workflows)) for (const f of readdirSync(workflows)) if (/\.ya?ml$/i.test(f)) files.push(path.join('.github', 'workflows', f));
+  const walkCompose = (dir, depth) => {
+    if (depth > 3 || !existsSync(path.join(root, dir))) return;
+    for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      if (entry.isDirectory() && !['node_modules', '.git', '.venv', 'venv', 'dist', '.angular'].includes(entry.name)) walkCompose(path.join(dir, entry.name), depth + 1);
+      else if (entry.isFile() && /^(docker-)?compose[^/]*\.ya?ml$/i.test(entry.name)) files.push(path.join(dir, entry.name));
+    }
+  };
+  walkCompose('.', 0);
+  for (const file of files) {
+    const text = readText(path.join(root, file));
+    const shown = file.split(path.sep).join('/').replace(/^\.\//, '');
+    for (const m of text.matchAll(/^[^#\n]*?[\w./-]+:latest\b/gm)) {
+      // runs-on: ubuntu-latest is a runner, not an image.
+      if (/runs-on\s*:/.test(m[0])) continue;
+      report(shown, lineOf(text, m.index), 'P05', 'error', 'Image with the "latest" tag: images are built, published and used only by their own tag (YYYY-MM-DD-HHMM-<hash>).');
+    }
+  }
+}
+
+// --- P03: frontend copy without leftovers ---------------------------------------------------------
+function checkFrontendCopy() {
+  const text = readText(path.join(root, 'angular', 'Dockerfile'));
+  if (text === null) return;
+  const stage = lastStage(text);
+  const cmd = stage.filter(({ l }) => /^\s*(CMD|ENTRYPOINT)\s/i.test(l)).at(-1);
+  if (!cmd || !/\/output/.test(cmd.l)) return;
+  if (!/(find\s+\/output\b[^"\]]*-delete|rm\s+-r?f?r?\s+\/output\/)/.test(cmd.l)) {
+    report('angular/Dockerfile', cmd.n, 'P03', 'error', 'The frontend copies into /output without emptying it first: files of another version stay there. Start the command with "find /output -mindepth 1 -delete &&".');
   }
 }
 
@@ -183,6 +241,9 @@ function checkDeploy() {
 checkNginx();
 checkDockerfile();
 checkDockerignore();
+checkRevisionLabel();
+checkNoLatest();
+checkFrontendCopy();
 checkDeploy();
 
 const errors = findings.filter((f) => f.level === 'error').length;
