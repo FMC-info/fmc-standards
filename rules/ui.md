@@ -21,6 +21,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 ## Form: `shared/ui/meta-form/`
 - Campi generati dai metadati `OPTIONS` di DRF: tipo, obbligatorietà, choices, etichette tradotte. Il form segue il modello Django e non si riscrive nel frontend. (U04)
 - Select a cascata con `dependencies`; gli errori del server si mostrano sul campo che li ha causati.
+- **Form lunghi divisi in gruppi per tipo** (dati generali, contatti, indirizzo, orari, social...), dichiarati dal backend nei metadati `OPTIONS` (gruppo di ogni campo, titolo e ordine dei gruppi): il form li mostra come sezioni, senza elenchi di campi scritti nel frontend. (U23)
 - Sezioni con titolo e nota, spazio in una sezione per contenuto della pagina (es. righe annidate), campo attivo solo se un altro è valorizzato (`enableWhen`), FK con ricerca scrivibile al posto della tendina (`autocomplete`), campo indirizzo con suggerimenti (`addressSearch`, I07). (UI62, UI63)
 
 ## Caricamento di immagini e file
@@ -33,7 +34,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - Una finestra aperta da un'altra resta sopra; alla chiusura il focus torna alla prima. (UI68)
 
 ## Pagine con sezioni
-- Una pagina divisa in sezioni usa le schede attaccate al contenuto (`tabs-lift` di DaisyUI) o un menu orizzontale, dal componente di `@fmc/ui`; mai schede scollegate in alto, lontane dal contenuto che cambiano. Sul telefono le schede scorrono di lato, mai un select: un select che cambia pagina appena si sceglie un valore crea problemi di accessibilità e toglie i link veri (apertura in un'altra scheda). (U20)
+- Una pagina divisa in sezioni usa le schede attaccate al contenuto (`tabs-lift` di DaisyUI) o un menu orizzontale, dal componente di `@fmc/ui`; mai schede scollegate in alto, lontane dal contenuto che cambiano. La scheda selezionata ha il colore dai token del brand (`--brand-*`), non il grigio di DaisyUI (S15). Sul telefono le schede scorrono di lato, mai un select: un select che cambia pagina appena si sceglie un valore crea problemi di accessibilità e toglie i link veri (apertura in un'altra scheda). (U20)
 
 ## Area riservata
 - **Uguale in tutti i progetti.** Logo sopra la barra laterale, centrato rispetto a lei, con il link alla homepage del sito; nella barra in alto il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. Impostazioni sta solo nel menu utente, non fra le voci della barra laterale. (U18)
@@ -51,6 +52,9 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 ## Piè di pagina del sito
 - `shared/layout/footer/`, colonne da `site-footer.config.ts` (link interni, contatti, orari); dati aziendali e social dall'API pubblica. (U12)
 - Riga legale sempre presente: ragione sociale, P.IVA, link a privacy e cookie policy di iubenda, pulsante Preferenze cookie (`integrations.md`, I03).
+
+## Orari di apertura
+- **Dati strutturati, mai testo scritto dall'utente.** Si inseriscono come nelle schede di Google Business: per ogni giorno aperto o chiuso, uno o più intervalli con campi ora, «Aperto 24 ore», intervalli che passano la mezzanotte (es. 19:00-02:00), copia degli orari su altri giorni. Il backend rifiuta gli intervalli che si sovrappongono, anche con quelli del giorno prima che passano la mezzanotte. Il testo per le pagine e `openingHoursSpecification` del JSON-LD li genera il software. Componente in `@fmc/ui/form`, validazione in `fmc-django`. (U24)
 
 ## Dati aziendali
 - Una sola fonte: l'app `company` del backend, nel database e modificabile dall'area riservata (ragione sociale, P.IVA, indirizzo, contatti, orari, social). Un'API pubblica li espone; navbar, footer, contatti, pulsante WhatsApp e dati strutturati SEO li leggono da lì. Nel frontend nessun dato aziendale scritto a mano. (U13)

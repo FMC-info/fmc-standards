@@ -12,6 +12,7 @@
 
 ## Prima di scrivere
 - Cerca nella struttura standard (`django.md`, `angular.md`) dove va la cosa e verifica se esiste già, nel progetto o nei pacchetti condivisi. (G05)
+- **Mai chiedere all'utente un dato che il software può ricavare.** Coordinate dal geocoder (Photon, I07) a partire dall'indirizzo; dati per i motori di ricerca (JSON-LD, `openingHours`) generati dagli altri campi; tipo della zona servita (`City`, `Place`) dal geocoder. Nel form restano solo i dati che conosce solo l'utente. (G14)
 
 ## Segreti e ambienti
 - Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. Anche `.claude/settings.local.json` (permessi e cartelle del PC di chi lavora) sta nel `.gitignore`. (G06)
