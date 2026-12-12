@@ -1,6 +1,6 @@
 # Changelog
 
-## Non ancora pubblicato
+## 0.12.0 (2026-12-12)
 
 - S16: testo d'aiuto dei campi sotto il campo fino a 40 caratteri, oltre solo il pallino «?» con il tooltip; lo decide `@fmc/ui` in base al testo nella lingua della pagina.
 
