@@ -1,54 +1,115 @@
 ---
 name: rilascio
-description: Porta in produzione il lavoro di un progetto FMC - verifica e rapporto dei rischi sul ramo, unione su main solo se verificato, prova delle migrazioni, tag release-*, build delle immagini, aggiornamento del server e controllo finale. Si ferma al primo passo che non torna.
+description: Porta in produzione il lavoro di un progetto FMC, in due modi - "immagini" (verifica e rapporto dei rischi, chiusura della standardizzazione, unione su main, tag release-*, build e controllo del registro) e "server" (elenco delle operazioni, prova generale, prova delle migrazioni sulla copia, aggiornamento con update-site.sh, controllo finale, riga In produzione). Senza argomento fa i due di fila. Si ferma al primo passo che non torna.
 disable-model-invocation: true
 ---
 
-# /fmc:rilascio
+# /fmc:rilascio [immagini | server]
 
-Regole: `.claude/standards/production.md` (P06-P11). Nessun passo verso il server, il registro o i tag parte senza un sì esplicito dell'utente (H06), e mai in modo autonomo (Q08). Al primo passo che non torna ti fermi e lo dici.
+Regole: `.claude/standards/production.md` (P05-P12) e Q07, Q24, Q26 di `workflow.md`. Nessun passo verso il server, il registro o i tag parte senza un sì esplicito dell'utente (H06), e mai in modo autonomo (Q08). Al primo passo che non torna ti fermi e lo dici.
 
-## 1. Punto di partenza
-- Prima di ogni push, unione su `main` o rilascio leggi la sezione **In attesa** di `HANDOFF.md`: se c'è un fermo che riguarda l'azione, fermati e ricordalo all'utente (Q14). Se l'utente ti dice di aspettare, scrivilo subito lì, con data e motivo.
-- Si parte dal **ramo di lavoro** (o da `main`, se il lavoro è già lì): `git status` pulito, `git fetch`, ramo allineato con il suo remoto e con `main` già dentro (nessun commit di `main` mancante). Se non è così, fermati.
-- Nome del sito e del dominio da `PROGETTO.md`.
-- **Standardizzazione (Q26).** Se `docs/standardizzazione.md` dice `Stato: in corso` e il ramo non è `hotfix/...`, fermati: il rilascio si fa solo dall'ultimo ramo, quando il piano non ha più niente da fare. A quel punto chiedi all'utente se scrivere `Stato: completata`; con il suo sì, committalo nel ramo.
-- **Catena delle verifiche.** Se `HANDOFF.md` ha la verifica di ogni ramo e l'ultima riga `Ultima verifica:` è sul commit di `HEAD` con esito buono, al passo 2 non rilanciare `/fmc:verifica rilascio`: il contenuto è già stato rivisto ramo per ramo. Lancia solo `fmc:release-checker`.
+- **`immagini`**: dal ramo verificato alle immagini nel registro. Il server non cambia.
+- **`server`**: dalle immagini nel registro alla produzione. Si può fare giorni dopo, anche su un server nuovo.
+- **Senza argomento**: `immagini`, poi `server`. Prima di passare al secondo chiedi all'utente se aggiornare adesso il server o fermarsi alle immagini.
 
-## 2. Verifiche prima di `main` (Q24, H07)
+Ogni modo ha la sua chiusura dei documenti (passi I7 e S7).
+
+## Punto di partenza (tutti e due i modi)
+- Leggi la sezione **In attesa** di `HANDOFF.md`: se c'è un fermo che riguarda l'azione, fermati e ricordalo all'utente (Q14). Se l'utente ti dice di aspettare, scrivilo subito lì, con data e motivo.
+- Nome del sito e dominio da `PROGETTO.md`.
+- **Cosa gira in produzione**: la riga `- In produzione: <tag delle immagini> (<commit>), <data>` nei Fatti di `PROGETTO.md` (P05). È la base dei confronti: `release-facts.mjs` la usa da solo. Non usare l'ultimo tag `release-*` né `HANDOFF.md`: dopo un rilascio solo di immagini non coincidono con la produzione.
+- **Se la riga manca** (primo rilascio con queste regole), ricavala dal server. Chiedi all'utente di lanciare questi comandi, che leggono soltanto, e di incollarti l'output:
+  - immagine e commit in uso: `docker inspect --format '{{.Config.Image}} {{ index .Config.Labels "org.opencontainers.image.revision" }}' <sito>-backend`;
+  - migrazioni applicate: `docker exec <sito>-backend python manage.py showmigrations --list` (le righe con `[X]`).
+
+  Il commit viene dall'etichetta `revision` o, senza etichetta, dall'hash nel tag dell'immagine (P05). Se nemmeno il tag lo dice (`latest` di una build fatta sul PC), cerca il commit più recente le cui migrazioni coincidono con quelle applicate e mostralo come ipotesi da confermare. Con il sì dell'utente scrivi la riga in `PROGETTO.md`. Una migrazione applicata in produzione che il codice non ha più, o una del codice già applicata ma diversa, ferma il rilascio.
+- **File del server** (solo per i server già esistenti, la prima volta): chiedi all'utente di incollare `update-site.sh` e il `compose.yml` del sito e confrontali con i modelli `${CLAUDE_PLUGIN_ROOT}/templates/server/`: tag con l'hash (P05), niente `latest`, niente `command:` né `entrypoint:` nel compose (P02), copie per il ritorno indietro, attesa durante `migrate`, controllo della salute che regge un 404 (P10, P11). Le differenze vanno in `docs/prossimo-rilascio.md`. Un server nuovo nasce dai modelli e non serve confronto.
+
+## Modo `immagini`
+
+### I1. Ramo e standardizzazione
+- Si parte dal **ramo di lavoro** (o da `main`, se il lavoro è già lì): `git status` pulito, `git fetch`, ramo allineato con il suo remoto e con `main` già dentro. Se non è così, fermati.
+- **Standardizzazione (Q26).** Se `docs/standardizzazione.md` dice `Stato: in corso` e il ramo non è `hotfix/...`: il rilascio si fa solo dall'ultimo ramo della fila, quando il piano non ha più niente da fare. Chiedi all'utente se la standardizzazione è finita; con il suo sì fai **la chiusura** (passo I7, parte Q26) qui, sull'ultimo ramo, **prima** delle verifiche: porta in `docs/lavori-futuri.md` le fasi non fatte, togli `docs/standardizzazione.md` e il resto, mostra il diff e committa con `/fmc:commit`.
+- **Catena delle verifiche.** Se `HANDOFF.md` ha la verifica di ogni ramo e l'ultima riga `Ultima verifica:` è sul commit di `HEAD` (o sul commit prima della chiusura, con dopo solo i commit della chiusura), al passo I2 non rilanciare `/fmc:verifica rilascio` su tutto: verifica solo i commit della chiusura (`/fmc:verifica <commit verificato>`), poi lancia `fmc:release-checker`.
+
+### I2. Verifiche prima di `main` (Q24, H07)
 `main` non riceve niente che non sia stato verificato. In parallelo, sul ramo così com'è:
-- `fmc:release-checker` (migrazioni, `.env`, servizi, dipendenze, CI), su tutto ciò che va in produzione dall'ultimo tag `release-*`;
-- `/fmc:verifica rilascio`: check-rules, test, configurazione di produzione (check-production, dentro `fmc-check`) e un revisore per ogni area toccata dall'ultimo rilascio. Scrive in `HANDOFF.md` la riga `Ultima verifica:` che il guard controlla prima dell'unione.
+- `fmc:release-checker`: tutto ciò che andrà in produzione da ciò che gira adesso (riga `In produzione:`), con migrazioni, `.env`, servizi, dipendenze e CI;
+- `/fmc:verifica rilascio`: check-rules (compreso P11 sulle migrazioni nuove), test, configurazione di produzione (check-production, dentro `fmc-check`) e un revisore per ogni area toccata. Scrive in `HANDOFF.md` la riga `Ultima verifica:` che il guard controlla prima dell'unione.
 
-Mostra all'utente i due rapporti così come sono. **Se `/fmc:verifica` riporta errori o problemi gravi non pianificati, il rilascio si ferma qui**: proponi le correzioni con `/fmc:task` e rilancia `/fmc:rilascio` dopo. Gli avvisi li mostri e chiedi se procedere.
-- `NON PRONTO`: fermati e proponi le correzioni (con `/fmc:task`).
-- Variabili `.env` nuove: chiedi all'utente di aggiungerle al `.env` del server e aspetta la sua conferma.
-- Operazioni a mano di `docs/prossimo-rilascio.md` (dal rapporto): per ognuna di' all'utente cosa fare e quando (prima o dopo l'aggiornamento del server) e aspetta la sua conferma; segna nel file quelle fatte.
-- Migrazioni irreversibili (dal rapporto): partono da sole all'avvio dell'immagine. Prima del tag l'utente fa il backup del database di produzione e te lo conferma; senza conferma il rilascio si ferma.
-- Servizi aggiuntivi da installare, aggiornare o togliere (P12, dal rapporto): per ognuno scrivi all'utente il comando `deploy/services/<servizio>/install.sh` da lanciare sul server **prima** del rilascio e aspetta che ti confermi che il servizio risponde. Quelli `da togliere` si tolgono dopo il passo 7.
-- Attendi l'approvazione esplicita del rapporto.
+Mostra all'utente i due rapporti così come sono. **Con errori o problemi gravi non pianificati il rilascio si ferma qui**: proponi le correzioni con `/fmc:task` e rilancia `/fmc:rilascio` dopo. Gli avvisi li mostri e chiedi se procedere. `NON PRONTO`: fermati e proponi le correzioni.
 
-## 2b. Unione su `main`
-Solo dopo l'approvazione, e se il lavoro non è già su `main`: unione del ramo in `main` e push. Il guard la accetta solo se il contenuto è quello verificato al passo 2; se nel frattempo è cambiato qualcosa, rifai la verifica. Poi aspetta che la CI di `main` sia verde (`gh run watch` o `gh run list --branch main --limit 3`): con la CI rossa niente tag.
+Le operazioni sul server che il rapporto trova (variabili `.env` nuove, servizi, migrazioni irreversibili, file nginx, voci di `docs/prossimo-rilascio.md`) **non si fanno qui**: vanno in `docs/prossimo-rilascio.md`, nelle quattro sezioni di Q07, e le esegue il modo `server`. Attendi l'approvazione esplicita del rapporto.
 
-## 3. Prova delle migrazioni sui dati di produzione (P08)
-Se il rilascio contiene migrazioni, la prova si fa sul server, su una copia temporanea del database del sito. Finché lo script non esiste, chiedi all'utente di farla a mano e aspetta l'esito. Senza migrazioni, dillo e passa oltre.
+### I3. Unione su `main`
+Solo dopo l'approvazione, e se il lavoro non è già su `main`: unione del ramo in `main` e push. Il guard la accetta solo se il contenuto è quello verificato al passo I2; se nel frattempo è cambiato qualcosa, rifai la verifica. Poi aspetta che la CI di `main` sia verde (`gh run watch` o `gh run list --branch main --limit 3`), compreso il job `docker` che costruisce le immagini senza pubblicarle: con la CI rossa niente tag.
 
-## 4. Tag e note di rilascio (P06)
-- Nome: `release-AAAA-MM-GG-HHMM` con data e ora attuali (es. `release-2026-12-01-1530`).
-- Note: dal rapporto del passo 2, raggruppate per argomento, in italiano.
+### I4. Primo rilascio con il workflow delle immagini
+Se `.github/workflows/release.yml` non ha mai girato (`gh run list --workflow release.yml --limit 1` vuoto), è il primo: dillo all'utente e, prima del tag, controlla con lui:
+- il workflow è quello del modello `${CLAUDE_PLUGIN_ROOT}/templates/github/release.yml` (tag delle immagini dal tag `release-*`, etichetta `revision`, niente `latest`, controllo del permesso su tutti i pacchetti);
+- i due Dockerfile hanno `ARG REVISION` e `LABEL org.opencontainers.image.revision=$REVISION` (check-production lo dice);
+- **permesso di scrittura sul registro, per ogni pacchetto**: un pacchetto pubblicato prima dal PC accetta il token del workflow solo se concede Write al repository. Per `<sito>-backend` e per `<sito>-frontend`: su GitHub il pacchetto, Package settings, Manage Actions access, aggiungi il repository e porta il ruolo da Read a Write. L'utente ti conferma tutti e due;
+- per leggere il registro dal PC `gh` vuole `read:packages`: `gh auth refresh -s read:packages` (uguale su Windows e su Linux).
+
+### I5. Tag e note di rilascio (P06)
+- Nome: `release-AAAA-MM-GG-HHMM` con data e ora attuali (es. `release-2026-12-01-1530`). Il tag delle immagini sarà `AAAA-MM-GG-HHMM-<hash>`, ricavato da questo (P05).
+- Note: dal rapporto del passo I2, raggruppate per argomento, in italiano.
 - Mostra nome e note e, dopo il sì, crea il tag annotato e invialo: `git tag -a <nome> -m "<note>"`, poi `git push origin <nome>`. L'hook chiede conferma: è voluto.
 
-## 5. Immagini
-Segui la build di GitHub Actions (`gh run watch` o `gh run list --limit 3`) fino all'esito. Se fallisce, riporta il passo e l'errore essenziale e fermati: il tag resta, la produzione non è toccata. Annota il tag delle immagini (P05) e quello del rilascio precedente, che serve per tornare indietro.
+### I6. Immagini nel registro
+- Segui la build (`gh run watch` o `gh run list --workflow release.yml --limit 3`) fino all'esito. Se fallisce, riporta il passo e l'errore essenziale e fermati: il tag resta, la produzione non è toccata. Con un errore di permesso (passo «Check the write permission») ripeti il passo I4 per il pacchetto indicato e rilancia il workflow dallo stesso tag (`gh run rerun <id>`): il tag delle immagini resta lo stesso.
+- Controlla che nel registro ci siano **tutte e due** le immagini con il tag atteso: `gh api /orgs/<org>/packages/container/<sito>-backend/versions --jq '.[0].metadata.container.tags'` e lo stesso per `<sito>-frontend` (serve `read:packages`).
 
-## 6. Aggiornamento del server (P09)
-Per ora lo fa l'utente a mano. Scrivigli il comando esatto da lanciare su FMCprod01 (`update-site.sh` con il sito e il tag dell'immagine) e ricordagli che lo script fa il backup del database prima di `migrate`. Attendi che ti dica che ha finito e incolli l'output.
+### I7. Chiusura del modo `immagini`
+- `HANDOFF.md`: data, tag del rilascio, tag delle immagini, cosa contiene; se il server non è aggiornato, la nota «produzione ancora a `<riga In produzione:>`, aggiornamento del server in `docs/prossimo-rilascio.md`».
+- `docs/prossimo-rilascio.md`: in cima il tag delle immagini da installare e l'elenco del passo I2.
+- **Pulizia dei documenti (Q07)**: storico di `HANDOFF.md` in `docs/HISTORY.md`, documenti di lavoro i cui problemi sono corretti (es. `docs/problemi-regole.md`), note temporanee superate di `PROGETTO.md`; elenca all'utente cartelle vuote e file non più usati.
+- **Chiusura della standardizzazione (Q26)**, se non è già stata fatta al passo I1: prima le fasi del piano non ancora fatte in `docs/lavori-futuri.md` (con il motivo e la regola), poi togli `docs/standardizzazione.md`, le righe dei rami e della catena delle verifiche da `HANDOFF.md` (resta `Ultima verifica:`), le deroghe a tempo scadute da `PROGETTO.md`, i commenti con numeri di fase o rami `std/` dal codice, i documenti di lavoro; scrivi in `HANDOFF.md` la riga `Standardizzazione completata: fmc-standards <versione>, rilascio <tag>, <data>` e in `docs/HISTORY.md` un riassunto di poche righe. Elenca i rami `std/*` già uniti e, con il sì dell'utente, cancellali in locale e su GitHub.
+- Mostra le dimensioni prima e dopo e il diff, poi proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.
 
-## 7. Controllo finale (P10)
-- `https://<dominio>/api/health/` deve rispondere `200` con `{"status": "ok"}`.
+## Modo `server`
+
+### S1. Cosa si installa
+- Tag delle immagini da installare: da `docs/prossimo-rilascio.md` o dall'utente. Le immagini devono essere nel registro (passo I6).
+- Se dall'ultimo rapporto sono uscite altre immagini, o la riga `In produzione:` è cambiata, rifai il rapporto dei rischi con `fmc:release-checker` (da ciò che gira adesso) e aggiorna l'elenco.
+
+### S2. Elenco unico delle operazioni (Q07)
+Mostra all'utente `docs/prossimo-rilascio.md` **intero e in ordine**, nelle quattro sezioni:
+1. **Senza fermare il sito**: letture sul server, query in sola lettura, servizi da installare prima (P12: `install.sh` del servizio, o per un servizio condiviso gli script di fmc-standards), variabili `.env` nuove (le chiavi vecchie restano fino al rilascio dopo: le legge l'immagine precedente);
+2. **Prima dell'aggiornamento**: prova generale (S3), prova delle migrazioni sulla copia (S4), conferme che servono (backup fuori dal server per le migrazioni irreversibili);
+3. **Durante l'aggiornamento**: il comando `update-site.sh` con i file nginx, se sono cambiati (S5);
+4. **Dopo l'aggiornamento**: controlli, servizi da togliere, chiavi `.env` da togliere al rilascio dopo.
+
+Chiedi una conferma per sezione, non per voce, e segna nel file le voci fatte.
+
+### S3. Prova generale in locale (P08, X22)
+Se sul PC c'è Docker, proponi la prova generale con dati finti, prima di toccare il server:
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/rehearsal.mjs" --old <tag in produzione> --new <tag nuovo> --path /it/ --path /en/`
+
+(uguale su Windows e su Linux; dalla radice del progetto; immagini private: prima `docker login ghcr.io` con un token `read:packages`). Con `--env CHIAVE=valore` le chiavi che le impostazioni richiedono senza default nel `.env.example`; con `--data <fixture>` dati finti. Riporta le righe `PASS`/`FAIL` e la riga finale. Un `FAIL` su «NOT NULL column without a database default» vuol dire che l'immagine precedente non potrebbe più inserire righe: il ritorno indietro non sarebbe sicuro (P11). Dillo e chiedi se correggere prima (`db_default` in un rilascio nuovo) o procedere sapendolo. Senza Docker dillo e passa oltre.
+
+### S4. Prova delle migrazioni sulla copia del database (P08)
+Se il rilascio contiene migrazioni: scrivi all'utente il comando, a sito acceso, e aspetta l'esito con il tempo impiegato:
+
+`~/sites/update-site.sh <sito> <tag> --test-migrations`
+
+Con la prova fallita il rilascio si ferma: produzione non toccata. Senza migrazioni, dillo e passa oltre.
+
+### S5. Aggiornamento (P09)
+Lo fa l'utente. Scrivigli il comando, con i file nginx solo se `NGINX.CONF` o i suoi snippet sono cambiati da ciò che gira (dal rapporto):
+
+`~/sites/update-site.sh <sito> <tag> [--nginx <NGINX.CONF copiato sul server>] [--snippet <snippet>]...`
+
+Lo script scarica le immagini, tiene le copie per il ritorno indietro (immagine, compose, nginx, file del frontend), copia i file nginx e li prova con `nginx -t`, ferma il backend, fa il backup, avvia l'immagine nuova (che esegue `migrate`), scambia i file del frontend e ricarica nginx insieme. Su un server che non usa ancora il modello, scrivi i passi equivalenti a mano nello stesso ordine. Attendi che l'utente ti incolli l'output.
+
+### S6. Controllo finale (P10)
+- L'output dice `health check: /api/health/ answers 200` e la riga `In produzione: ...`.
 - La home del sito e la pagina di login dell'area riservata rispondono, nelle due lingue.
-- Se qualcosa non va: riporta cosa non risponde e prepara il comando per tornare all'immagine precedente (P11). Il backup del database si ripristina solo se tornare all'immagine precedente non basta, e solo su richiesta dell'utente.
+- Se qualcosa non va: riporta cosa non risponde e scrivi il comando del ritorno indietro (P11): `~/sites/update-site.sh <sito> --rollback`. Il backup del database si ripristina solo se tornare indietro non basta, e solo su richiesta dell'utente.
 
-## 8. Chiusura e pulizia
-Aggiorna `HANDOFF.md` (data, tag del rilascio, cosa è andato in produzione, eventuali passi fatti a mano) e lo **stato in produzione** della tabella Servizi di `PROGETTO.md`: `installato <immagine:versione> il <data>` per ogni servizio installato o aggiornato, riga cancellata per ogni servizio tolto. Poi **pulisci i documenti** (Q07 di `workflow.md`): sposta in `docs/HISTORY.md` lo storico di `HANDOFF.md` (restano In corso, In attesa, questo rilascio, `Ultima verifica:`) e le voci fatte di `docs/prossimo-rilascio.md` (togli il file se resta vuoto), togli da `docs/standardizzazione.md` le fasi finite con questo rilascio, così resta solo quello che manca (il dettaglio va nello storico), togli da `PROGETTO.md` le note temporanee superate, togli i documenti di lavoro i cui problemi sono corretti (es. `docs/problemi-regole.md`) ed elenca all'utente cartelle vuote e file non più usati. Se questo rilascio porta in produzione la fine di una standardizzazione (`docs/standardizzazione.md` con `Stato: completata`), fai anche la **chiusura della standardizzazione** (Q26 di `workflow.md`): togli `docs/standardizzazione.md`, le righe dei rami e della catena delle verifiche da `HANDOFF.md` (resta `Ultima verifica:`), le deroghe a tempo ormai scadute da `PROGETTO.md`, i commenti con numeri di fase o rami `std/` dal codice, i documenti di lavoro; scrivi in `HANDOFF.md` la riga `Standardizzazione completata: fmc-standards <versione>, rilascio <tag>, <data>` e in `docs/HISTORY.md` un riassunto di poche righe. Elenca i rami `std/*` già uniti e, con il sì dell'utente, cancellali in locale e su GitHub. Mostra le dimensioni prima e dopo e il diff. Poi proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.
+### S7. Chiusura del modo `server`
+- **`PROGETTO.md`**: la riga `- In produzione: <tag> (<commit>), <data>` (dall'output dello script, o dopo un ritorno indietro con il tag precedente); lo **stato in produzione** della tabella Servizi (`installato <immagine:versione> il <data>`, righe dei servizi tolti cancellate).
+- `HANDOFF.md`: data, tag installato, passi fatti a mano; via la nota «produzione ancora a...».
+- `docs/prossimo-rilascio.md`: le voci fatte nello storico (`docs/HISTORY.md`); restano solo quelle «al rilascio dopo»; il file si toglie se resta vuoto.
+- Mostra il diff e proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.

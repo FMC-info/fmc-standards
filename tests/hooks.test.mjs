@@ -315,7 +315,7 @@ function fakeChecksProject({ djangoFails = false, lintFails = false, noTests = f
       '    print("No changes detected")',
       'elif cmd == "test":',
       ...(noTests ? ['    print("Ran 0 tests in 0.000s")', '    print()', '    print("NO TESTS RAN")', '    sys.exit(0)'] : []),
-      '    if os.environ.get("FMC_FAKE_FAIL"):',
+      '    if os.environ.get("FMC_FAKE_FAIL") or os.environ.get("DB_ENGINE") == "postgres":',
       '        print("FAIL: test_total (crm.tests.QuoteTests)")',
       '        print("AssertionError: 10 != 12")',
       '        print("Ran 3 tests in 0.1s")',
@@ -467,7 +467,8 @@ const goodNginx = [
   '}',
   '',
 ].join('\n');
-const goodDockerfile = 'FROM python:3.14-slim AS build\nRUN pip wheel .\nFROM python:3.14-slim\nRUN useradd app\nUSER app\n';
+const goodDockerfile = 'FROM python:3.14-slim AS build\nRUN pip wheel .\nFROM python:3.14-slim\nARG REVISION\nLABEL org.opencontainers.image.revision=$REVISION\nRUN useradd app\nUSER app\n';
+const goodFrontendDockerfile = 'FROM node:24 AS builder\nRUN npm ci\nFROM alpine:3.24\nARG REVISION\nLABEL org.opencontainers.image.revision=$REVISION\nCOPY --from=builder /app/dist /frontend\nCMD ["sh", "-c", "find /output -mindepth 1 -delete && cp -r /frontend/. /output/"]\n';
 
 test('check-production accepts a correct production configuration (X18)', () => {
   const root = makeProject({
@@ -475,8 +476,10 @@ test('check-production accepts a correct production configuration (X18)', () => 
     'django/manage.py': '',
     'django/Dockerfile': goodDockerfile,
     'django/.dockerignore': '__pycache__/\n.env\n',
-    'angular/Dockerfile': 'FROM node:24\n',
+    'angular/Dockerfile': goodFrontendDockerfile,
     'angular/.dockerignore': 'node_modules/\n**/*.env\n',
+    '.github/workflows/ci.yml': 'jobs:\n  test:\n    runs-on: ubuntu-latest\n',
+    'deploy/compose.yml': 'services:\n  site-backend:\n    image: ghcr.io/fmc-info/site-backend:${IMAGE_TAG}\n',
   });
   const { status, report } = checkProduction(root, ['--no-deploy-check']);
   assert.equal(status, 0, JSON.stringify(report));
@@ -501,6 +504,8 @@ test('check-production finds the forbidden nginx variables, a root backend and a
   const found = report.findings.map((f) => `${f.rule}:${f.file}:${f.line}:${f.message.split(' ').slice(0, 3).join(' ')}`).sort();
   assert.deepEqual(found, [
     'P02:django/Dockerfile:3:The last stage',
+    'P05:angular/Dockerfile:1:The last stage',
+    'P05:django/Dockerfile:3:The last stage',
     'P07:angular/.dockerignore:1:Missing: without it',
     'P07:django/.dockerignore:1:It does not',
     'P14:nginx.conf:1:log_format writes $args:',
@@ -508,6 +513,21 @@ test('check-production finds the forbidden nginx variables, a root backend and a
     'P14:nginx.conf:1:log_format writes $request:',
     'P14:nginx.conf:3:X-Forwarded-For from $proxy_add_x_forwarded_for:',
   ]);
+});
+
+test('check-production finds latest images and a frontend copy that leaves old files (P05, P03)', () => {
+  const root = makeProject({
+    'django/Dockerfile': goodDockerfile,
+    'django/.dockerignore': '.env\n',
+    'angular/Dockerfile': goodFrontendDockerfile.replace('find /output -mindepth 1 -delete && ', ''),
+    'angular/.dockerignore': '.env\n',
+    '.github/workflows/release.yml': 'jobs:\n  images:\n    runs-on: ubuntu-latest\n    steps:\n      # never :latest in a comment counts\n      - run: docker push ghcr.io/fmc-info/site-backend:latest\n',
+    'compose.yml': 'services:\n  site-frontend:\n    image: ghcr.io/fmc-info/site-frontend:latest\n',
+  });
+  const { status, report } = checkProduction(root, ['--no-deploy-check']);
+  assert.equal(status, 1);
+  const found = report.findings.map((f) => `${f.rule}:${f.file}:${f.line}`).sort();
+  assert.deepEqual(found, ['P03:angular/Dockerfile:7', 'P05:.github/workflows/release.yml:6', 'P05:compose.yml:3']);
 });
 
 test('check-production runs check --deploy with a fake .env from .env.example, never the real one (X18)', () => {
@@ -622,6 +642,45 @@ test('release-facts lists what changed since the last release and flags the risk
   assert.deepEqual(report.services[0].missingFiles, ['deploy/services/photon/']);
   // gh may be missing where the tests run: the report says so instead of failing.
   assert.equal(typeof report.ci.available, 'boolean');
+});
+
+test('release-facts starts from what runs in production and reads shared services by their short name (P05, P12)', () => {
+  const progetto = (production) => [
+    '# P', '', '## Fatti', '- PostgreSQL in produzione: 17', production, '', '## Servizi',
+    '| Servizio | Immagine e versione | A cosa serve | Istanza | Stato in produzione |',
+    '|---|---|---|---|---|',
+    '| Photon (ricerca di indirizzi su dati OpenStreetMap) | rtuszik/photon-docker:1.3.0 | indirizzi | condivisa (shared-photon) | installato rtuszik/photon-docker:1.3.0 il 2026-12-01 |',
+    '| Meilisearch (ricerca) | getmeili/meilisearch:1.12 | ricerca | del sito | da installare |',
+    '', '## Scelte', '',
+  ].join('\n');
+  const root = makeProject({ 'PROGETTO.md': progetto('- In produzione: nessuna immagine'), 'a.txt': '1\n' });
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...a], { cwd: root, encoding: 'utf8' });
+  const production = git('rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(path.join(root, 'a.txt'), '2\n');
+  git('commit', '-q', '-am', 'Released only to the registry');
+  git('tag', 'release-2026-12-12-1801');
+  writeFileSync(path.join(root, 'a.txt'), '3\n');
+  git('commit', '-q', '-am', 'After the tag');
+  const facts = () => JSON.parse(spawnSync(process.execPath, [path.join(scripts, 'release-facts.mjs'), '--json'], { cwd: root, encoding: 'utf8' }).stdout);
+
+  // Without the line, the last tag: what was only published to the registry would be skipped.
+  let report = facts();
+  assert.equal(report.since, 'release-2026-12-12-1801');
+  assert.match(report.sinceSource, /last release-\* tag/);
+  // With the line, what runs in production, even if a later tag exists.
+  writeFileSync(path.join(root, 'PROGETTO.md'), progetto(`- In produzione: 2026-10-17-1646-${production.slice(0, 7)} (${production.slice(0, 7)}), 2026-10-17`));
+  report = facts();
+  assert.equal(report.since, production.slice(0, 7));
+  assert.match(report.sinceSource, /^production/);
+  assert.deepEqual(report.commits.map((c) => c.split(' ').slice(1).join(' ')), ['After the tag', 'Released only to the registry']);
+
+  const [photon, search] = report.services;
+  assert.equal(photon.shared, true);
+  assert.deepEqual(photon.missingFiles, []);
+  assert.match(photon.action, /installed at the declared version/);
+  assert.equal(search.shared, false);
+  assert.deepEqual(search.missingFiles, ['deploy/services/meilisearch/']);
+  assert.equal(search.action, 'install before the release');
 });
 
 // --- diff-areas.mjs ----------------------------------------------------------------
@@ -1063,6 +1122,28 @@ test('shell-guard blocks cd and variables in front of a command in a standardize
   assert.equal(shell(plain, 'cd django && python manage.py test').status, 0);
 });
 
+test('shell-guard blocks checks piped into a filter, which hides their exit code (G15)', () => {
+  const root = makeProject();
+  for (const command of [
+    'node /p/scripts/fmc-check.mjs --no-audit | tail -5',
+    'python /p/django/manage.py test /p/django --settings=config.settings.test 2>&1 | grep FAIL',
+    'npm --prefix /p/angular test | head',
+    'node /p/.claude/standards/check-rules.mjs --all | grep ERROR',
+  ]) {
+    const res = shell(root, command);
+    assert.equal(res.status, 2, command);
+    assert.match(res.stderr, /exit code/);
+  }
+  for (const command of [
+    'node /p/scripts/fmc-check.mjs --no-audit',
+    'node /p/scripts/fmc-check.mjs || echo failed',
+    'git log --oneline | head -3',
+    'git commit -m "fmc-check.mjs | tail no longer used"',
+  ]) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+});
+
 test('stop-tests applies djangoTestEnv from .claude/fmc.json', () => {
   const root = makeProject({
     'django/manage.py': fakeManage,
@@ -1476,4 +1557,211 @@ test('session-start warns when the project rules are older than the plugin', () 
   const result = runHook('session-start.mjs', {}, root);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /fmc:aggiorna-standard/);
+});
+
+test('check-rules flags new NOT NULL columns without a database default, only in new migrations (P11)', () => {
+  const migration = [
+    'from django.db import migrations, models',
+    '',
+    'class Migration(migrations.Migration):',
+    '    operations = [',
+    '        migrations.CreateModel(name="Badge", fields=[("id", models.BigAutoField(primary_key=True))]),',
+    '        migrations.AddField(model_name="badge", name="label", field=models.CharField(default="", max_length=20)),',
+    '        migrations.AddField(',
+    '            model_name="service",',
+    '            name="highlights",',
+    '            field=models.TextField(blank=True, default=""),',
+    '        ),',
+    '        migrations.AddField(model_name="service", name="order", field=models.PositiveIntegerField(db_default=0, default=0)),',
+    '        migrations.AddField(model_name="service", name="note", field=models.CharField(max_length=50, null=True)),',
+    '        migrations.AddField(model_name="service", name="tags", field=models.ManyToManyField(to="company.tag")),',
+    '        migrations.AddField(model_name="service", name="owner", field=models.ForeignKey(on_delete=models.CASCADE, to="account.user")),',
+    '    ]',
+    '',
+  ].join('\n');
+  const root = makeProject({ 'django/apps/company/migrations/0001_initial.py': '' });
+  write(root, 'django/apps/company/migrations/0007_service_highlights.py', migration);
+  // A model created by another new migration of the same app is new as well.
+  write(root, 'django/apps/company/migrations/0006_profile.py', 'from django.db import migrations, models\n\nclass Migration(migrations.Migration):\n    operations = [migrations.CreateModel(name="Profile", fields=[])]\n');
+  write(root, 'django/apps/company/migrations/0008_profile_year.py', 'from django.db import migrations, models\n\nclass Migration(migrations.Migration):\n    operations = [migrations.AddField(model_name="profile", name="year", field=models.IntegerField(default=2000))]\n');
+  const { status, report } = checkRules(root);
+  assert.equal(status, 1);
+  const p11 = report.findings.filter((f) => f.rule === 'P11');
+  assert.deepEqual(p11.map((f) => f.line), [7, 15]);
+  assert.match(p11[0].message, /service\.highlights .*db_default/);
+  // --all checks the whole project: committed migrations are history, not checked again.
+  const whole = checkRules(root, ['--all']);
+  assert.equal(whole.report.findings.filter((f) => f.rule === 'P11').length, 0);
+});
+
+test('fmc-check --postgres repeats the Django tests on a throwaway PostgreSQL and stops it (X23)', { skip: isWindows && 'the fake docker is a shell script' }, () => {
+  const root = fakeChecksProject();
+  write(root, 'PROGETTO.md', '## Fatti\n- PostgreSQL in produzione: 16\n');
+  // A fake docker: logs every call; "run" prints an id, "port" a local port, exec and stop succeed.
+  const bin = mkdtempSync(path.join(tmpdir(), 'fmc-docker-'));
+  const log = path.join(bin, 'calls.log');
+  write(bin, 'docker', `#!/bin/sh\necho "$*" >> "${log}"\ncase "$1" in\n  run) echo abc123 ;;\n  port) echo 127.0.0.1:55432 ;;\nesac\nexit 0\n`);
+  spawnSync('chmod', ['+x', path.join(bin, 'docker')]);
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const run = (args) => spawnSync(process.execPath, [path.join(scripts, 'fmc-check.mjs'), ...args], { cwd: root, encoding: 'utf8', env });
+
+  // Without the test settings of D55 the step is skipped, and no container starts.
+  let report = JSON.parse(run(['--only', 'backend', '--postgres', '--no-audit', '--json']).stdout);
+  assert.match(report.results.find((r) => r.name === 'Django tests (PostgreSQL)').summary, /config\/settings\/test\.py/);
+  assert.equal(existsSync(log), false);
+
+  write(root, 'django/config/settings/test.py', '# test settings\n');
+  // The fake manage.py fails when DB_ENGINE=postgres: the second run must see it.
+  const res = run(['--only', 'backend', '--postgres', '--no-audit', '--json']);
+  report = JSON.parse(res.stdout);
+  const step = report.results.find((r) => r.name === 'Django tests (PostgreSQL)');
+  assert.equal(step.status, 'FAIL', JSON.stringify(step));
+  assert.equal(res.status, 1);
+  assert.equal(report.results.find((r) => r.name === 'Django tests').status, 'PASS');
+  const calls = readFileSync(log, 'utf8');
+  assert.match(calls, /^run -d --rm .* -p 127\.0\.0\.1::5432 postgres:16$/m);
+  assert.match(calls, /^stop abc123$/m);
+});
+
+// --- templates/server/update-site.sh (P05, P09-P11) --------------------------------------------
+
+/** A fake server: sites folder, fake docker and curl on the PATH, every docker call logged. */
+function fakeServer({ nginxFails = false, healthCode = '200' } = {}) {
+  const home = mkdtempSync(path.join(tmpdir(), 'fmc-server-'));
+  const sites = path.join(home, 'sites');
+  const site = path.join(sites, 'demo');
+  write(site, 'compose.yml', 'services: {}\n');
+  write(site, '.env', 'SECRET_KEY=x\n');
+  spawnSync('chmod', ['600', path.join(site, '.env')]);
+  write(site, 'site.env', 'DOMAIN=demo.example\nDB_NAME=demo\nDB_USER=demo\n');
+  write(site, 'www/frontend/index.html', 'old\n');
+  write(sites, 'shared-nginx/conf.d/demo.conf', 'old conf\n');
+  const bin = path.join(home, 'bin');
+  const log = path.join(home, 'docker.log');
+  write(bin, 'docker', [
+    '#!/bin/bash',
+    `echo "$*" >> "${log}"`,
+    'case "$1 $2" in',
+    `  "exec shared-nginx") [ "$3" = nginx ] && [ "$4" = -t ] && exit ${nginxFails ? 1 : 0}; exit 0 ;;`,
+    '  "exec shared-postgres") echo DUMP; exit 0 ;;',
+    '  "image inspect") echo abcdef1234567890; exit 0 ;;',
+    'esac',
+    'case "$1" in',
+    '  pull) [ -n "$FAIL_PULL" ] && exit 1; exit 0 ;;',
+    '  inspect) echo true ;;',
+    '  run) for a in "$@"; do case "$a" in *:/output) echo new > "${a%:/output}/index.html" ;; esac; done ;;',
+    'esac',
+    'exit 0',
+    '',
+  ].join('\n'));
+  write(bin, 'curl', `#!/bin/bash\necho "${healthCode}"\n`);
+  spawnSync('chmod', ['+x', path.join(bin, 'docker'), path.join(bin, 'curl')]);
+  const script = path.resolve(import.meta.dirname, '..', 'templates', 'server', 'update-site.sh');
+  const run = (args, extraEnv = {}) =>
+    spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, SITES_DIR: sites, HEALTH_TIMEOUT: '3', ...extraEnv } });
+  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8') : '');
+  return { home, sites, site, run, calls };
+}
+
+test('update-site.sh refuses latest and tags without the hash, and touches nothing when an image is missing (P05)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer();
+  for (const tag of ['latest', '2026-12-12-1801']) {
+    const res = server.run(['demo', tag]);
+    assert.equal(res.status, 1, tag);
+    assert.match(res.stderr, /P05/);
+  }
+  const res = server.run(['demo', '2026-12-12-1801-01f270f'], { FAIL_PULL: '1' });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /cannot pull .*nothing touched/);
+  assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'old\n');
+  assert.doesNotMatch(server.calls(), /compose|pg_dump/);
+});
+
+test('update-site.sh updates in order, keeps the copies, and rolls back (P09, P10, P11)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer();
+  write(server.site, 'image.env', 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-10-17-1646-77a8e5b\n');
+  write(server.home, 'NGINX.CONF', 'new conf\n');
+  const res = server.run(['demo', '2026-12-12-1801-01f270f', '--nginx', path.join(server.home, 'NGINX.CONF')]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /In produzione: 2026-12-12-1801-01f270f \(abcdef1\)/);
+  // Order: pull, frontend into a new folder, nginx -t, stop, backup, new backend, reload.
+  const calls = server.calls().split('\n');
+  const at = (re) => calls.findIndex((c) => re.test(c));
+  const order = [/^pull .*demo-backend/, /^run --rm -v .*frontend\.new:\/output/, /^exec shared-nginx nginx -t/, /compose .* stop backend/, /pg_dump/, /compose .* up -d backend/, /nginx -s reload/];
+  const positions = order.map(at);
+  assert.ok(positions.every((p, i) => p >= 0 && (i === 0 || p > positions[i - 1])), positions.join(','));
+  assert.equal(readFileSync(path.join(server.site, 'image.env'), 'utf8'), 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-12-12-1801-01f270f\n');
+  assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'new\n');
+  assert.equal(readFileSync(path.join(server.site, 'www', 'frontend.prev', 'index.html'), 'utf8'), 'old\n');
+  assert.equal(readFileSync(path.join(server.site, 'prev', 'nginx', 'demo.conf'), 'utf8'), 'old conf\n');
+  assert.equal(readFileSync(path.join(server.sites, 'shared-nginx', 'conf.d', 'demo.conf'), 'utf8'), 'new conf\n');
+
+  // A second update, then the rollback puts back what ran before it.
+  assert.equal(server.run(['demo', '2026-12-13-0900-1234567']).status, 0);
+  const back = server.run(['demo', '--rollback']);
+  assert.equal(back.status, 0, back.stdout + back.stderr);
+  assert.match(back.stdout, /In produzione: 2026-12-12-1801-01f270f/);
+  assert.match(readFileSync(path.join(server.site, 'image.env'), 'utf8'), /IMAGE_TAG=2026-12-12-1801-01f270f/);
+  assert.match(readFileSync(path.join(server.site, 'releases.log'), 'utf8'), /rollback to 2026-12-12-1801-01f270f ok/);
+});
+
+test('update-site.sh puts the nginx files back when nginx -t fails, before stopping anything (P09)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer({ nginxFails: true });
+  write(server.home, 'NGINX.CONF', 'broken conf\n');
+  const res = server.run(['demo', '2026-12-12-1801-01f270f', '--nginx', path.join(server.home, 'NGINX.CONF')]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /nginx -t failed/);
+  assert.equal(readFileSync(path.join(server.sites, 'shared-nginx', 'conf.d', 'demo.conf'), 'utf8'), 'old conf\n');
+  assert.doesNotMatch(server.calls(), /stop backend|pg_dump/);
+});
+
+test('update-site.sh accepts a rollback to an image without /api/health/ when the home page answers (P10)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer({ healthCode: '404' });
+  write(server.site, 'image.env', 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-10-17-1646-77a8e5b\n');
+  // The fake curl answers 404 for the health URL and for the home page: no 200 anywhere fails.
+  const res = server.run(['demo', '2026-12-12-1801-01f270f']);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /FAILED. Roll back with/);
+  write(path.join(server.home, 'bin'), 'curl', '#!/bin/bash\ncase "$*" in *api/health*) echo 404 ;; *) echo 200 ;; esac\n');
+  const ok = server.run(['demo', '--rollback']);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /older than P10/);
+});
+
+// --- rehearsal.mjs (X22) ------------------------------------------------------------------------
+
+test('rehearsal --plan reads site, domain, PostgreSQL version and nginx includes from the project (X22)', () => {
+  const root = makeProject({
+    '.github/workflows/release.yml': 'env:\n  PROJECT: "demo"\n',
+    'PROGETTO.md': '## Fatti\n- PostgreSQL in produzione: 16\n',
+    'NGINX.CONF': [
+      'server { listen 80 default_server; server_name _; }',
+      'server {',
+      '    listen 443 ssl;',
+      '    server_name www.demo.example;',
+      '}',
+      'server {',
+      '    listen 443 ssl;',
+      '    server_name demo.example;',
+      '    root /var/www/demo/frontend;',
+      '    include conf.d/snippets/demo-headers.conf;',
+      '    location / { include conf.d/snippets/demo-headers.conf; }',
+      '    if (-f /var/www/demo/maintenance.flag) { return 503; }',
+      '}',
+      '',
+    ].join('\n'),
+    'deploy/nginx/demo-headers.conf': 'add_header X-Content-Type-Options nosniff always;\n',
+  });
+  const res = spawnSync(process.execPath, [path.join(scripts, 'rehearsal.mjs'), '--plan', '--old', '2026-10-17-1646-77a8e5b', '--new', '2026-12-12-1801-01f270f', '--path', '/it/'], { cwd: root, encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const plan = JSON.parse(res.stdout);
+  assert.equal(plan.site, 'demo');
+  assert.equal(plan.domain, 'demo.example');
+  assert.equal(plan.postgres, 'postgres:16');
+  assert.equal(plan.images.oldBackend, 'ghcr.io/fmc-info/demo-backend:2026-10-17-1646-77a8e5b');
+  assert.equal(plan.images.newFrontend, 'ghcr.io/fmc-info/demo-frontend:2026-12-12-1801-01f270f');
+  assert.deepEqual(plan.includes, [{ target: 'snippets/demo-headers.conf', source: 'deploy/nginx/demo-headers.conf' }]);
+  assert.equal(plan.www, '/var/www/demo');
+  assert.equal(plan.maintenanceFlag, '/var/www/demo/maintenance.flag');
+  assert.deepEqual(plan.paths, ['/', '/it/']);
 });

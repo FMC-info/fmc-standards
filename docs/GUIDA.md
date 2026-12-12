@@ -35,7 +35,7 @@
    ```
    npx skills add https://github.com/angular/skills -g -a claude-code
    ```
-6. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Su Windows (PowerShell): `winget install --id GitHub.cli -e`; su Linux (Debian/Ubuntu): `sudo apt install gh`. Poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser) e `gh auth status` per controllare. L'accesso lo fai tu: Claude non vede né scrive il token.
+6. **GitHub CLI (`gh`)**: serve a Claude per controllare la CI dopo un push e per seguire il rilascio (`/fmc:rilascio`, `fmc:release-checker`). Su Windows (PowerShell): `winget install --id GitHub.cli -e`; su Linux (Debian/Ubuntu): `sudo apt install gh`. Poi in un terminale nuovo `gh auth login` (GitHub.com, HTTPS, accesso dal browser), `gh auth refresh -s read:packages` (per controllare le immagini nel registro durante il rilascio) e `gh auth status` per controllare; questi tre comandi sono uguali su Windows e su Linux. L'accesso lo fai tu: Claude non vede né scrive il token.
 7. Chiudi e riapri Claude Code (o l'app desktop).
 
 Per controllare: scrivendo `/` compaiono i comandi `fmc:...`; `claude plugin list` (o, nell'app, Impostazioni → Plugin) mostra `fmc` attivo con la sua versione. I plugin funzionano nelle sessioni locali, non in quelle cloud.
@@ -90,7 +90,7 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:nuova-entita Contratto crm` | Aggiungere una tabella: modello, API, permesso, test e pagina di gestione |
 | `/fmc:commit` | Fare il commit di modifiche fatte a mano o fuori da `/fmc:task` |
 | `/fmc:verifica [rilascio]` | Controllo delle regole: script veloce, test e un revisore per ogni area toccata; con `rilascio` tutto dall'ultimo rilascio |
-| `/fmc:rilascio` | Portare in produzione il lavoro approvato su main: rapporto dei rischi (agente release-checker), tag `release-...`, build delle immagini, comando per il server, controllo finale |
+| `/fmc:rilascio [immagini\|server]` | Portare in produzione il lavoro. `immagini`: rapporto dei rischi (agente release-checker) da ciò che gira in produzione, chiusura della standardizzazione, unione su main, tag `release-...`, immagini nel registro. `server`: elenco unico delle operazioni in quattro sezioni, prova generale in locale con Docker, prova delle migrazioni sulla copia del database, comando `update-site.sh`, controllo finale, riga `In produzione:` in `PROGETTO.md`. Senza argomento fa i due di fila. Se la riga `In produzione:` manca, ti chiede l'output di due comandi sul server |
 | `/fmc:aggiorna-standard` | Quando Claude ti avvisa che le regole del progetto sono più vecchie del plugin |
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
@@ -124,10 +124,11 @@ I test di Django usano sempre `config/settings/test.py` (SQLite in memoria, emai
 
 ## 6b. Programmi del plugin (senza intelligenza artificiale)
 I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):
-- `node <plugin>/scripts/fmc-check.mjs`: tutti i controlli del progetto (backend, frontend, regole, audit delle dipendenze, configurazione di produzione) in contemporanea, una riga per controllo; `--serial` li fa in fila, `--no-audit` salta gli audit;
+- `node <plugin>/scripts/fmc-check.mjs`: tutti i controlli del progetto (backend, frontend, regole, audit delle dipendenze, configurazione di produzione) in contemporanea, una riga per controllo; `--serial` li fa in fila, `--no-audit` salta gli audit, `--postgres` ripete i test Django su un PostgreSQL usa e getta della versione di produzione (serve Docker). Non farlo passare da un filtro (`| tail`): l'esito è nella riga finale `fmc-check: N passed, N failed, N skipped`;
 - `node .claude/standards/check-production.mjs`: solo la configurazione di produzione (nginx, Dockerfile, `.dockerignore`, `check --deploy` con un `.env` finto); il comando è uguale su Windows e su Linux;
 - `node <plugin>/scripts/diff-areas.mjs main`: cosa è cambiato rispetto a `main`, diviso per area;
-- `node <plugin>/scripts/release-facts.mjs`: cosa andrebbe in produzione dall'ultimo rilascio;
+- `node <plugin>/scripts/release-facts.mjs`: cosa andrebbe in produzione rispetto a ciò che gira adesso (riga `In produzione:` di `PROGETTO.md`);
+- `node <plugin>/scripts/rehearsal.mjs --old <tag in produzione> --new <tag nuovo>`: prova generale del rilascio con Docker e dati finti (migrazioni, `NGINX.CONF` vero, stato del sito, manutenzione, immagine precedente sullo schema nuovo); `--plan` dice cosa userebbe senza avviare niente;
 - `node <plugin>/scripts/sync-standards.mjs`: quali regole del progetto sono vecchie rispetto al plugin.
 
 `<plugin>` è la cartella del plugin installato; dentro una sessione Claude la conosce già.

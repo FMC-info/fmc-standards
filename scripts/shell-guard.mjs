@@ -391,6 +391,11 @@ if (existsSync(path.join(root, '.claude', 'standards'))) {
   if (prefixed) {
     feedback('Blocked: no variables in front of a command (G15). Django tests: python <project>/django/manage.py test <project>/django --settings=config.settings.test (D55); a value a project needs goes in its settings, not in the command.');
   }
+  // G15: a check piped into a filter loses its exit code, and a failure looks green.
+  const piped = skeleton.replace(/\d?>&\d/g, ' ').match(/\b(fmc-check\.mjs|check-rules\.mjs|check-production\.mjs|manage\.py\s+test|npm\s(?:[^|;&\n]*\s)?test|ng\s+test|vitest)\b[^|;&\n]*\|(?!\|)/);
+  if (piped) {
+    feedback(`Blocked: ${piped[1]} piped into a filter (G15): the pipe hides the exit code, and a failed check looks green. Run it alone and read the last line (fmc-check: N passed, N failed, N skipped); fmc-check already prints only the essential lines.`);
+  }
 }
 
 // .claude/standards/ changes only by copying from the plugin (/fmc:standardizza, /fmc:aggiorna-standard).
