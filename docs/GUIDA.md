@@ -55,12 +55,14 @@ Apri Claude Code nella cartella del progetto (quella che contiene `django/` e `a
 /fmc:standardizza
 ```
 
-Claude lavora su un ramo nuovo e:
-1. copia le regole in `.claude/standards/`;
-2. riscrive `CLAUDE.md` e crea `PROGETTO.md` e `HANDOFF.md`, spostando i fatti del progetto e proponendo le deroghe. Ti mostra il diff e aspetta il tuo ok;
-3. confronta tutto il progetto con le regole e salva l'elenco delle differenze in `docs/standardizzazione.md`, con l'ordine delle fasi di correzione.
+Il comando lavora a **macro-parti** e va bene anche per un sito fatto da altri:
+1. **analizza** il progetto senza cambiarlo e scrive un rapporto unico in `docs/standardizzazione.md`: cosa non segue le regole, cosa va nei pacchetti condivisi, i rischi su dati, indirizzi delle pagine e grafica;
+2. ti fa **tutte le domande in una volta**, ognuna con la sua proposta: rispondi una volta sola;
+3. propone un **piano a 4-5 macro-parti**, ognuna su un suo ramo `std/N` (per esempio sicurezza e configurazione, backend, frontend e grafica, qualità e CI, produzione). Approvi piano e risposte insieme;
+4. esegue **da solo** ogni macro-parte, ognuna in un agente nuovo (`fmc:executor`, su Opus) che parte dai file del progetto e non dalla conversazione: la conversazione principale resta corta e fa solo da regia. Un commit per fase e i test verdi; nelle fasi delicate (dati da convertire, accesso e permessi, indirizzi che cambiano, pacchetti condivisi) gli agenti che scrivono il codice lavorano con impegno alto. Si ferma e ti chiede solo se un test resta rosso dopo 3 tentativi, se serve una migrazione che cancella dati, se nasce una domanda che cambia il risultato o se servirebbe una deroga nuova o una regola da sospendere;
+5. alla fine di ogni macro-parte verifica il ramo e lo pubblica su GitHub (mai su `main`); la regia controlla che commit, CI e `HANDOFF.md` tornino, poi ti chiede **un solo ok**, con cosa ha fatto, cosa resta, cosa non è riuscito e l'elenco delle prove da fare a mano (pagine anche dal telefono, a 390 px).
 
-Non corregge niente da solo: le correzioni le fai fase per fase con `/fmc:task`.
+Non porta mai niente su `main` e non rilascia: alla fine il rilascio lo fai con `/fmc:rilascio`. Se preferisci approvare una fase alla volta, dillo: dopo il piano le fasi si eseguono con `/fmc:task fase N di docs/standardizzazione.md`.
 
 ## 3. Il lavoro di tutti i giorni
 
@@ -116,9 +118,9 @@ I controlli di stile e i test partono solo nei progetti già standardizzati.
 
 **Impostazioni per progetto** (facoltative), in `.claude/fmc.json` del progetto:
 ```json
-{ "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
+{ "angularTests": true }
 ```
-`djangoTestEnv` aggiunge variabili ai test lanciati a fine risposta (qui: SQLite al posto di PostgreSQL); `"angularTests": false` spegne i test Angular a fine risposta. `"developsPackages": true` permette a Claude di modificare i repository `fmc-django` e `fmc-ui` da questo progetto: va messo solo nei progetti che sviluppano i pacchetti (oggi fmcinfo). Senza, Claude li legge ma non li cambia (K05). Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
+I test di Django usano sempre `config/settings/test.py` (SQLite in memoria, email e cache isolate): non servono variabili. Il vecchio `djangoTestEnv` vale solo per i progetti che non hanno ancora quel file. `"angularTests": false` spegne i test Angular a fine risposta. `"developsPackages": true` permette a Claude di modificare i repository `fmc-django` e `fmc-ui` da questo progetto: va messo solo nei progetti che sviluppano i pacchetti (oggi fmcinfo). Senza, Claude li legge ma non li cambia (K05). Python e ruff si cercano nel virtualenv in `django/`, nella radice del progetto o nella cartella che la contiene.
 
 ## 6b. Programmi del plugin (senza intelligenza artificiale)
 I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):

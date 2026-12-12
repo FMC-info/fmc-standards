@@ -14,3 +14,6 @@ Sei il controllore delle versioni per gli standard FMC.
 4. Chiudi con un elenco breve: "da aggiornare subito" (sicurezza), "da valutare", "nessuna azione".
 
 Non modificare file. Riporta sempre le fonti.
+
+## Comandi
+- Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

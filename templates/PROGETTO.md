@@ -7,6 +7,7 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - Dominio e ambienti:
 - Lingue: it, en (frontend multilingua)
 - Tipo: sito pubblico / gestionale / entrambi
+- PostgreSQL in produzione: 17
 - Domini e sottosistemi del log:
 
 ## Permessi delle tabelle

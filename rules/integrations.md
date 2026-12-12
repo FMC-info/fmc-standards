@@ -26,7 +26,7 @@ In sviluppo iubenda, reCAPTCHA, Google Analytics e gli altri tracker non sono at
 ## Privacy e cookie policy (iubenda)
 - I testi stanno su iubenda, non nel sito. (I03)
 - Il footer ha i link a privacy e cookie policy con le classi `iubenda-embed` (non modificarle: le usa lo script) e un pulsante Preferenze cookie che riapre il banner.
-- Ogni form con dati personali ha la casella di accettazione della privacy obbligatoria e, al submit, registra la prova nel Consent Database (`ConsentService.logConsent`, con la versione della privacy accettata). Alla prova vanno solo i dati che identificano chi accetta (nome, email) e le caselle accettate: mai il testo del messaggio né gli altri campi del form. Se iubenda non risponde, il form prosegue. (I03)
+- Ogni form con dati personali ha la casella di accettazione della privacy obbligatoria e, al submit, registra la prova nel Consent Database (`ConsentService.logConsent`, con la versione della privacy accettata). Alla prova vanno solo i dati che identificano chi accetta (nome, email) e le caselle accettate: mai il testo del messaggio né gli altri campi del form. Se iubenda non risponde, il form prosegue. Il login fa eccezione: nessuna casella, solo la frase con i link (AU09). (I03)
 
 ## Google Analytics 4 e altri tracker
 - Gli script si aggiungono con `type="text/plain"` e classe `_iub_cs_activate-inline`: iubenda li attiva solo dopo il consenso alle statistiche. (I04)
@@ -44,4 +44,4 @@ In sviluppo iubenda, reCAPTCHA, Google Analytics e gli altri tracker non sono at
 - Mappe, video e altri iframe esterni restano bloccati da iubenda finché non c'è il consenso: al loro posto un riquadro con il pulsante per acconsentire. (I06)
 
 ## Ricerca degli indirizzi
-- Geocoding con Photon: integrazione in `common/integrations/geocoding/` (interfaccia + driver, D31) e campo di ricerca con suggerimenti in `@fmc/ui`. Nasce da bartolomeo; diventa comune quando serve a un secondo progetto, e da lì in poi si usa solo quella. Photon è un servizio aggiuntivo: si dichiara e si installa come dice P12 di `production.md` (oggi solo in bartolomeo). (I07)
+- Geocoding con Photon, **nei pacchetti da subito**: in `fmc-django` l'integrazione geocoding (interfaccia `suggest()` e driver Photon, D31; sigla della provincia dall'elenco del pacchetto, D49), in `@fmc/ui/form` il campo indirizzo con suggerimenti, collegato a `meta-form` (`addressSearch`): scelto un indirizzo, riempie i campi del form con lo stesso nome. Variabili `GEOCODER_ACT`, `GEOCODER_DRIVER`, `GEOCODER_URL`, `GEOCODER_TIMEOUT`, `GEOCODER_BIAS_LAT`, `GEOCODER_BIAS_LON`. Servizio spento o che non risponde: `503` con log nel sottosistema `EX` e campo scrivibile a mano. Vale per ogni servizio che il sito legge soltanto. Photon è un servizio aggiuntivo: si dichiara e si installa come dice P12 di `production.md` (oggi solo in bartolomeo). (I07)

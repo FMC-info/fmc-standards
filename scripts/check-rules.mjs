@@ -168,6 +168,13 @@ function checkPython(file, text) {
   }
   const isTest = /(^|\/)tests?\/|test_[^/]*\.py$/.test(file);
   const isCommand = /\/management\/commands\//.test(file);
+  // D56: a test that needs PostgreSQL skips with a reason (@skipUnlessDBFeature, @skipUnless(...,
+  // "reason")), so the result says "skipped". An early return on a database condition hides it.
+  if (isTest) {
+    for (const m of code.matchAll(/^[ \t]*if\b[^\n]*\b(connection\.(vendor|features)|DATABASES|DB_ENGINE)\b[^\n]*:[ \t]*(#[^\n]*)?\n?[ \t]*return\b/gm)) {
+      report(file, lineOf(code, m.index), 'D56', 'error', 'Test skipped in silence on a database condition: use @skipUnlessDBFeature or @skipUnless(connection.vendor == "postgresql", "<reason>"), so the result shows the skip.');
+    }
+  }
   if (file.startsWith('django/') && !isTest && !isCommand) {
     for (const m of code.matchAll(/^\s*print\(/gm)) {
       report(file, lineOf(code, m.index), 'G08', 'warning', 'print() left in the code: use the logger.');

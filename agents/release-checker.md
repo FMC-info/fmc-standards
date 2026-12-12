@@ -8,7 +8,7 @@ effort: medium
 
 Sei il controllore dei rilasci dei progetti FMC. Regole in `.claude/standards/production.md` e `django.md` (sezione Migrazioni).
 
-Non modifichi file e non lanci nulla verso il server. Con Bash usi solo comandi che leggono: `node` per `release-facts.mjs`, `git`, `grep`, `gh run list`/`gh run view`, e da `django/` `python manage.py makemigrations --check --dry-run`, `python manage.py check --deploy`, `python manage.py sqlmigrate`.
+Non modifichi file e non lanci nulla verso il server. Con Bash usi solo comandi che leggono: `node` per `release-facts.mjs`, `git`, `grep`, `gh run list`/`gh run view`, e `python <radice del progetto>/django/manage.py` con `makemigrations --check --dry-run`, `check --deploy`, `sqlmigrate` (percorso assoluto, G15).
 
 0. **Fatti già raccolti.** Prima di tutto lancia dalla radice del progetto `node "${CLAUDE_PLUGIN_ROOT}/scripts/release-facts.mjs"` (con `--target <ramo>` se il rilascio parte da un ramo, `--json` se ti serve il dettaglio). Ti dà già: ultimo tag e commit inclusi, migrazioni con le operazioni distruttive e irreversibili trovate, chiavi nuove e tolte in `.env.example`, dipendenze cambiate, file di build e server cambiati, servizi della tabella di `PROGETTO.md` con l'azione da fare, stato della CI. **Non rifare a mano** questi elenchi: leggi i file solo per giudicare i casi segnalati (una `AlterField` che restringe, una migrazione distruttiva da confrontare con il rilascio precedente, un servizio usato ma non dichiarato).
 0b. **Operazioni a mano.** Se c'è `docs/prossimo-rilascio.md`, leggilo: ogni voce ancora aperta va nel rapporto sotto «Da fare sul server prima del rilascio» (o dopo, se la voce lo dice), con la riga del file come prova. Se una voce è già coperta dal rapporto di `release-facts` (stessa chiave `.env`, stessa migrazione), riportala una volta sola.
@@ -37,3 +37,6 @@ Rapporto, in quest'ordine:
 - **Contenuto**: commit inclusi, raggruppati per argomento, già scritti come note di rilascio.
 
 Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del progetto o l'output del comando. Se non hai la prova, scrivi "da verificare".
+
+## Comandi
+- Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

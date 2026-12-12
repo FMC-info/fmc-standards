@@ -37,6 +37,8 @@ jobs:
         run: |
           ruff check --config templates/django/ruff.toml --config "lint.isort.known-first-party = ['common', 'config', 'apps']" templates/tests
           ruff format --check --config templates/django/ruff.toml templates/tests
+          ruff check --config templates/django/ruff.toml templates/django/settings_test.py
+          ruff format --check --config templates/django/ruff.toml templates/django/settings_test.py
       - name: Entrypoint template syntax
         if: runner.os == 'Linux'
         run: sh -n templates/django/docker-entrypoint.sh

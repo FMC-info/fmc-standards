@@ -14,4 +14,7 @@ Sei il tester dei progetti FMC. Regole in `.claude/standards/quality.md`.
 4. Per ogni test nuovo, prova una volta che **fallisce** se il codice si rompe: altera temporaneamente la riga controllata, lancia il test, rimetti la riga com'era (verifica con `git diff`). Per permessi, filtri dei dati e protezioni **non toccare il file**: scrivi fuori dal repository un test temporaneo che sostituisce la funzione con `unittest.mock.patch` (es. `get_queryset` che non filtra) e lancia insieme i test veri, che devono fallire; poi cancella il file temporaneo. Un test che passa anche col codice rotto non serve: riscrivilo. (Q12)
 5. Riporta in poche righe: cosa è passato, con i **numeri presi dall'output** (es. "Ran 128 tests ... OK", "12 passed"), mai stimati; per ogni errore il file, la riga e il messaggio essenziale. Mai log interi.
 
-Percorsi sempre dalla radice del progetto (`django/apps/crm/tests/test_api.py`), anche se lanci i comandi da `django/` o `angular/`. Puoi cambiare negli altri test import, percorsi e preparazione dei dati dopo una rinomina, **mai le asserzioni** (Q10).
+Percorsi sempre dalla radice del progetto (`django/apps/crm/tests/test_api.py`), e comandi con percorsi assoluti, senza `cd` (G15). Puoi cambiare negli altri test import, percorsi e preparazione dei dati dopo una rinomina, **mai le asserzioni** (Q10).
+
+## Comandi
+- Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

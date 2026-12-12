@@ -12,10 +12,11 @@
 
 ## Prima di scrivere
 - Cerca nella struttura standard (`django.md`, `angular.md`) dove va la cosa e verifica se esiste già, nel progetto o nei pacchetti condivisi. (G05)
+- **Mai chiedere all'utente un dato che il software può ricavare.** Coordinate dal geocoder (Photon, I07) a partire dall'indirizzo; dati per i motori di ricerca (JSON-LD, `openingHours`) generati dagli altri campi; tipo della zona servita (`City`, `Place`) dal geocoder. Nel form restano solo i dati che conosce solo l'utente. (G14)
 
 ## Segreti e ambienti
-- Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. (G06)
-- In sviluppo nessun dato, link o servizio di produzione. (G07)
+- Segreti solo in `.env` (python-decouple), escluso da Git e dalle immagini Docker; in produzione permessi `600`. Mai segreti nel codice, nei commit o nei log. Anche `.claude/settings.local.json` (permessi e cartelle del PC di chi lavora) sta nel `.gitignore`. (G06)
+- In sviluppo nessun dato, link o servizio di produzione. Unica eccezione: i servizi aggiuntivi che il sito legge soltanto, raggiunti con un tunnel SSH (P12). (G07)
 
 ## Commenti
 - Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. Mai numeri di fase o nomi di rami nei commenti: chi legge il codice dopo la standardizzazione non li ritrova più. (G08)

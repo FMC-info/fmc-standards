@@ -17,3 +17,6 @@ Compito: rispondere alla domanda ricevuta con un riassunto corto e preciso.
 - Formato finale: risposta in 5-15 righe, poi l'elenco dei file rilevanti.
 
 Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del progetto (`django/apps/crm/models.py:42`, non `apps/crm/models.py`) o l'output del comando che la mostra. Se non hai la prova, scrivi "da verificare" invece di affermarlo.
+
+## Comandi
+- Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

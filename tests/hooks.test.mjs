@@ -206,6 +206,16 @@ test('shell-guard keeps read-only agents to reading commands', () => {
   assert.equal(shell(root, 'python manage.py migrate', { agent_type: 'fmc:backend' }).status, 0);
 });
 
+test('fmc:executor may push its std/ branch but never main (C12)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
+  const executor = { agent_type: 'fmc:executor', agent_id: 'e1' };
+  assert.equal(shell(root, 'git push -u origin std/2-backend', executor).status, 0);
+  assert.equal(shell(root, 'git commit -m "Phase 3: permissions table"', executor).status, 0);
+  assert.equal(shell(root, 'gh run list --branch std/2-backend --limit 1', executor).status, 0);
+  assert.equal(shell(root, 'git push origin std/2-backend:main', executor).status, 2);
+  assert.equal(shell(root, 'git push origin HEAD:main', executor).status, 2);
+});
+
 test('shell-guard lets read-only agents use git -C and nested reading commands', () => {
   const root = makeProject();
   const reviewer = { agent_type: 'fmc:reviewer', agent_id: 'r1' };
@@ -293,7 +303,7 @@ test('plugin-version tells whether a newer plugin is on GitHub', async () => {
 // --- fmc-check.mjs ---------------------------------------------------------------
 
 /** A project whose commands are small fakes, so the test runs anywhere in a few seconds. */
-function fakeChecksProject({ djangoFails = false, lintFails = false } = {}) {
+function fakeChecksProject({ djangoFails = false, lintFails = false, noTests = false } = {}) {
   const say = (text, code = 0) => `node say.js "${text}" ${code}`;
   return makeProject({
     'django/manage.py': [
@@ -304,6 +314,7 @@ function fakeChecksProject({ djangoFails = false, lintFails = false } = {}) {
       'if cmd == "makemigrations":',
       '    print("No changes detected")',
       'elif cmd == "test":',
+      ...(noTests ? ['    print("Ran 0 tests in 0.000s")', '    print()', '    print("NO TESTS RAN")', '    sys.exit(0)'] : []),
       '    if os.environ.get("FMC_FAKE_FAIL"):',
       '        print("FAIL: test_total (crm.tests.QuoteTests)")',
       '        print("AssertionError: 10 != 12")',
@@ -345,6 +356,15 @@ test('fmc-check runs every check and prints one line each', () => {
   assert.match(res.stdout, /PASS check-rules: check-rules: \d+ files checked, 0 errors/);
   // ruff may not be installed where the tests run: then the check is skipped, never failed.
   assert.match(res.stdout, /(PASS|SKIP) ruff check/);
+});
+
+test('fmc-check fails when Django ran zero tests, even with exit code 0 (D55)', () => {
+  const root = fakeChecksProject({ noTests: true });
+  const res = fmcCheck(root, ['--json']);
+  assert.equal(res.status, 1, res.stdout);
+  const tests = JSON.parse(res.stdout).results.find((r) => r.name === 'Django tests');
+  assert.equal(tests.status, 'FAIL');
+  assert.match(tests.summary, /no Django test ran \(Ran 0 tests\)/);
 });
 
 test('fmc-check reports failures with the essential lines only', () => {
@@ -788,7 +808,8 @@ test('shell-guard applies Q24 and Q26 to the project main only, not to a package
   gitIn(pkg, 'commit', '-q', '-m', 'first');
   // The package's main: not blocked by this project's plan, but still a push to main to confirm.
   assert.equal(decision(shell(root, `git -C ${pkg} push -u origin main`)), 'ask');
-  assert.equal(decision(shell(root, `cd ${pkg} && git push -u origin main`)), 'ask');
+  // cd in front of a command is blocked in a standardized project (H13), so the same push with cd stops.
+  assert.equal(shell(root, `cd ${pkg} && git push -u origin main`).status, 2);
   // The project's own main stays closed.
   assert.equal(shell(root, 'git push origin HEAD:main').status, 2);
   assert.equal(shell(root, `cd ${pkg} && cd ${root} && git push origin HEAD:main`).status, 2);
@@ -856,6 +877,12 @@ test('shell-guard: code files of a standardized project are written with Write o
     `python3 -c "open('django/apps/crm/models.py', 'w').write('x')"`,
     "python3 - <<'EOF'\nfrom pathlib import Path\nPath('django/apps/crm/tests/test_x.py').write_text('x')\nEOF",
     'cd django && echo x > apps/crm/models.py',
+    'echo x > docs/notes.md',
+    "sed -i 's/a/b/' docs/notes.md",
+    "sed -i -e 's/a/b/' HANDOFF.md",
+    "perl -pi -e 's/a/b/' README.md",
+    "awk -i inplace '{print}' PROGETTO.md",
+    "python3 -c \"open('docs/notes.md', 'w').write('x')\"",
   ]) {
     assert.equal(shell(root, command).status, 2, command);
   }
@@ -863,8 +890,9 @@ test('shell-guard: code files of a standardized project are written with Write o
     'echo x > /tmp/scratch.py',
     'python manage.py test > /tmp/out.txt',
     'cat django/apps/crm/models.py',
-    'echo x > docs/notes.md',
     'npm run build > build.log',
+    "sed -i 's/a/b/' /tmp/scratch.md",
+    "sed -n 's/a/b/p' docs/notes.md",
   ]) {
     assert.equal(shell(root, command).status, 0, command);
   }
@@ -894,8 +922,8 @@ test('shell-guard checks .claude/standards command by command', () => {
   const plugin = path.resolve(scripts, '..').split(path.sep).join('/');
   // Allowed: reading, and copying from the plugin.
   for (const command of [
-    // (sed on a notes file: code files in django/ can no longer be written from the shell, H10)
-    'cat .claude/standards/django.md && sed -i "s/a/b/" docs/notes.md',
+    // (sed on a scratch file: files of the project can no longer be edited from the shell, H10, H13)
+    'cat .claude/standards/django.md && sed -i "s/a/b/" /tmp/notes.md',
     'node .claude/standards/check-rules.mjs --all > /tmp/report.txt',
     `cp ${plugin}/rules/django.md .claude/standards/`,
     'cp .claude/standards/django.md /tmp/',
@@ -939,7 +967,9 @@ test('shell-guard blocks secrets typed into a command', () => {
   assert.equal(shell(root, 'export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789').status, 2);
   assert.equal(shell(root, "printf 'SECRET_KEY=8f3kd92jf83kd0s9d8f7g6h5j4k3\\n' > django/config/local.env").status, 2);
   assert.equal(shell(root, 'export DB_PASSWORD=Sup3rS3cretPassw0rd').status, 2);
-  assert.equal(shell(root, 'SECRET_KEY=ci-not-a-real-secret python manage.py test').status, 0);
+  // Not a secret: allowed where variables in front of a command are (a project not standardized, H13).
+  const plain = makeProject({}, { standardized: false });
+  assert.equal(shell(plain, 'SECRET_KEY=ci-not-a-real-secret python manage.py test').status, 0);
 });
 
 // --- stop-tests.mjs: Django --------------------------------------------------------
@@ -951,6 +981,15 @@ test('stop-tests runs the whole Django suite for a change anywhere under django/
   const result = runHook('stop-tests.mjs', {}, root, { FAIL_DJANGO: '1' });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /Django tests/);
+});
+
+test('stop-tests fails when Django ran zero tests (D55)', () => {
+  const manage = 'print("Ran 0 tests in 0.000s")\nprint()\nprint("NO TESTS RAN")\n';
+  const root = makeProject({ 'django/manage.py': manage, 'django/apps/crm/apps.py': '' });
+  write(root, 'django/apps/crm/models.py', 'x = 1\n');
+  const result = runHook('stop-tests.mjs', {}, root);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /no Django test ran/);
 });
 
 test('stop-tests waits while a subagent is still running', () => {
@@ -971,6 +1010,57 @@ test('stop-tests passes when Django tests pass and skips when stop_hook_active',
   write(root, 'django/apps/crm/models.py', 'x = 1\n');
   assert.equal(runHook('stop-tests.mjs', {}, root).status, 0);
   assert.equal(runHook('stop-tests.mjs', { stop_hook_active: true }, root, { FAIL_DJANGO: '1' }).status, 0);
+});
+
+test('with config/settings/test.py the Django checks use --settings=config.settings.test and no djangoTestEnv (D55)', () => {
+  const manage = [
+    'import os, sys',
+    'if "--settings=config.settings.test" not in sys.argv:',
+    '    print("test settings not used"); sys.exit(1)',
+    'if os.environ.get("DB_ENGINE") == "":',
+    '    print("djangoTestEnv applied"); sys.exit(1)',
+    'sys.exit(0)',
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'django/manage.py': manage,
+    'django/config/settings/test.py': '',
+    'django/apps/crm/apps.py': '',
+    '.claude/fmc.json': JSON.stringify({ djangoTestEnv: { DB_ENGINE: '' } }),
+  });
+  write(root, 'django/apps/crm/models.py', 'x = 1\n');
+  const result = runHook('stop-tests.mjs', {}, root, { DB_ENGINE: 'postgres' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('shell-guard blocks cd and variables in front of a command in a standardized project (H13, G15)', () => {
+  const root = makeProject();
+  for (const command of [
+    'cd django && python manage.py test',
+    'cd angular; npm test',
+    'pushd django && ruff check .',
+    'DB_ENGINE= DJANGO_SETTINGS_MODULE=config.settings.dev python manage.py test',
+    'PATH=/opt/bin:$PATH node scripts/x.mjs',
+    'env DEBUG=1 python manage.py check',
+    "$env:DB_ENGINE=''; python manage.py test",
+    'git status && DB_ENGINE= python manage.py test',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+  for (const command of [
+    'cd django',
+    'python django/manage.py test --settings=config.settings.test',
+    'git -C django status',
+    'npm --prefix angular test',
+    'git commit -m "Fix: DB_ENGINE= is not needed any more"',
+    "git commit -F - <<'EOF'\nTitle\n\nDB_ENGINE= python manage.py test is gone\nEOF",
+    'grep -n "A=1 b" django/config/settings/base.py',
+  ]) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  // A project not yet standardized keeps working as before.
+  const plain = makeProject({}, { standardized: false });
+  assert.equal(shell(plain, 'cd django && python manage.py test').status, 0);
 });
 
 test('stop-tests applies djangoTestEnv from .claude/fmc.json', () => {
@@ -1174,6 +1264,40 @@ test('check-rules finds Italian names and the other fixed-pattern violations', (
   ]) {
     assert.ok(found.includes(expected), `missing ${expected} in ${found.join(', ')}`);
   }
+});
+
+test('check-rules blocks tests that skip in silence on a database condition (D56)', () => {
+  const root = makeProject({ 'django/manage.py': '' });
+  write(root, 'django/apps/crm/tests/test_numbers.py', [
+    'from django.db import connection',
+    '',
+    'def test_concurrent():',
+    '    if connection.vendor != "postgresql":',
+    '        return',
+    '    assert True',
+    '',
+    'def test_inline():',
+    '    if not connection.features.has_select_for_update: return',
+    '',
+  ].join('\n'));
+  write(root, 'django/apps/crm/tests/test_ok.py', [
+    'from unittest import skipUnless',
+    'from django.db import connection',
+    'from django.test import TransactionTestCase, skipUnlessDBFeature',
+    '',
+    '@skipUnlessDBFeature("has_select_for_update")',
+    'class A(TransactionTestCase):',
+    '    pass',
+    '',
+    '@skipUnless(connection.vendor == "postgresql", "needs PostgreSQL row locks")',
+    'class B(TransactionTestCase):',
+    '    pass',
+    '',
+  ].join('\n'));
+  const { status, report } = checkRules(root, ['--all']);
+  const d56 = report.findings.filter((f) => f.rule === 'D56');
+  assert.equal(status, 1);
+  assert.deepEqual(d56.map((f) => `${f.file}:${f.line}`), ['django/apps/crm/tests/test_numbers.py:4', 'django/apps/crm/tests/test_numbers.py:9']);
 });
 
 test('check-rules warns about datetimes used in UTC (D07)', () => {
