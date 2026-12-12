@@ -2,6 +2,8 @@
 
 ## Non ancora pubblicato
 
+- C11: `/fmc:standardizza` lavora a macro-parti: analisi in sola lettura con un rapporto unico (lacune, pacchetti condivisi, rischi su dati, URL e grafica), questionario unico con le proposte, piano a 4-5 macro-parti su rami `std/N` approvato insieme alle risposte, ogni macro-parte in modo autonomo con un'approvazione sola alla fine, dopo la chiusura del ramo (Q26) e con l'elenco delle prove manuali anche a 390 px. Q08: in nessun modo autonomo si decidono da soli una deroga nuova o una regola in `skipRules`. Il flusso una fase alla volta resta su richiesta. Guida aggiornata.
+
 - Altre decisioni del 12/12/2026. U20: pagine con sezioni con schede attaccate al contenuto (`tabs-lift`) o menu orizzontale di @fmc/ui, sul telefono scorrono di lato, mai un select (accessibilità e link veri). U21: ordine di visualizzazione mai nel form, ma trascinando le righe o con i pulsanti su e giù; nel backend campo di posizione e azione `reorder` in una transazione con una riga di log. U22: immagini con un formato ritagliate al caricamento con la proporzione dichiarata dal backend. U18: il logo porta alla homepage, Impostazioni solo nel menu utente. L29: messaggi del log parlanti, nel rispetto di L10.
 
 - Decisioni del 12/12/2026. D26: nelle email colori dagli stessi valori dei token `--brand-*` del sito (una sola fonte), logo con il nome dell'azienda come testo alternativo, dati aziendali e social sempre dal database, mai scritti nei modelli. D53: la conferma a chi scrive da un form pubblico contiene solo oggetto e data, mai il testo inviato (contro lo spam). U18: logo sopra la barra laterale, centrato rispetto a lei.

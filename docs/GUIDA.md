@@ -55,12 +55,14 @@ Apri Claude Code nella cartella del progetto (quella che contiene `django/` e `a
 /fmc:standardizza
 ```
 
-Claude lavora su un ramo nuovo e:
-1. copia le regole in `.claude/standards/`;
-2. riscrive `CLAUDE.md` e crea `PROGETTO.md` e `HANDOFF.md`, spostando i fatti del progetto e proponendo le deroghe. Ti mostra il diff e aspetta il tuo ok;
-3. confronta tutto il progetto con le regole e salva l'elenco delle differenze in `docs/standardizzazione.md`, con l'ordine delle fasi di correzione.
+Il comando lavora a **macro-parti** e va bene anche per un sito fatto da altri:
+1. **analizza** il progetto senza cambiarlo e scrive un rapporto unico in `docs/standardizzazione.md`: cosa non segue le regole, cosa va nei pacchetti condivisi, i rischi su dati, indirizzi delle pagine e grafica;
+2. ti fa **tutte le domande in una volta**, ognuna con la sua proposta: rispondi una volta sola;
+3. propone un **piano a 4-5 macro-parti**, ognuna su un suo ramo `std/N` (per esempio sicurezza e configurazione, backend, frontend e grafica, qualità e CI, produzione). Approvi piano e risposte insieme;
+4. esegue **da solo** ogni macro-parte, con un commit per fase e i test verdi. Si ferma e ti chiede solo se un test resta rosso dopo 3 tentativi, se serve una migrazione che cancella dati, se nasce una domanda che cambia il risultato o se servirebbe una deroga nuova o una regola da sospendere;
+5. alla fine di ogni macro-parte verifica il ramo, lo pubblica su GitHub (mai su `main`) e ti chiede **un solo ok**, con cosa ha fatto, cosa resta, cosa non è riuscito e l'elenco delle prove da fare a mano (pagine anche dal telefono, a 390 px).
 
-Non corregge niente da solo: le correzioni le fai fase per fase con `/fmc:task`.
+Non porta mai niente su `main` e non rilascia: alla fine il rilascio lo fai con `/fmc:rilascio`. Se preferisci approvare una fase alla volta, dillo: dopo il piano le fasi si eseguono con `/fmc:task fase N di docs/standardizzazione.md`.
 
 ## 3. Il lavoro di tutti i giorni
 
