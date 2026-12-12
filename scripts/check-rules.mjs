@@ -157,6 +157,7 @@ function checkItalianNames(file, code) {
 function checkPython(file, text) {
   const code = blankOut(text, 'py');
   checkItalianNames(file, code);
+  checkPhaseComments(file, text, 'py');
   for (const m of text.matchAll(/fields\s*=\s*['"]__all__['"]/g)) {
     report(file, lineOf(text, m.index), 'D13', 'error', 'Serializer with fields = "__all__": list the fields explicitly.');
   }
@@ -197,39 +198,145 @@ function callBody(code, open) {
 }
 
 // P11: a new NOT NULL column without a database default breaks the previous image, which keeps
-// inserting rows without it. Only new migrations (changed files, --since): old ones are history.
-// A model created by a migration of the same set (same app) is new too: no previous image uses it.
+// inserting rows without it. Only migrations that production has not got yet:
+//   - changed files or --since <ref>: the migrations in that set;
+//   - --all (CI): the migrations added after the commit of "- In produzione: <tag> (<commit>)" in
+//     PROGETTO.md (P05); without the line, or with that commit missing from a shallow clone, P11 is
+//     skipped and a note says so.
+// A model created by a new migration of the same app is new too: no previous image uses it. The
+// final state counts: a later AlterField with db_default or null=True (or a RemoveField) fixes an
+// AddField that cannot be edited any more (D29).
 const MIGRATION = /(^|\/)migrations\/\d{4}_[^/]*\.py$/;
-const createdModels = new Map();
-if (!all) {
-  for (const f of files.filter((f) => MIGRATION.test(f))) {
-    const app = path.posix.dirname(f);
-    const names = createdModels.get(app) || new Set();
-    for (const m of readFileSync(path.join(root, f), 'utf8').matchAll(/migrations\.CreateModel\(\s*name\s*=\s*["'](\w+)["']/g)) names.add(m[1].toLowerCase());
-    createdModels.set(app, names);
+const notes = [];
+function productionMigrations() {
+  const line = existsSync(path.join(root, 'PROGETTO.md')) ? readFileSync(path.join(root, 'PROGETTO.md'), 'utf8').match(/^- In produzione:\s*\S+\s*\(([0-9a-f]{7,40})\)/m) : null;
+  if (!line) {
+    if (!existsSync(path.join(root, 'django'))) return [];
+    notes.push('P11 not checked on the whole project: PROGETTO.md has no "- In produzione: <tag> (<commit>)" line (P05). Run check-rules --since <commit in production>.');
+    return [];
   }
+  if (spawnSync('git', ['cat-file', '-e', `${line[1]}^{commit}`], { cwd: root }).status !== 0) {
+    notes.push(`P11 not checked: commit ${line[1]} (In produzione) is not in this clone (shallow checkout? use fetch-depth: 0).`);
+    return [];
+  }
+  const added = git(['diff', '--name-only', '--diff-filter=A', line[1], 'HEAD']).split(/\r?\n/).filter(Boolean).map(posix);
+  const untracked = git(['ls-files', '--others', '--exclude-standard']).split(/\r?\n/).filter(Boolean).map(posix);
+  return [...new Set([...added, ...untracked])].filter((f) => MIGRATION.test(f) && existsSync(path.join(root, f)));
+}
+const newMigrations = new Set(all ? productionMigrations() : files.filter((f) => MIGRATION.test(f)));
+const createdModels = new Map();
+for (const f of newMigrations) {
+  const app = path.posix.dirname(f);
+  const names = createdModels.get(app) || new Set();
+  for (const m of readFileSync(path.join(root, f), 'utf8').matchAll(/migrations\.CreateModel\(\s*name\s*=\s*["'](\w+)["']/g)) names.add(m[1].toLowerCase());
+  createdModels.set(app, names);
+}
+
+/** Operations on fields of one migration file, in order: { op, model, field, args, index }. */
+function fieldOperations(text) {
+  const code = blankOut(text, 'py');
+  const ops = [];
+  for (const m of code.matchAll(/migrations\.(AddField|AlterField|RemoveField|RenameField|DeleteModel)\(/g)) {
+    const raw = callBody(text, m.index + m[0].length - 1);
+    const model = (raw.match(/model_name\s*=\s*["'](\w+)["']/)?.[1] || (m[1] === 'DeleteModel' ? raw.match(/\bname\s*=\s*["'](\w+)["']/)?.[1] : ''))?.toLowerCase();
+    const field = m[1] === 'RenameField' ? raw.match(/old_name\s*=\s*["'](\w+)["']/)?.[1] : raw.match(/\bname\s*=\s*["'](\w+)["']/)?.[1];
+    const definition = raw.match(/field\s*=\s*([\w.]+)\(/);
+    const args = definition ? { kind: definition[1], text: callBody(raw, definition.index + definition[0].length - 1) } : null;
+    ops.push({ op: m[1], model, field, args, index: m.index });
+  }
+  return ops;
+}
+const safe = (args) => !args || /ManyToManyField|GeneratedField/.test(args.kind) || /\bnull\s*=\s*True\b/.test(args.text) || /\bdb_default\s*=/.test(args.text);
+
+/** True when a later operation of the app fixes or removes the column (final state, not the AddField). */
+function fixedLater(file, op) {
+  const dir = path.posix.dirname(file);
+  const later = readdirSync(path.join(root, dir)).filter((n) => /^\d{4}_.*\.py$/.test(n) && `${dir}/${n}` >= file).sort();
+  let last = null;
+  for (const name of later) {
+    for (const o of fieldOperations(readFileSync(path.join(root, dir, name), 'utf8'))) {
+      if (`${dir}/${name}` === file && o.index <= op.index) continue;
+      if (o.model !== op.model || (o.op !== 'DeleteModel' && o.field !== op.field)) continue;
+      last = o;
+    }
+  }
+  if (!last) return false;
+  return last.op !== 'AlterField' || safe(last.args);
 }
 
 function checkMigration(file, text) {
-  if (all || !MIGRATION.test(file)) return;
-  const code = blankOut(text, 'py');
+  if (!newMigrations.has(file)) return;
   const created = createdModels.get(path.posix.dirname(file)) || new Set();
-  for (const m of code.matchAll(/migrations\.AddField\(/g)) {
-    const raw = callBody(text, m.index + m[0].length - 1);
-    const model = raw.match(/model_name\s*=\s*["'](\w+)["']/)?.[1]?.toLowerCase();
-    const field = raw.match(/\bname\s*=\s*["'](\w+)["']/)?.[1];
-    const definition = raw.match(/field\s*=\s*([\w.]+)\(/);
-    if (!model || !definition || created.has(model)) continue;
-    const fieldArgs = callBody(raw, definition.index + definition[0].length - 1);
-    if (/ManyToManyField|GeneratedField/.test(definition[1])) continue;
-    if (/\bnull\s*=\s*True\b/.test(fieldArgs) || /\bdb_default\s*=/.test(fieldArgs)) continue;
-    report(file, lineOf(text, m.index), 'P11', 'error', `New column ${model}.${field} is NOT NULL without a database default: the previous image cannot insert rows any more. Add db_default= (default= is only in Python) or null=True.`);
+  for (const op of fieldOperations(text)) {
+    if (op.op !== 'AddField' || !op.model || !op.args || created.has(op.model) || safe(op.args)) continue;
+    if (fixedLater(file, op)) continue;
+    report(file, lineOf(text, op.index), 'P11', 'error', `New column ${op.model}.${op.field} is NOT NULL without a database default: the previous image cannot insert rows any more. Add db_default= (default= is only in Python) or null=True; if this migration is already committed, in a new migration with AlterField (D29).`);
+  }
+}
+
+// G08: phase numbers of a plan ("fase 12") and std/ branches in comments mean nothing once the
+// standardization is over. English "phase 1" is left alone: it usually names a step of an algorithm.
+// Committed migrations stay as they are (D29): only migrations not committed yet are checked.
+let trackedMigrations = null;
+function checkPhaseComments(file, text, language) {
+  if (MIGRATION.test(file)) {
+    trackedMigrations ??= new Set(git(['ls-files', '--', '*migrations/*.py']).split(/\r?\n/).filter(Boolean).map(posix));
+    if (trackedMigrations.has(file)) return;
+  }
+  const comment = language === 'py' ? /#[^\n]*/g : /\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+  for (const m of text.matchAll(comment)) {
+    const hit = m[0].match(/\b(?:fase|fasi)\s+\d+[a-z]?\b|\bstd\/\d+[\w-]*/i);
+    if (hit) report(file, lineOf(text, m.index + hit.index), 'G08', 'warning', `Comment with "${hit[0]}": phase numbers and std/ branches mean nothing after the standardization. Say why, not when.`);
+  }
+}
+
+/** The object literal around position i: from its "{" to the matching "}". */
+function enclosingObject(code, i) {
+  let depth = 0;
+  let start = -1;
+  for (let j = i; j >= 0; j--) {
+    if (code[j] === '}') depth++;
+    else if (code[j] === '{') {
+      if (depth === 0) {
+        start = j;
+        break;
+      }
+      depth--;
+    }
+  }
+  if (start < 0) return '';
+  depth = 0;
+  for (let j = start; j < code.length; j++) {
+    if (code[j] === '{') depth++;
+    else if (code[j] === '}' && --depth === 0) return code.slice(start, j + 1);
+  }
+  return code.slice(start);
+}
+
+// X02: every page has its own title. A route with a component and no children is a page.
+function checkRouteTitles(file, text) {
+  if (!/(^|\/)[\w.-]*routes\.ts$/.test(file)) return;
+  const code = blankOut(text, 'ts').replace(/`[^`]*`/g, (m) => m.replace(/[^\n]/g, ' '));
+  for (const m of code.matchAll(/\b(loadComponent|component)\s*:/g)) {
+    const object = enclosingObject(code, m.index);
+    // The direct keys of the object only: blank the nested objects and arrays first.
+    let flat = object.slice(1, -1);
+    let previous;
+    do {
+      previous = flat;
+      flat = flat.replace(/\{[^{}]*\}|\[[^[\]]*\]/g, (n) => ' '.repeat(n.length));
+    } while (flat !== previous);
+    // A layout with children takes the titles of its pages; a redirect is not a page.
+    if (/\b(title|redirectTo|children)\s*:/.test(flat)) continue;
+    report(file, lineOf(code, m.index), 'X02', 'warning', 'Route with a page and no title: give every page its own title (title: in the route, in both languages).');
   }
 }
 
 function checkTypeScript(file, text) {
   const code = blankOut(text, 'ts');
   checkItalianNames(file, code);
+  checkPhaseComments(file, text, 'ts');
+  checkRouteTitles(file, text);
   for (const m of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.\.\/)/g)) {
     report(file, lineOf(text, m.index), 'A05', 'error', 'Relative import with ../: use the aliases (@core, @shared...).');
   }
@@ -362,9 +469,10 @@ for (const file of files) {
 findings.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || a.file.localeCompare(b.file) || a.line - b.line);
 const errors = findings.filter((f) => f.level === 'error').length;
 if (json) {
-  process.stdout.write(JSON.stringify({ checked: files.length, errors, warnings: findings.length - errors, findings }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ checked: files.length, errors, warnings: findings.length - errors, findings, notes }, null, 2) + '\n');
 } else {
   for (const f of findings) process.stdout.write(`${f.level === 'error' ? 'ERROR' : 'warn '} ${f.file}:${f.line} [${f.rule}] ${f.message}\n`);
-  process.stdout.write(`check-rules: ${files.length} files checked, ${errors} errors, ${findings.length - errors} warnings\n`);
+  for (const n of notes) process.stdout.write(`note  ${n}\n`);
+  process.stdout.write(`check-rules: ${files.length} files checked, ${errors} errors, ${findings.length - errors} warnings${notes.length ? `, ${notes.length} notes` : ''}\n`);
 }
 process.exit(errors ? 1 : 0);

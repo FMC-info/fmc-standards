@@ -206,10 +206,14 @@ test('shell-guard keeps read-only agents to reading commands', () => {
   assert.equal(shell(root, 'python manage.py migrate', { agent_type: 'fmc:backend' }).status, 0);
 });
 
-test('fmc:executor may push its std/ branch but never main (C12)', () => {
+test('fmc:executor stops before any push; the coordinator pushes the std/ branch (C12, Q26)', () => {
   const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
   const executor = { agent_type: 'fmc:executor', agent_id: 'e1' };
-  assert.equal(shell(root, 'git push -u origin std/2-backend', executor).status, 0);
+  const blocked = shell(root, 'git push -u origin std/2-backend', executor);
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /stops before the push/);
+  // The coordinator (main session) pushes the branch after the approval.
+  assert.equal(shell(root, 'git push -u origin std/2-backend').status, 0);
   assert.equal(shell(root, 'git commit -m "Phase 3: permissions table"', executor).status, 0);
   assert.equal(shell(root, 'gh run list --branch std/2-backend --limit 1', executor).status, 0);
   assert.equal(shell(root, 'git push origin std/2-backend:main', executor).status, 2);
@@ -624,7 +628,7 @@ test('release-facts lists what changed since the last release and flags the risk
   git('add', '-A');
   git('commit', '-q', '-m', 'Cleanup quotes');
 
-  const res = spawnSync(process.execPath, [path.join(scripts, 'release-facts.mjs'), '--json'], { cwd: root, encoding: 'utf8' });
+  const res = spawnSync(process.execPath, [path.join(scripts, 'release-facts.mjs'), '--since', 'release-2026-11-01-1000', '--json'], { cwd: root, encoding: 'utf8' });
   assert.equal(res.status, 0, res.stderr);
   const report = JSON.parse(res.stdout);
   assert.equal(report.since, 'release-2026-11-01-1000');
@@ -663,10 +667,13 @@ test('release-facts starts from what runs in production and reads shared service
   git('commit', '-q', '-am', 'After the tag');
   const facts = () => JSON.parse(spawnSync(process.execPath, [path.join(scripts, 'release-facts.mjs'), '--json'], { cwd: root, encoding: 'utf8' }).stdout);
 
-  // Without the line, the last tag: what was only published to the registry would be skipped.
-  let report = facts();
-  assert.equal(report.since, 'release-2026-12-12-1801');
-  assert.match(report.sinceSource, /last release-\* tag/);
+  // Without the line it stops (P06): the last tag was only published to the registry, and a report
+  // from it would say "Migrations: 0" while production never got them.
+  const stopped = spawnSync(process.execPath, [path.join(scripts, 'release-facts.mjs')], { cwd: root, encoding: 'utf8' });
+  assert.equal(stopped.status, 2);
+  assert.match(stopped.stdout, /no starting point.*In produzione/s);
+  assert.match(stopped.stdout, /release-2026-12-12-1801\) is not a starting point/);
+  let report;
   // With the line, what runs in production, even if a later tag exists.
   writeFileSync(path.join(root, 'PROGETTO.md'), progetto(`- In produzione: 2026-10-17-1646-${production.slice(0, 7)} (${production.slice(0, 7)}), 2026-10-17`));
   report = facts();
@@ -1589,9 +1596,45 @@ test('check-rules flags new NOT NULL columns without a database default, only in
   const p11 = report.findings.filter((f) => f.rule === 'P11');
   assert.deepEqual(p11.map((f) => f.line), [7, 15]);
   assert.match(p11[0].message, /service\.highlights .*db_default/);
-  // --all checks the whole project: committed migrations are history, not checked again.
+  // --all (CI) without the "In produzione:" line: P11 is skipped, and a note says so.
   const whole = checkRules(root, ['--all']);
   assert.equal(whole.report.findings.filter((f) => f.rule === 'P11').length, 0);
+  assert.match(whole.report.notes.join(' '), /P11 not checked.*In produzione/);
+});
+
+test('check-rules P11 looks at the final state of the column and runs in --all from the commit in production (P05, P11)', () => {
+  const add = (name, ops) => `from django.db import migrations, models\n\nclass Migration(migrations.Migration):\n    operations = [\n${ops.map((o) => `        ${o},`).join('\n')}\n    ]\n`;
+  const root = makeProject({ 'django/apps/company/migrations/0001_initial.py': add('0001', ['migrations.CreateModel(name="Service", fields=[])', 'migrations.CreateModel(name="Company", fields=[])']) });
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...a], { cwd: root, encoding: 'utf8' });
+  const production = git('rev-parse', '--short', 'HEAD').stdout.trim();
+  write(root, 'PROGETTO.md', `## Fatti\n- In produzione: 2026-10-17-1646-${production} (${production}), 2026-10-17\n`);
+  write(root, 'django/apps/company/migrations/0002_service_highlights.py', add('0002', [
+    'migrations.AddField(model_name="service", name="highlights", field=models.TextField(blank=True, default=""))',
+    'migrations.AddField(model_name="service", name="hook", field=models.CharField(blank=True, default="", max_length=80))',
+    'migrations.AddField(model_name="company", name="is_internal", field=models.BooleanField(default=False))',
+  ]));
+  write(root, 'django/apps/company/migrations/0003_company_is_internal_default.py', add('0003', [
+    'migrations.AlterField(model_name="company", name="is_internal", field=models.BooleanField(db_default=False, default=False))',
+  ]));
+  git('add', '-A');
+  git('commit', '-q', '-m', 'new columns');
+  // --all from the commit in production: is_internal is fixed by 0003, the other two are not.
+  let p11 = checkRules(root, ['--all']).report.findings.filter((f) => f.rule === 'P11');
+  assert.deepEqual(p11.map((f) => f.message.match(/column (\S+) /)[1]), ['service.highlights', 'service.hook']);
+  assert.match(p11[0].message, /new migration with AlterField \(D29\)/);
+  // The fix in a new migration: 0002 cannot change, the final state is what counts.
+  write(root, 'django/apps/company/migrations/0004_service_db_defaults.py', add('0004', [
+    'migrations.AlterField(model_name="service", name="highlights", field=models.TextField(blank=True, db_default="", default=""))',
+    'migrations.AlterField(model_name="service", name="hook", field=models.CharField(blank=True, db_default="", default="", max_length=80))',
+  ]));
+  p11 = checkRules(root, ['--all']).report.findings.filter((f) => f.rule === 'P11');
+  assert.deepEqual(p11, []);
+  // A later AlterField that keeps the column NOT NULL without default does not fix it.
+  write(root, 'django/apps/company/migrations/0005_service_hook_length.py', add('0005', [
+    'migrations.AlterField(model_name="service", name="hook", field=models.CharField(blank=True, default="", max_length=120))',
+  ]));
+  p11 = checkRules(root, ['--since', production]).report.findings.filter((f) => f.rule === 'P11');
+  assert.deepEqual(p11.map((f) => `${f.file.split('/').pop()}:${f.message.match(/column (\S+) /)[1]}`), ['0002_service_highlights.py:service.hook']);
 });
 
 test('fmc-check --postgres repeats the Django tests on a throwaway PostgreSQL and stops it (X23)', { skip: isWindows && 'the fake docker is a shell script' }, () => {
@@ -1836,4 +1879,24 @@ test('shell-guard lets read-only commands name committed migrations and writer w
     assert.equal(shell(root, command).status, 2, command);
   }
   assert.equal(decision(shell(root, 'bash templates/server/update-site.sh demo 2026-12-12-1801-01f270f')), 'ask');
+});
+
+test('check-rules warns about phase numbers in comments and routes without a title (G08, X02)', () => {
+  const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': '# Fase 3: old comment, committed (D29)\n' });
+  write(root, 'django/apps/crm/services.py', '# Fase 12: moved here from views (std/2-backend)\nTOTAL = 1  # why: VAT included\n');
+  write(root, 'angular/src/app/features/quotes/quote.service.ts', '// Fase 4 del piano\n// Phase 1: collect the rows (a step of the algorithm, not a phase of the plan)\nexport const x = 1;\n');
+  write(root, 'django/apps/crm/migrations/0002_new.py', '# fase 5: not committed yet\n');
+  write(root, 'angular/src/app/app.routes.ts', [
+    'export const routes = [',
+    "  { path: '', component: HomePage, title: 'Home' },",
+    "  { path: 'login', loadComponent: () => import('./login').then((m) => m.LoginPage) },",
+    "  { path: 'area', component: Layout, children: [{ path: 'quotes', component: QuotesPage, title: 'Preventivi' }] },",
+    "  { path: 'old', redirectTo: '' },",
+    "  { path: 'x', component: XPage, data: { title: 'not the route title' } },",
+    '];',
+    '',
+  ].join('\n'));
+  const { report } = checkRules(root);
+  const found = report.findings.filter((f) => ['G08', 'X02'].includes(f.rule)).map((f) => `${f.rule}:${f.file.split('/').pop()}:${f.line}`);
+  assert.deepEqual(found.sort(), ['G08:0002_new.py:1', 'G08:quote.service.ts:1', 'G08:services.py:1', 'X02:app.routes.ts:3', 'X02:app.routes.ts:6']);
 });

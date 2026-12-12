@@ -2,6 +2,16 @@
 
 ## Non ancora pubblicato
 
+- Collaudo di `/fmc:standardizza` 0.13.0 su fmcinfo:
+  - `release-facts` senza `--since` e senza la riga `In produzione:` si ferma con codice 2 invece di partire dall'ultimo tag (P06).
+  - P11 in `check-rules` guarda lo stato finale della colonna (una `AlterField` successiva con `db_default` o `null=True` corregge una `AddField` committata, D29); con `--all` parte dal commit in produzione e, se non può, lo dice in una nota; il modello `ci.yml` usa `fetch-depth: 0` nel job che lo lancia.
+  - `check-rules` avvisa per «fase N» e `std/N` nei commenti (G08, migrazioni committate escluse) e per le rotte senza `title` (X02).
+  - Test delle regole: `test_field_groups` sulla forma `Meta.form_groups` di fmcinfo, conta i serializer e fallisce con zero; `test_api_permissions_table` vuole il modello in una riga della tabella; `test_client_viewsets` vede un `get_queryset()` senza `super()`.
+  - `templates/services/photon/` (compose, install.sh, README) per il Photon condiviso; I07 corretto (Photon condiviso, non solo bartolomeo).
+  - P17: operazioni pianificate del server elencate in `docs/prossimo-rilascio.md`, sezione fissa.
+  - `fmc:explorer` verifica prima di affermare un'assenza; `fmc:executor` si ferma prima del push (bloccato dal controllo dei comandi) e il sì all'approvazione della macro-parte vale come conferma del push di quel ramo; `/fmc:standardizza` aggiorna le regole prima dell'analisi e numera le domande `DOM-n`.
+  - Modelli: `docker-entrypoint.sh` lancia `manage.py check` con `RUN_MIGRATIONS=False`; `.env.example` con i limiti di D22, le chiavi `MFA_*` e `GEOCODER_*`.
+  - Regole precisate: D35 nomina il gruppo `S`; D08 e P16 con la soluzione di fmcinfo (`proxy_hide_header`); D50 per i PDF generati al volo; U23 con la forma dei metadati; D29 e G08 sui commenti delle migrazioni committate; X02 con titolo, `noindex` e 404 vera per gli indirizzi pubblici; K10 con la versione dei pacchetti da cui vale ogni regola.
 - Controllo dei comandi, falsi allarmi su comandi che leggono soltanto: `git tag` chiede conferma solo quando un tag si crea o si cancella (`git tag <nome>`, `-a`, `-s`, `-d`, `-f`, `-m`) e non per elencarli (`--sort`, `--merged`, `--format`, `-i`, `--column` e gli altri modi di elenco); `git push` chiede solo per `--tags`, `--follow-tags`, `refs/tags/` e i tag `release-AAAA-MM-GG-HHMM`, non per un ramo come `release-0.13.0` (H06, P06); le migrazioni committate si bloccano solo se il comando le scrive, non se le legge con `grep rm` o `head ... | grep touch` (D29); le parole `write_text`, `writeFileSync` e simili contano solo se un interprete esegue lo script, non in una ricerca (H10, H13); `bash -n update-site.sh` controlla solo la sintassi e non chiede conferma. Con i test su Linux e Windows.
 
 ## 0.13.0 (2026-12-12)

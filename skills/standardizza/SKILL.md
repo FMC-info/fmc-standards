@@ -17,6 +17,7 @@ Mai, in nessun passo: push, unione o pull request verso `main`, rilascio, deploy
   - `Stato: completata` (rilascio non ancora fatto, o file dimenticato): archivialo in `docs/HISTORY.md` come sopra, dillo all'utente e riparti dal passo 2.
 - **Rami `std/*` non ancora rilasciati.** Se la fila di una standardizzazione precedente non è ancora su `main` (`git branch -a --no-merged main --list '*std/*'`), il primo ramo nuovo parte dalla **punta della fila**, cioè dall'ultimo ramo `std/*` chiuso (`HANDOFF.md`, righe dei rami), non da `main`: altrimenti il lavoro nuovo non conterrebbe quello già fatto e si scontrerebbe con lui all'unione. Dillo nel piano. Lo stesso vale per un rilascio fermo alle immagini (`/fmc:rilascio immagini` fatto, server non aggiornato): `main` è già la punta e si parte da lì.
 - **Cosa gira in produzione**: la riga `In produzione:` di `PROGETTO.md` (P05). Se manca, nel rapporto del passo 2 segnala che il primo rilascio la ricaverà dal server.
+- **Regole aggiornate prima dell'analisi.** L'analisi si fa con le regole del plugin installato, non con quelle vecchie del progetto. Crea subito il ramo di lavoro (da `main` o dalla punta della fila, sopra), con il nome provvisorio `std/1-preparazione`, e lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/sync-standards.mjs" --apply` dalla radice del progetto: copia in `.claude/standards/` regole, `VERSION`, `check-rules.mjs` e `check-production.mjs`. **Nessun commit**: la copia entra nel primo commit della preparazione (passo 4), dopo l'approvazione, e il ramo prende il nome della prima macro-parte (`git branch -m`). Se l'utente non approva, la copia si annulla con `git restore .claude/standards/`.
 - Controlla l'ambiente in un solo giro: virtualenv con `python` e `ruff`, `node` e `angular/node_modules`, `docker` e `gh` se presenti nel progetto. Riporta cosa manca prima di proseguire.
 
 ## 2. Analisi in sola lettura
@@ -30,17 +31,17 @@ Nessun file del progetto cambia in questo passo, salvo il rapporto.
   - **rischi**: sui dati (migrazioni, dati da convertire, vincoli nuovi su dati esistenti), sugli URL (pagine e API che cambiano indirizzo, redirect da fare, G01), sulla grafica (pagine da rifare, differenze visibili).
 
 ## 3. Questionario unico
-- Nella sezione **Domande** di `docs/standardizzazione.md` raccogli **tutte** le domande aperte, ognuna con la tua proposta: scelte di grafica e di dati, deroghe da scrivere in `PROGETTO.md` (anche quelle nate dai vecchi `CLAUDE.md`), regole da mettere in `skipRules` fino alla fase che le corregge, servizi aggiuntivi (P12), tipo di login (AU08).
+- Nella sezione **Domande** di `docs/standardizzazione.md` raccogli **tutte** le domande aperte, numerate `DOM-1`, `DOM-2`… (mai `D1`, `D2`: si confondono con le regole D di `django.md`), ognuna con la tua proposta: scelte di grafica e di dati, deroghe da scrivere in `PROGETTO.md` (anche quelle nate dai vecchi `CLAUDE.md`), regole da mettere in `skipRules` fino alla fase che le corregge, servizi aggiuntivi (P12), tipo di login (AU08).
 - Mostrale all'utente in una volta sola. Le domande le chiude l'utente, mai Claude né un agente (Q09).
 
 ## 4. Piano a macro-parti
 - Raggruppa le fasi in **4-5 macro-parti**, una per ramo in fila `std/N-<area>` (Q26), per esempio `std/1-sicurezza-configurazione`, `std/2-backend`, `std/3-frontend-grafica`, `std/4-qualita-ci`, `std/5-produzione`. Ogni macro-parte elenca le sue fasi, le prove a mano previste e i rischi del passo 2 che la riguardano.
 - La **prima fase della prima macro-parte** è sempre la preparazione (dettaglio qui sotto).
-- Piano e risposte al questionario si approvano **insieme**. Dopo l'approvazione: scrivi le risposte e il piano in `docs/standardizzazione.md`, crea il ramo della prima macro-parte da `main` (o dalla punta della fila non rilasciata, passo 1) e fai il primo commit (rapporto e piano).
+- Piano e risposte al questionario si approvano **insieme**. Dopo l'approvazione: scrivi le risposte e il piano in `docs/standardizzazione.md`, dai al ramo di lavoro del passo 1 il nome della prima macro-parte (`git branch -m std/1-preparazione <nome>`) e fai il primo commit (rapporto e piano, con la copia delle regole già fatta).
 
 ### Preparazione (prima fase della prima macro-parte)
 Regole nel progetto:
-- Copia `${CLAUDE_PLUGIN_ROOT}/rules/*.md`, `${CLAUDE_PLUGIN_ROOT}/rules/VERSION`, `${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs` e `${CLAUDE_PLUGIN_ROOT}/scripts/check-production.mjs` in `.claude/standards/` con Bash (`cp`). `.claude/standards/` si cambia solo copiando dal plugin: non scrivere i file a mano, il controllo dei comandi lo blocca.
+- Le regole sono già in `.claude/standards/`, copiate al passo 1 con `sync-standards.mjs --apply` prima dell'analisi: entrano in questo commit. Se nel frattempo il plugin è cambiato, rilancialo. `.claude/standards/` si cambia solo copiando dal plugin: non scrivere i file a mano, il controllo dei comandi lo blocca.
 
 File del progetto, partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
 - **`CLAUDE.md`** (radice), **`django/CLAUDE.md`**, **`angular/CLAUDE.md`**: se esistono già, NON sovrascriverli. Leggili e separa il contenuto in tre gruppi:
@@ -63,19 +64,18 @@ File del progetto, partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
 Da qui fai solo il **coordinatore**: non leggi il codice e non scrivi file del progetto, salvo `docs/standardizzazione.md` per le risposte dell'utente.
 - Avvia un `fmc:executor` **nuovo** per la macro-parte, con il nome del ramo e della macro-parte (per la prima: «comincia dalla preparazione»). Parte da `HANDOFF.md` e `docs/standardizzazione.md`, non dalla conversazione, quindi non si trascina compattazioni. Esegue le fasi in modo autonomo (Q08): un commit per fase con i test verdi e `HANDOFF.md` aggiornato; avvia lui `fmc:backend`, `fmc:frontend`, `fmc:tester`, `fmc:reviewer`, con impegno `high` nelle fasi a rischio (T13).
 - **Fermate**: l'esecutore si ferma per un test rosso dopo 3 tentativi, una migrazione distruttiva, una domanda nuova che cambia il risultato, una deroga o una regola in `skipRules` nuove; scrive il punto in `HANDOFF.md` e lo restituisce. Tu fai la domanda all'utente, scrivi la risposta in `docs/standardizzazione.md` e avvii un esecutore nuovo che riprende da lì.
-- Mentre l'esecutore lavora, se le impostazioni dei permessi di Claude Code chiedono conferma per un suo comando, la richiesta arriva all'utente nella conversazione principale, con il nome dell'agente. Il controllo dei comandi del plugin lascia passare il push del ramo `std/N` e blocca ogni push verso `main`, anche dall'esecutore.
+- Mentre l'esecutore lavora, se le impostazioni dei permessi di Claude Code chiedono conferma per un suo comando, la richiesta arriva all'utente nella conversazione principale, con il nome dell'agente. L'esecutore non fa push: il ramo lo invia il coordinatore dopo l'approvazione (passo 6).
 
 ## 6. Fine di ogni macro-parte
-1. L'esecutore chiude il ramo come dice Q26 (`fmc-check`, `/fmc:verifica <ramo precedente>`, pulizia, push del ramo, CI) e restituisce il riepilogo.
+1. L'esecutore chiude il ramo come dice Q26 (`fmc-check`, `/fmc:verifica <ramo precedente>`, pulizia, riga in `HANDOFF.md`), **si ferma prima del push** e restituisce il riepilogo con il ramo e l'ultimo commit.
 2. **Controllo del coordinatore**, senza leggere il codice:
-   - i commit dichiarati dall'esecutore esistono sul ramo (`git log --oneline <ramo precedente>..<ramo>` e `git branch -r --contains <hash>` per l'ultimo, cioè il push è avvenuto);
-   - la CI del ramo è verde (`gh run list --branch <ramo> --limit 1`);
+   - i commit dichiarati dall'esecutore esistono sul ramo (`git log --oneline <ramo precedente>..<ramo>`) e l'albero è pulito (`git status --short` vuoto);
    - `HANDOFF.md` è aggiornato: In corso dice che la macro-parte è chiusa e c'è la riga del ramo con commit e verifica.
 
    Se qualcosa non torna, **non** chiedi l'approvazione: lo scrivi nel riepilogo, con cosa manca, e proponi di avviare un esecutore che lo sistemi.
-3. Se torna tutto, chiedi **un'approvazione sola**, con il riepilogo dell'esecutore: fatto / da fare / fallito, decisioni prese in autonomia da rivedere, fasi con impegno `high` e perché, **prove manuali** (pagine anche a 390 px, X03; flussi; email).
-4. Con il sì, crea il ramo della macro-parte successiva dal ramo appena chiuso e riparti dal passo 5 con un esecutore nuovo. Dopo l'ultima ti fermi: `Stato: completata` lo approva l'utente e il rilascio si fa con `/fmc:rilascio`.
+3. Se torna tutto, chiedi **un'approvazione sola**, con il riepilogo dell'esecutore: fatto / da fare / fallito, decisioni prese in autonomia da rivedere, fasi con impegno `high` e perché, **prove manuali** (pagine anche a 390 px, X03; flussi; email), e in chiaro: «con il tuo sì invio il ramo `<ramo>` (`git push -u origin <ramo>`)». Quel sì vale come conferma del push di quel ramo, anche con un fermo in `HANDOFF.md` che chiede un sì per ogni azione su GitHub (Q14); non vale per `main`, tag, release o pacchetti.
+4. Con il sì: push del ramo, attesa della CI (`gh run list --branch <ramo> --limit 1` verde; se è rossa la correzione si fa sullo stesso ramo, con un esecutore nuovo, prima di andare avanti), poi crea il ramo della macro-parte successiva dal ramo appena chiuso e riparti dal passo 5 con un esecutore nuovo. Dopo l'ultima ti fermi: `Stato: completata` lo approva l'utente e il rilascio si fa con `/fmc:rilascio`.
 
 ## 7. Altri modi, solo su richiesta
 - **Una fase alla volta**: dopo il passo 4, ogni fase si esegue con `/fmc:task fase N di docs/standardizzazione.md`, con diff e approvazione per fase.
-- **Modo autonomo della fila** (Q08): un esecutore per ramo, uno dopo l'altro, senza approvazioni fra un ramo e l'altro; il controllo del passo 6 si fa comunque a ogni ramo, e se non torna ci si ferma. Le fermate sono quelle di `workflow.md`.
+- **Modo autonomo della fila** (Q08): un esecutore per ramo, uno dopo l'altro, senza approvazioni fra un ramo e l'altro; il controllo del passo 6 si fa comunque a ogni ramo, e se non torna ci si ferma. I push dei rami aspettano l'approvazione finale unica, che li conferma tutti; poi le CI dei rami, in ordine. Le fermate sono quelle di `workflow.md`.

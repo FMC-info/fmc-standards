@@ -1,0 +1,37 @@
+# Photon (geocoder on OpenStreetMap data) shared by every site on the server (fmc-standards P12, I07).
+# One instance, container shared-photon, on the common network of the sites, no published port: the
+# backends reach it as http://shared-photon:2322 (GEOCODER_URL), the PC through an SSH tunnel.
+# Installed and updated only with install.sh next to this file (README.md).
+services:
+  photon:
+    # Fixed version, the same for every site (the Servizi table of each PROGETTO.md says it too).
+    image: rtuszik/photon-docker:2.4.0
+    container_name: shared-photon
+    environment:
+      # Prebuilt index of one country (db mode): Italy.
+      - REGION=it
+      # No automatic update at start: a restart never re-downloads the index. The index is renewed
+      # on purpose every few months (README.md, "Aggiornare l'indice"), as a scheduled operation.
+      - UPDATE_STRATEGY=DISABLED
+      - FORCE_UPDATE=${PHOTON_FORCE_UPDATE:-FALSE}
+      # Java heap: the server has little memory; raise it only if Photon stops with OutOfMemoryError.
+      - JAVA_PARAMS=-Xmx${PHOTON_HEAP:-768m}
+    volumes:
+      - shared_photon_data:/photon/data
+    networks:
+      - app_net
+    restart: unless-stopped
+    mem_limit: ${PHOTON_MEM_LIMIT:-1g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  shared_photon_data:
+    name: shared_photon_data
+
+networks:
+  app_net:
+    external: true

@@ -511,6 +511,10 @@ for (const segment of segments(text)) {
   if (/^add\b/.test(args) && /(\s-A\b|\s--all\b|\s\.\s*$|\s\.\/?\s*$|\s:\/\s*$|\s-u\b|\s--update\b)/.test(` ${args.slice(3)} `)) {
     feedback('Blocked: add the files one by one, the same ones you listed to the user before the commit (Q03). git add -A, -u and "." can pick up files nobody reviewed.');
   }
+  // Q26, C12: the executor stops before the push; the coordinator pushes after the user's approval.
+  if (/^push\b/.test(args) && /(^|:)executor$/.test(agent)) {
+    feedback('Blocked: fmc:executor stops before the push (Q26). Close the branch, write it in HANDOFF.md and return: the coordinator pushes the branch after the user approves the macro-part.');
+  }
   if (/^push\b/.test(args) && /(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)/.test(` ${args} `)) {
     feedback('Blocked: force push rewrites shared history. Push a new commit instead.');
   }

@@ -19,7 +19,7 @@
 - In sviluppo nessun dato, link o servizio di produzione. Unica eccezione: i servizi aggiuntivi che il sito legge soltanto, raggiunti con un tunnel SSH (P12). (G07)
 
 ## Commenti
-- Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. Mai numeri di fase o nomi di rami nei commenti: chi legge il codice dopo la standardizzazione non li ritrova più. (G08)
+- Spiegano il perché, non il cosa. Un blocco unico in cima al file; nel corpo al massimo 1-2 avvisi, messi dove servono a chi legge quel punto. Nei file lunghi un indice in cima. Mai numeri di fase o nomi di rami nei commenti: chi legge il codice dopo la standardizzazione non li ritrova più; `check-rules` li segnala come avviso (`fase N`, `phase N`, `std/N-…`). Le migrazioni già committate restano come sono (D29). (G08)
 
 ## File di testo
 - LF e UTF-8. `.gitattributes` nella radice del repository con almeno `* text=auto eol=lf` e `*.sh eol=lf`. (G09)

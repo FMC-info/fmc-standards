@@ -32,9 +32,9 @@ Ti fermi, senza passare ad altre fasi, per:
 Scrivi in `HANDOFF.md`, sezione In corso, la fase, il motivo e cosa serve per ripartire, con la tua proposta; fai il commit del lavoro fatto fino lì se i test sono verdi; restituisci la fermata. Il coordinatore chiede all'utente e avvia un esecutore nuovo che riprende da lì.
 
 ## Fine della macro-parte
-Chiudi il ramo come dice Q26 di `workflow.md`: `fmc-check` verde; i passi di `/fmc:verifica <ramo precedente>`, letti da `${CLAUDE_PLUGIN_ROOT}/skills/verifica/SKILL.md`, con esito `PULITO` o `SOLO AVVISI` (i gravi si correggono prima); pulizia dei documenti (Q07); push del solo ramo (il controllo dei comandi lo lascia passare verso il ramo e blocca ogni push verso `main`); CI del ramo verde; riga del ramo in `HANDOFF.md`.
+Chiudi il ramo come dice Q26 di `workflow.md`: `fmc-check` verde; i passi di `/fmc:verifica <ramo precedente>`, letti da `${CLAUDE_PLUGIN_ROOT}/skills/verifica/SKILL.md`, con esito `PULITO` o `SOLO AVVISI` (i gravi si correggono prima); pulizia dei documenti (Q07); riga del ramo in `HANDOFF.md` con commit, verifica ed esito. **Ti fermi prima del push**: il push del ramo lo fa il coordinatore dopo il sì dell'utente all'approvazione della macro-parte, che vale come conferma di quel push (Q26). Nel riepilogo scrivi il ramo e l'ultimo commit da inviare.
 
-Mai: push, unione o pull request verso `main`, rilascio, deploy, `.env`, `.claude/standards/` a mano.
+Mai: push (né del ramo né verso `main`), unione o pull request, rilascio, deploy, `.env`, `.claude/standards/` a mano.
 
 ## Cosa restituisci
 Solo un riepilogo corto, che il coordinatore controlla prima di chiedere l'approvazione:

@@ -3,13 +3,16 @@
 Copied from fmc-standards (templates/tests/). docs/permessi.md says who reads and who writes each
 table (B03): an endpoint added without its row would ship without anyone having decided its
 permissions. Checks, for the views of the project's apps:
-- a view with a queryset: the name of its model appears in docs/permessi.md (e.g. "Contract");
-- a view without a queryset (reports, actions): one segment of its URL appears in the file
-  (e.g. "hours-by-month");
-- a view that anyone may call with POST (AllowAny): its URL segment appears in the file.
+- a view with a queryset: the name of its model is in the first cell of a row of the tables of
+  docs/permessi.md (e.g. "| Contract |", "| Impostazioni (`AppSettings`) |"), not just anywhere in the
+  text, where a mention in a note would be enough;
+- a view without a queryset (reports, actions): one segment of its URL is in the first two cells of a
+  row (e.g. "hours-by-month");
+- a view that anyone may call with POST (AllowAny): its URL segment is in a row of the table.
 EXEMPT lists the views left out on purpose, each with its reason.
 """
 
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -54,6 +57,21 @@ def table_text() -> str:
     return ""
 
 
+def row_heads(text: str) -> list[str]:
+    """First two cells of every table row (name of the table or action, and its URL), header excluded."""
+    heads = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.lstrip().startswith("|") else []
+        if len(cells) < 2 or set(cells[0]) <= {"-", ":", " "} or cells[0] in {"Tabella", "Azione"}:
+            continue
+        heads.append(" ".join(cells[:2]))
+    return heads
+
+
+def in_heads(word: str, heads: list[str]) -> bool:
+    return any(re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", head) for head in heads)
+
+
 def anonymous_writer(view_class) -> bool:
     permissions = getattr(view_class, "permission_classes", ())
     return any(p is AllowAny for p in permissions) and any(hasattr(view_class, m) for m in WRITE_METHODS)
@@ -63,21 +81,22 @@ class PermissionsTableTest(SimpleTestCase):
     def test_every_api_view_is_in_the_permissions_table(self):
         text = table_text()
         self.assertTrue(text, "docs/permessi.md is missing (B03)")
+        heads = row_heads(text)
         missing = set()
         for route, cls in views(get_resolver().url_patterns):
             name = f"{cls.__module__}.{cls.__name__}"
             if name in EXEMPT:
                 continue
             if anonymous_writer(cls):
-                if not any(word in text for word in segments(route)):
+                if not any(in_heads(word, heads) for word in segments(route)):
                     missing.add(f"{route} (anonymous action) -> {name}")
                 continue
             if not cls.__module__.startswith("apps."):
                 continue
             queryset = getattr(cls, "queryset", None)
             if queryset is not None:
-                if queryset.model.__name__ not in text:
+                if not in_heads(queryset.model.__name__, heads):
                     missing.add(f"{route} (table {queryset.model.__name__}) -> {name}")
-            elif not any(word in text for word in segments(route)):
+            elif not any(in_heads(word, heads) for word in segments(route)):
                 missing.add(f"{route} -> {name}")
         self.assertEqual(sorted(missing), [], "API views missing from docs/permessi.md (B03): add their row")
