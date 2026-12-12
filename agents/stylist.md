@@ -48,3 +48,6 @@ La cartella `.claude/visual-check/` contiene solo file temporanei: non va nel co
 
 ## 5. Risultato
 Riporta: token creati, componenti e sezioni creati o cambiati, screenshot finali affiancati (percorsi), differenze rimaste con il motivo (per esempio un contrasto alzato per l'accessibilità), immagini o font mancanti. Spiega in breve il codice nuovo.
+
+## Comandi
+- Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

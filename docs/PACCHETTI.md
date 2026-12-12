@@ -72,9 +72,9 @@ fmc-ui/
 
 ## 5. Progetti su versioni diverse
 
-Non sempre si possono tenere tutti i progetti sulla stessa versione (oggi bartolomeo è su Angular 22, fmcinfo su 21). Regola K09 (deciso con Q22, uguale per Django):
+Non sempre si possono tenere tutti i progetti sulla stessa versione (oggi bartolomeo è su Angular 22, fmcinfo su 21 e passa alla 22). Regola K09 (deciso con Q22, uguale per Django):
 
-- `@fmc/ui` si costruisce con la versione principale di Angular **più vecchia** ancora usata da un progetto. Angular garantisce che un'app usi librerie costruite fino a 2 versioni principali prima, non dopo. `peerDependencies` da quella versione a +2 (oggi `>=21 <24`).
+- `@fmc/ui` si costruisce con la versione principale di Angular **più vecchia** ancora usata da un progetto. Angular garantisce che un'app usi librerie costruite fino a 2 versioni principali prima, non dopo. `peerDependencies` da quella versione a +2. Oggi la 0.3.0 è costruita con Angular 21 (`>=21 <24`); dalla 0.4.0, dopo il passaggio di fmcinfo alla 22, con Angular 22 (`>=22 <25`). Nelle versioni 0.x l'alzata della base è una versione media.
 - La CI del pacchetto prova un'app di prova con ogni versione principale dichiarata (oggi 21 e 22).
 - Quando l'ultimo progetto lascia la versione più vecchia, si alza la base: nuova MAJOR del pacchetto.
 - Un progetto rimasto indietro di più di 2 versioni usa un ramo di manutenzione della sua MAJOR, con sole correzioni, e mette in programma l'aggiornamento.

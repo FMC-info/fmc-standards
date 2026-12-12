@@ -125,10 +125,32 @@ export function findPython(root) {
 
 /**
  * Optional per-project hook settings in .claude/fmc.json, for example:
- * { "djangoTestEnv": { "DB_ENGINE": "" }, "angularTests": true }
+ * { "angularTests": true }
+ * djangoTestEnv ({ "DB_ENGINE": "" }) is only for projects without config/settings/test.py.
  */
 export function projectSettings(root) {
   return readJson(path.join(root, '.claude', 'fmc.json'), {});
+}
+
+/**
+ * A Django run that found no test exits with 0 ("Ran 0 tests ... NO TESTS RAN"): it is an error, not
+ * a pass. Usually the suite was started from the wrong folder without django/ as the label (D55).
+ */
+export const NO_DJANGO_TESTS = /^Ran 0 tests\b/m;
+export const NO_DJANGO_TESTS_MESSAGE =
+  'no Django test ran (Ran 0 tests): the suite was not found. Run it from django/, or from the project root with the folder as the label: python <root>/django/manage.py test <root>/django --settings=config.settings.test (D55).';
+
+/**
+ * How the Django checks run (D55): with django/config/settings/test.py the suite and the migration
+ * check use --settings=config.settings.test and no extra variables; without it, the old
+ * djangoTestEnv of .claude/fmc.json is still applied.
+ */
+export function djangoTestRun(root, settings = projectSettings(root)) {
+  const hasTestSettings = existsSync(path.join(root, 'django', 'config', 'settings', 'test.py'));
+  return {
+    args: hasTestSettings ? ['--settings=config.settings.test'] : [],
+    env: hasTestSettings ? { ...process.env } : { ...process.env, ...(settings.djangoTestEnv || {}) },
+  };
 }
 
 /** Directory for plugin state (kept across plugin updates). */

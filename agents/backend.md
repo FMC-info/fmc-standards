@@ -21,3 +21,6 @@ Prima di scrivere leggi `.claude/standards/django.md`, `general.md` e, se servon
 - Non modificare `.claude/standards/` né il codice dei pacchetti condivisi.
 
 Alla fine riporta: file toccati, migrazioni create, cosa resta da fare. Spiega in breve il codice nuovo.
+
+## Comandi
+- Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

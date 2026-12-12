@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { runningAgents } from './agents-tracker.mjs';
-import { dataDir, feedback, findPython, hash, isStandardized, isWindows, projectDir, projectSettings, readJson, readPayload, run, runRetry, tail, toPosix, venvExecutable, writeJson } from './lib.mjs';
+import { dataDir, djangoTestRun, feedback, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, findPython, hash, isStandardized, isWindows, projectDir, projectSettings, readJson, readPayload, run, runRetry, tail, toPosix, venvExecutable, writeJson } from './lib.mjs';
 
 const payload = readPayload();
 if (payload.stop_hook_active) process.exit(0);
@@ -88,9 +88,10 @@ const settings = projectSettings(root);
 
 // 2. Django: the whole suite. Choosing apps by folder missed core/, api/ and cross-app effects.
 if (djangoChanged && existsSync(path.join(root, 'django', 'manage.py'))) {
-  const env = { ...process.env, ...(settings.djangoTestEnv || {}) };
-  const result = runRetry(findPython(root), ['manage.py', 'test', '--noinput'], { cwd: path.join(root, 'django'), env });
+  const { args: testSettings, env } = djangoTestRun(root, settings);
+  const result = runRetry(findPython(root), ['manage.py', 'test', '--noinput', ...testSettings], { cwd: path.join(root, 'django'), env });
   if (!result.ok && !result.missing) failures.push(`Django tests:\n${tail(result.output)}`);
+  else if (!result.missing && NO_DJANGO_TESTS.test(result.output)) failures.push(`Django tests: ${NO_DJANGO_TESTS_MESSAGE}`);
 }
 
 // 3. Angular: code under src/ and the configuration files (angular.json, package.json, tsconfig...).

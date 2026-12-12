@@ -2,6 +2,7 @@
 
 ## Impostazione
 - Standalone, zoneless, `strict`, builder `@angular/build`. (A01)
+- Nei frontend senza prefisso di lingua, `outputPath.media` in `angular.json` è `'assets'`, mai `'media'`: è l'indirizzo dei file caricati di Django (`MEDIA_URL`), e nginx cercherebbe lì i font delle icone. (A21)
 - Versioni di Node e npm fissate con `engines` in `package.json` ed `engine-strict=true` in `.npmrc`; installazione con `npm ci`. (A02)
 - **HTML e indirizzi fidati, memoria del browser**: `bypassSecurityTrust*`, `[innerHTML]` e `localStorage`/`sessionStorage` solo con un commento accanto che nomina A20 e dice perché è sicuro (indirizzi solo da un elenco fisso, HTML mai scritto da un utente, nel browser solo preferenze dell'interfaccia, mai dati personali o token). check-rules segnala quelli senza commento. (A20)
 - **In sviluppo si avvia con `npm start`**, non con `ng serve` direttamente: `npm start` lancia prima `prestart`, che rigenera la pagina di esempio dei componenti (S11), poi `ng serve`. (A19)
