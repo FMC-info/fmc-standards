@@ -12,6 +12,11 @@ Mai, in nessun passo: push, unione o pull request verso `main`, rilascio, deploy
 
 ## 1. Controlli iniziali
 - Verifica di essere nella radice del progetto (`django/` e/o `angular/` presenti) e che `git status` sia pulito. Se ci sono modifiche non committate, fermati e chiedi se committarle prima.
+- **Una standardizzazione già cominciata.** Se c'è `docs/standardizzazione.md` (su `main` o su un ramo `std/*`, `git branch -a --list '*std/*'`), non scriverne uno nuovo sopra:
+  - `Stato: in corso`: dillo all'utente, con il ramo e l'ultima fase fatta da `HANDOFF.md`, e chiedi se **riprendere** (vai al passo 5 dalla macro-parte in corso, o al passo 4 se il piano non è ancora approvato) o **chiudere** quella vecchia: le fasi non fatte vanno in `docs/lavori-futuri.md` con il motivo, il file si archivia in `docs/HISTORY.md` (un riassunto di poche righe e il rimando a Git) e si riparte dal passo 2. La chiusura si fa sul ramo in fondo alla fila (sotto), con diff e commit approvati;
+  - `Stato: completata` (rilascio non ancora fatto, o file dimenticato): archivialo in `docs/HISTORY.md` come sopra, dillo all'utente e riparti dal passo 2.
+- **Rami `std/*` non ancora rilasciati.** Se la fila di una standardizzazione precedente non è ancora su `main` (`git branch -a --no-merged main --list '*std/*'`), il primo ramo nuovo parte dalla **punta della fila**, cioè dall'ultimo ramo `std/*` chiuso (`HANDOFF.md`, righe dei rami), non da `main`: altrimenti il lavoro nuovo non conterrebbe quello già fatto e si scontrerebbe con lui all'unione. Dillo nel piano. Lo stesso vale per un rilascio fermo alle immagini (`/fmc:rilascio immagini` fatto, server non aggiornato): `main` è già la punta e si parte da lì.
+- **Cosa gira in produzione**: la riga `In produzione:` di `PROGETTO.md` (P05). Se manca, nel rapporto del passo 2 segnala che il primo rilascio la ricaverà dal server.
 - Controlla l'ambiente in un solo giro: virtualenv con `python` e `ruff`, `node` e `angular/node_modules`, `docker` e `gh` se presenti nel progetto. Riporta cosa manca prima di proseguire.
 
 ## 2. Analisi in sola lettura
@@ -31,7 +36,7 @@ Nessun file del progetto cambia in questo passo, salvo il rapporto.
 ## 4. Piano a macro-parti
 - Raggruppa le fasi in **4-5 macro-parti**, una per ramo in fila `std/N-<area>` (Q26), per esempio `std/1-sicurezza-configurazione`, `std/2-backend`, `std/3-frontend-grafica`, `std/4-qualita-ci`, `std/5-produzione`. Ogni macro-parte elenca le sue fasi, le prove a mano previste e i rischi del passo 2 che la riguardano.
 - La **prima fase della prima macro-parte** è sempre la preparazione (dettaglio qui sotto).
-- Piano e risposte al questionario si approvano **insieme**. Dopo l'approvazione: scrivi le risposte e il piano in `docs/standardizzazione.md`, crea il ramo della prima macro-parte da `main` e fai il primo commit (rapporto e piano).
+- Piano e risposte al questionario si approvano **insieme**. Dopo l'approvazione: scrivi le risposte e il piano in `docs/standardizzazione.md`, crea il ramo della prima macro-parte da `main` (o dalla punta della fila non rilasciata, passo 1) e fai il primo commit (rapporto e piano).
 
 ### Preparazione (prima fase della prima macro-parte)
 Regole nel progetto:
@@ -52,7 +57,7 @@ File del progetto, partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
 - **`.claude/settings.json`**: unisci le regole `permissions.deny` di `${CLAUDE_PLUGIN_ROOT}/templates/claude-settings.json` a quelle che ci sono, senza togliere niente: impediscono a Read, Grep e Glob di leggere il `.env` vero (G06), oltre al controllo del plugin. Un `.claudeignore` del progetto si toglie: Claude Code non lo legge; le voci che servono passano in `permissions.deny` (X21).
 - **`.gitattributes`**: aggiungi `* text=auto eol=lf` e `*.sh eol=lf` se mancano.
 - **`.gitignore`**: aggiungi `.claude/visual-check/` se manca.
-- **`django/config/settings/test.py`**: se manca, crealo dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/settings_test.py` (D55), aggiungendo solo ciò che i test del progetto chiedono in più: ogni chiave che `base.py` legge senza default va fra i valori finti, così i test girano senza `.env` (prova: `python <radice>/django/manage.py check --settings=config.settings.test` senza `.env`). La CI si allinea al modello `${CLAUDE_PLUGIN_ROOT}/templates/github/ci.yml` (job PostgreSQL con `DB_ENGINE` nel YAML); i test che richiedono PostgreSQL saltano con il motivo (D56). Da lì i test si lanciano con `--settings=config.settings.test`, anche a fine risposta e in `fmc-check`; un `djangoTestEnv` in `.claude/fmc.json` si toglie. Con `"angularTests": false` in `.claude/fmc.json` i test Angular a fine risposta si spengono.
+- **`django/config/settings/test.py`**: se manca, crealo dal modello `${CLAUDE_PLUGIN_ROOT}/templates/django/settings_test.py` (D55), aggiungendo solo ciò che i test del progetto chiedono in più: ogni chiave che `base.py` legge senza default va fra i valori finti, così i test girano senza `.env` (prova: `python <radice>/django/manage.py check --settings=config.settings.test` senza `.env`). La CI si allinea al modello `${CLAUDE_PLUGIN_ROOT}/templates/github/ci.yml` (job PostgreSQL con `DB_ENGINE` nel YAML, job `docker` sulle pull request e su `main`) e il workflow delle immagini a `${CLAUDE_PLUGIN_ROOT}/templates/github/release.yml` (tag dal tag `release-*`, etichetta `revision` nei due Dockerfile, niente `latest`, P05); i test che richiedono PostgreSQL saltano con il motivo (D56). Da lì i test si lanciano con `--settings=config.settings.test`, anche a fine risposta e in `fmc-check`; un `djangoTestEnv` in `.claude/fmc.json` si toglie. Con `"angularTests": false` in `.claude/fmc.json` i test Angular a fine risposta si spengono.
 
 ## 5. Ogni macro-parte in un esecutore (C12)
 Da qui fai solo il **coordinatore**: non leggi il codice e non scrivi file del progetto, salvo `docs/standardizzazione.md` per le risposte dell'utente.

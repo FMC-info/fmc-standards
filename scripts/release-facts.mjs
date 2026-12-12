@@ -1,11 +1,13 @@
 // Facts for a release report, collected without AI (Strumenti X05).
 // fmc:release-checker used to read every file one by one; this script lists what changed since
-// the last release-* tag and flags what needs a decision. The agent only judges the flagged cases.
+// what runs in production and flags what needs a decision. The starting point, in order: --since,
+// the commit of the line "- In produzione: <image tag> (<commit>), <date>" in PROGETTO.md (P05),
+// the last release-* tag, the first commit. The agent only judges the flagged cases.
 //
 // Usage (from the project root): node release-facts.mjs [--since <ref>] [--target <ref>] [--json]
 // Exit codes: 0 report written, 2 not a git repository or unknown ref.
 
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { run, toPosix } from './lib.mjs';
 
@@ -23,7 +25,17 @@ if (!git('rev-parse', '--git-dir').ok) {
 const target = option('--target') || 'HEAD';
 const lastTag = git('describe', '--tags', '--abbrev=0', '--match', 'release-*', target);
 const firstCommit = git('rev-list', '--max-parents=0', target).stdout.trim().split(/\r?\n/).pop();
-const since = option('--since') || (lastTag.ok ? lastTag.stdout.trim() : firstCommit);
+// What runs in production, from the Facts of PROGETTO.md (written by /fmc:rilascio server).
+const production = (() => {
+  const file = path.join(root, 'PROGETTO.md');
+  const line = existsSync(file) ? readFileSync(file, 'utf8').match(/^- In produzione:\s*(\S+)\s*\(([0-9a-f]{7,40})\)/m) : null;
+  return line ? { image: line[1], commit: line[2] } : null;
+})();
+let sinceSource = 'option --since';
+let since = option('--since');
+if (!since && production) [since, sinceSource] = [production.commit, `production (PROGETTO.md: image ${production.image})`];
+if (!since && lastTag.ok) [since, sinceSource] = [lastTag.stdout.trim(), 'last release-* tag (no "In produzione:" line in PROGETTO.md)'];
+if (!since) [since, sinceSource] = [firstCommit, 'first commit: no "In produzione:" line and no release-* tag, derive the production state from the server'];
 for (const ref of [since, target]) {
   if (!git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).ok) {
     process.stdout.write(`release-facts: unknown ref ${ref}.\n`);
@@ -116,20 +128,31 @@ function services() {
   if (!existsSync(progetto)) return [];
   const text = show(target, 'PROGETTO.md');
   const section = text.split(/^## Servizi\b/m)[1]?.split(/^## /m)[0] || '';
-  const rows = section.split(/\r?\n/).filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).slice(1);
-  return rows
-    .map((row) => row.split('|').slice(1, -1).map((c) => c.trim().replace(/`/g, '')))
+  const table = section.split(/\r?\n/).filter((l) => /^\|/.test(l) && !/^\|\s*:?-/.test(l));
+  const cellsOf = (row) => row.split('|').slice(1, -1).map((c) => c.trim().replace(/`/g, ''));
+  const header = cellsOf(table[0] || '').map((h) => h.toLowerCase());
+  const instanceColumn = header.findIndex((h) => h.startsWith('istanza'));
+  return table
+    .slice(1)
+    .map(cellsOf)
     .filter((cells) => cells[0])
     .map((cells) => {
-      const [name, image] = cells;
+      const name = cells[0];
+      const image = cells[1];
       const state = cells.at(-1);
+      const instance = instanceColumn >= 0 ? cells[instanceColumn] || '' : '';
+      // Folder name: the short name before any description, e.g. "Photon (ricerca ...)" -> photon.
+      const slug = name.split('(')[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const shared = /condivis|shared-/i.test(instance);
       let action = 'nothing';
       if (/da installare/i.test(state)) action = 'install before the release';
       else if (/da togliere/i.test(state)) action = 'remove after the release';
       else if (/installato/i.test(state) && image && !state.includes(image)) action = `update before the release (declared ${image})`;
-      const folder = path.join(root, 'deploy', 'services', name);
+      // A shared service is installed from the scripts of fmc-standards (P12): the site has none.
+      if (shared) return { name, image, state, shared, action: action === 'nothing' ? 'check it is installed at the declared version and answers' : action, missingFiles: [] };
+      const folder = path.join(root, 'deploy', 'services', slug);
       const missing = ['compose.yml', 'install.sh', 'README.md'].filter((f) => !existsSync(path.join(folder, f)));
-      return { name, image, state, action, missingFiles: existsSync(folder) ? missing : ['deploy/services/' + name + '/'] };
+      return { name, image, state, shared, action, missingFiles: existsSync(folder) ? missing : [`deploy/services/${slug}/`] };
     });
 }
 
@@ -148,7 +171,9 @@ function ci() {
 
 const report = {
   since,
-  sinceIsTag: Boolean(lastTag.ok && !option('--since')),
+  sinceSource,
+  production,
+  sinceIsTag: sinceSource.startsWith('last release-* tag'),
   target,
   commits,
   stat,
@@ -166,7 +191,7 @@ if (json) {
 }
 
 const out = [];
-out.push(`Range: ${since}..${target}${!lastTag.ok && !option('--since') ? ' (no release-* tag: first release)' : ''}`);
+out.push(`Range: ${since}..${target} (from: ${sinceSource})`);
 out.push(`Commits: ${commits.length}${stat ? ` - ${stat}` : ''}`);
 for (const c of commits.slice(0, 60)) out.push(`  ${c}`);
 if (commits.length > 60) out.push(`  ... ${commits.length - 60} more`);

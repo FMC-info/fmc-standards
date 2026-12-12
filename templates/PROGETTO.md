@@ -8,6 +8,7 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - Lingue: it, en (frontend multilingua)
 - Tipo: sito pubblico / gestionale / entrambi
 - PostgreSQL in produzione: 17
+- In produzione: nessuna immagine (la riga la scrive `/fmc:rilascio server`: `<tag delle immagini> (<commit>), <data>`, P05)
 - Domini e sottosistemi del log:
 
 ## Permessi delle tabelle

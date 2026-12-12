@@ -1,4 +1,5 @@
-# CI of an FMC project (Q02): backend on SQLite, the same tests on PostgreSQL, frontend.
+# CI of an FMC project (Q02): backend on SQLite, the same tests on PostgreSQL, frontend, and on pull
+# requests and main the two Docker images built without publishing them (P06).
 # Copied by /fmc:nuovo-sito and /fmc:standardizza to .github/workflows/ci.yml; a project adds its
 # own steps (for example the build data of its frontend) and keeps these ones.
 # The tests use config/settings/test.py (D55): no .env, fake values, SQLite in memory unless the job
@@ -160,3 +161,33 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # The two images built as release.yml builds them, without publishing: a broken Dockerfile shows up
+  # before the release tag, not after it. Only on pull requests and on main, not on every push.
+  docker:
+    name: Docker images - build only
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Build data of the frontend, when the project has some: the same steps as in release.yml.
+
+      - name: Build the backend image
+        run: docker build --build-arg REVISION="$GITHUB_SHA" -t ci-backend django
+
+      - name: Build the frontend image
+        shell: bash
+        run: docker build --build-arg REVISION="$GITHUB_SHA" --build-arg BUILD_DATE="$(date +%F)" -t ci-frontend angular
+
+      # The commit label of P05 is there (docker inspect reads it on the server).
+      - name: Check the commit label
+        shell: bash
+        run: |
+          for image in ci-backend ci-frontend; do
+            revision=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")
+            if [ "$revision" != "$GITHUB_SHA" ]; then
+              echo "::error::$image has revision '$revision' instead of $GITHUB_SHA: add ARG REVISION and LABEL org.opencontainers.image.revision=\$REVISION to the last stage of its Dockerfile (P05)."
+              exit 1
+            fi
+          done

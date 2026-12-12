@@ -1,0 +1,112 @@
+# Images of an FMC project (P05, P06). Copied by /fmc:nuovo-sito and /fmc:standardizza to
+# .github/workflows/release.yml, with {{PROJECT_NAME}} replaced by the name of the project.
+#
+# - Built and published only from a release tag (release-YYYY-MM-DD-HHMM), only with a green CI and
+#   only when the tagged commit is already on main.
+# - Image tag YYYY-MM-DD-HHMM-<hash>, taken from the release tag and not from the clock of the build:
+#   a build run again from the same tag gives the same name and never leaves mismatched images.
+# - Both images carry LABEL org.opencontainers.image.revision=<commit> (ARG REVISION in the Dockerfiles).
+# - No "latest": images are used only by their own tag, so a pull on the server can never bring in a
+#   new version by mistake.
+# - Before the first push, the write permission is checked on every package: a package first
+#   published from a PC accepts the token of this workflow only if it grants Write to this repository
+#   (Package settings > Manage Actions access > add the repository > role Write).
+# - No token on the PC: the token of Actions does everything.
+name: Release
+
+on:
+  push:
+    tags: ["release-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Build and push images
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PROJECT: "{{PROJECT_NAME}}"
+    steps:
+      # Full history: the check below needs main to compare against.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      # A tag set by mistake on another branch publishes nothing (P06).
+      - name: Check that the tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit $GITHUB_SHA is not on main: no image is built."
+            exit 1
+          fi
+
+      # release-2026-12-12-1801 -> 2026-12-12-1801-<hash>; BUILD_DATE is the privacy version (I03).
+      - name: Compute the image tag from the release tag
+        shell: bash
+        run: |
+          stamp="${GITHUB_REF_NAME#release-}"
+          {
+            echo "TAG=${stamp}-$(git rev-parse --short=7 "$GITHUB_SHA")"
+            echo "BUILD_DATE=${stamp:0:10}"
+            echo "REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          } >> "$GITHUB_ENV"
+
+      # Write permission on every package before pushing the first one: an upload session is opened
+      # and cancelled at once (registry API), so nothing is published by the check. 202 = allowed.
+      - name: Check the write permission on every package
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          failed=0
+          for name in "$PROJECT-backend" "$PROJECT-frontend"; do
+            registry_token=$(curl -fsS -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull,push" | jq -r .token)
+            headers=$(mktemp)
+            code=$(curl -s -o /dev/null -D "$headers" -w '%{http_code}' -X POST -H "Authorization: Bearer $registry_token" "https://ghcr.io/v2/$owner/$name/blobs/uploads/")
+            location=$(grep -i '^location:' "$headers" | cut -d' ' -f2- | tr -d '\r')
+            if [ -n "$location" ]; then
+              case "$location" in http*) url="$location" ;; *) url="https://ghcr.io$location" ;; esac
+              curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $registry_token" "$url" || true
+            fi
+            if [ "$code" != "202" ]; then
+              echo "::error::No write permission on ghcr.io/$owner/$name (HTTP $code). On GitHub: the package > Package settings > Manage Actions access > add $GITHUB_REPOSITORY with the role Write."
+              failed=1
+            else
+              echo "Write permission on $name: ok"
+            fi
+          done
+          exit "$failed"
+
+      # Build data of the frontend, when the project has some (for example public company data
+      # exported by a management command): add the steps here, before the build.
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Both images are built before the first push: a failed build publishes nothing.
+      - name: Build
+        run: |
+          docker build --build-arg REVISION="$GITHUB_SHA" -t "$REGISTRY/$PROJECT-backend:$TAG" django
+          docker build --build-arg REVISION="$GITHUB_SHA" --build-arg BUILD_DATE="$BUILD_DATE" -t "$REGISTRY/$PROJECT-frontend:$TAG" angular
+
+      - name: Push
+        run: |
+          for name in backend frontend; do
+            docker push "$REGISTRY/$PROJECT-$name:$TAG"
+          done
+          {
+            echo "Published images: $PROJECT-backend:$TAG and $PROJECT-frontend:$TAG"
+            echo "Commit: $GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
