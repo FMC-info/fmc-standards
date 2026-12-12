@@ -31,7 +31,7 @@ Componenti comuni dell'interfaccia (righe U01-U10 della scheda Struttura). Dove 
 - Una finestra aperta da un'altra resta sopra; alla chiusura il focus torna alla prima. (UI68)
 
 ## Area riservata
-- **Uguale in tutti i progetti.** Barra in alto con il logo in alto a sinistra; il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. (U18)
+- **Uguale in tutti i progetti.** Logo sopra la barra laterale, centrato rispetto a lei; nella barra in alto il selettore della lingua c'è solo nei progetti multilingua (G03). Barra laterale sempre presente, con in fondo l'utente collegato (foto e nome di accesso: email o username, secondo la base scelta in AU08) e un menu a tre puntini con i link Profilo, Impostazioni (solo per lo staff, U19), Esci. (U18)
 - **Sezione Sistema solo per lo staff**, anche in sola lettura: log, impostazioni e le altre pagine di sistema non si vedono nel menu di chi non è staff e le loro API rispondono `403` anche alle `GET` (D14). (U19)
 
 ## Menu laterale del gestionale
