@@ -13,7 +13,7 @@
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { djangoTestRun, findPython, isWindows, projectSettings, readJson, runAsync, tail, venvExecutable } from './lib.mjs';
+import { djangoTestRun, findPython, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : '';
@@ -49,7 +49,7 @@ function backendSteps() {
     { name: 'ruff check', cwd: django, cmd: ruff, args: ['check', '.'], summary: /All checks passed!|Found \d+ errors?.*/ },
     { name: 'ruff format', cwd: django, cmd: ruff, args: ['format', '--check', '.'], summary: /\d+ files? (already formatted|would be reformatted).*/ },
     { name: 'migrations', cwd: django, cmd: python, args: ['manage.py', 'makemigrations', '--check', '--dry-run', ...testSettings], env, summary: /No changes detected|Migrations for .*/ },
-    { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput', ...testSettings], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m },
+    { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput', ...testSettings], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m, failWhen: [NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE] },
     ...(audit && existsSync(path.join(django, 'requirements.txt'))
       ? [
           {
@@ -121,6 +121,10 @@ async function runStep(step) {
   if (step.outcome) {
     const outcome = step.outcome(res);
     return { name: step.name, ...outcome, seconds, details: outcome.status === 'FAIL' ? essentials(res.output) : undefined };
+  }
+  // An exit code 0 that still means failure (Django with zero tests).
+  if (step.failWhen && step.failWhen[0].test(res.output)) {
+    return { name: step.name, status: 'FAIL', summary: step.failWhen[1], seconds, details: essentials(res.output) };
   }
   const found = [step.summary, step.result].filter(Boolean).map((re) => res.output.match(re)?.[0]?.trim()).filter(Boolean);
   return {

@@ -293,7 +293,7 @@ test('plugin-version tells whether a newer plugin is on GitHub', async () => {
 // --- fmc-check.mjs ---------------------------------------------------------------
 
 /** A project whose commands are small fakes, so the test runs anywhere in a few seconds. */
-function fakeChecksProject({ djangoFails = false, lintFails = false } = {}) {
+function fakeChecksProject({ djangoFails = false, lintFails = false, noTests = false } = {}) {
   const say = (text, code = 0) => `node say.js "${text}" ${code}`;
   return makeProject({
     'django/manage.py': [
@@ -304,6 +304,7 @@ function fakeChecksProject({ djangoFails = false, lintFails = false } = {}) {
       'if cmd == "makemigrations":',
       '    print("No changes detected")',
       'elif cmd == "test":',
+      ...(noTests ? ['    print("Ran 0 tests in 0.000s")', '    print()', '    print("NO TESTS RAN")', '    sys.exit(0)'] : []),
       '    if os.environ.get("FMC_FAKE_FAIL"):',
       '        print("FAIL: test_total (crm.tests.QuoteTests)")',
       '        print("AssertionError: 10 != 12")',
@@ -345,6 +346,15 @@ test('fmc-check runs every check and prints one line each', () => {
   assert.match(res.stdout, /PASS check-rules: check-rules: \d+ files checked, 0 errors/);
   // ruff may not be installed where the tests run: then the check is skipped, never failed.
   assert.match(res.stdout, /(PASS|SKIP) ruff check/);
+});
+
+test('fmc-check fails when Django ran zero tests, even with exit code 0 (D55)', () => {
+  const root = fakeChecksProject({ noTests: true });
+  const res = fmcCheck(root, ['--json']);
+  assert.equal(res.status, 1, res.stdout);
+  const tests = JSON.parse(res.stdout).results.find((r) => r.name === 'Django tests');
+  assert.equal(tests.status, 'FAIL');
+  assert.match(tests.summary, /no Django test ran \(Ran 0 tests\)/);
 });
 
 test('fmc-check reports failures with the essential lines only', () => {
@@ -961,6 +971,15 @@ test('stop-tests runs the whole Django suite for a change anywhere under django/
   const result = runHook('stop-tests.mjs', {}, root, { FAIL_DJANGO: '1' });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /Django tests/);
+});
+
+test('stop-tests fails when Django ran zero tests (D55)', () => {
+  const manage = 'print("Ran 0 tests in 0.000s")\nprint()\nprint("NO TESTS RAN")\n';
+  const root = makeProject({ 'django/manage.py': manage, 'django/apps/crm/apps.py': '' });
+  write(root, 'django/apps/crm/models.py', 'x = 1\n');
+  const result = runHook('stop-tests.mjs', {}, root);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /no Django test ran/);
 });
 
 test('stop-tests waits while a subagent is still running', () => {

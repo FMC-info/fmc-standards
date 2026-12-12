@@ -42,7 +42,13 @@ jobs:
       # In-memory SQLite. Tests that need PostgreSQL skip with their reason (D56): the result line
       # says "skipped=N" and the next job runs them.
       - name: Tests
-        run: python manage.py test --noinput --settings=config.settings.test
+        shell: bash
+        run: |
+          python manage.py test --noinput --settings=config.settings.test 2>&1 | tee "$RUNNER_TEMP/django-tests.log"
+          if grep -q '^Ran 0 tests' "$RUNNER_TEMP/django-tests.log"; then
+            echo "::error::No Django test ran (Ran 0 tests): the suite was not found (D55)."
+            exit 1
+          fi
 
       # Production settings with a fake .env built from .env.example (check --deploy), plus nginx,
       # Dockerfile and .dockerignore (Q02, D08, P02, P07, P14).
@@ -50,17 +56,38 @@ jobs:
         working-directory: .
         run: node .claude/standards/check-production.mjs
 
+  # The major version of PostgreSQL in production, written in one place only: the line
+  # "- PostgreSQL in produzione: <version>" in the Facts of PROGETTO.md (D57).
+  versions:
+    name: Production versions
+    runs-on: ubuntu-latest
+    outputs:
+      postgres: ${{ steps.read.outputs.postgres }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - id: read
+        shell: bash
+        run: |
+          major=$(grep -oP '^- PostgreSQL in produzione:\s*\K[0-9]+' PROGETTO.md || true)
+          if [ -z "$major" ]; then
+            echo "::error file=PROGETTO.md::Missing '- PostgreSQL in produzione: <major version>' in the Facts of PROGETTO.md (D57)."
+            exit 1
+          fi
+          echo "postgres=$major" >> "$GITHUB_OUTPUT"
+
   # Same tests on PostgreSQL, the production database: concurrency (select_for_update, D39, D40) and
   # column lengths are only checked here.
   backend-postgres:
     name: Backend (Django) - tests on PostgreSQL
+    needs: versions
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: django
     services:
       postgres:
-        image: postgres:17
+        image: postgres:${{ needs.versions.outputs.postgres }}
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci-not-a-real-password
@@ -92,7 +119,13 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       - name: Tests
-        run: python manage.py test --noinput --settings=config.settings.test
+        shell: bash
+        run: |
+          python manage.py test --noinput --settings=config.settings.test 2>&1 | tee "$RUNNER_TEMP/django-tests.log"
+          if grep -q '^Ran 0 tests' "$RUNNER_TEMP/django-tests.log"; then
+            echo "::error::No Django test ran (Ran 0 tests): the suite was not found (D55)."
+            exit 1
+          fi
 
   frontend:
     name: Frontend (Angular) - lint + test + build
