@@ -105,10 +105,13 @@ function gitChanges(sub, args) {
   if (sub === 'branch' || sub === 'tag') {
     // Listing only: no flag that deletes, renames, copies, forces or sets upstream (-a and -r list),
     // and a name only after a listing flag (git branch x creates a branch, git tag x a tag).
-    if (flags.some((f) => /^(-[dDmMcCfu]+|--(delete|move|copy|force|set-upstream-to|unset-upstream|edit-description|create-reflog|track|no-track|annotate|sign|message|file))(=|$)/.test(f))) {
+    // For tag, -a (annotate), -s (sign), -u (key), -e (edit), -m and -F (message) create a tag; for
+    // branch, -a and -r list. -v verifies a tag and only reads.
+    const changing = sub === 'tag' ? /^(-[dfmFaseu]+|--(delete|force|annotate|sign|local-user|message|file|edit|create-reflog))(=|$)/ : /^(-[dDmMcCfu]+|--(delete|move|copy|force|set-upstream-to|unset-upstream|edit-description|create-reflog|track|no-track|annotate|sign|message|file))(=|$)/;
+    if (flags.some((f) => changing.test(f))) {
       return `git ${sub} with ${flags.join(' ')} changes refs`;
     }
-    const listing = flags.some((f) => /^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at|--sort|--format|-n\d*|--column)(=|$)/.test(f));
+    const listing = flags.some((f) => /^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at|--sort|--format|-n\d*|--column|--no-column|-i|--ignore-case|--omit-empty|--color|-v|--verify|-a|--all|-r|--remotes|-vv?|--verbose|--show-current)(=|$)/.test(f));
     if (values.length && !listing) return `git ${sub} ${values[0]} creates a ${sub}`;
     return '';
   }
@@ -369,7 +372,9 @@ if (existsSync(path.join(root, '.claude', 'standards'))) {
     for (const w of inPlaceTargets(segment)) shellTargets.push([w, writeCwd, isProjectFile]);
   }
   // A script that writes files (python -c, python - <<EOF, node -e): the quoted paths it names.
-  if (/\b(write_text|write_bytes|writeFileSync|appendFileSync)\b|\bopen\([^)]*["'][wa]\+?["']/.test(text)) {
+  // Only when an interpreter runs a script: searching for the words (grep write_text) writes nothing.
+  const interpreter = segments(text).some((s) => /^(?:\S*[\\/])?(python3?|py|node|deno|bun|ruby|php|pwsh|powershell)(\.exe)?$/i.test(s.split(/\s+/)[0] || ''));
+  if (interpreter && /\b(write_text|write_bytes|writeFileSync|appendFileSync)\b|\bopen\([^)]*["'][wa]\+?["']/.test(text)) {
     for (const m of text.matchAll(/(["'])([^"'\s]+)\1/g)) shellTargets.push([m[2], writeCwd, isProjectFile]);
   }
   const hit = shellTargets.find(([t, cwd, inside]) => inside(t, cwd));
@@ -422,8 +427,13 @@ for (const segment of segments(text)) {
 }
 
 // Committed migrations are never edited by hand (D29).
-if (changesFiles(text)) {
-  for (const match of text.matchAll(/[\w./-]*migrations\/\d{4}_[\w-]+\.py/g)) {
+// Judged command by command: only one that writes (a redirection, a writing command by name, sed or
+// perl -i) and names the migration. Reading it (grep rm 0001_x.py, head 0001_x.py | grep touch) is fine.
+for (const segment of segments(text)) {
+  const name = (segment.split(/\s+/)[0] || '').replace(/^.*[\\/]/, '').toLowerCase();
+  const writes = writesFile(segment) || /^(tee|mv|cp|rm|rmdir|unlink|truncate|dd|install|chmod|chown|touch|set-content|add-content|out-file|new-item|remove-item|move-item|copy-item|rename-item|clear-content)$/.test(name) || (/^(sed|perl)$/.test(name) && /\s-i/.test(segment));
+  if (!writes) continue;
+  for (const match of segment.matchAll(/[\w./-]*migrations\/\d{4}_[\w-]+\.py/g)) {
     const tracked = run('git', ['ls-files', '--error-unmatch', match[0]], { cwd: root });
     if (tracked.ok) feedback(`Blocked: ${match[0]} is a committed migration and must not be edited by hand. Create a new migration instead (D29).`);
   }
@@ -440,7 +450,8 @@ for (const segment of segments(text)) {
   const remoteCopy = name === 'rsync' && /\s[\w.-]+@?[\w.-]*:/.test(segment);
   // update-site.sh counts only when it is run (directly, or through sh/bash/sudo), not when it is
   // searched for, listed or read (find -name update-site.sh, cat update-site.sh, grep ...).
-  const runsUpdateSite = /^(?:(?:sudo|bash|sh)\s+(?:-\S+\s+)*)?(?:\S*\/)?update-site\.sh\b/.test(segment.trim());
+  // bash -n only checks the syntax.
+  const runsUpdateSite = /^(?:(?:sudo|bash|sh)\s+(?:-\S+\s+)*)?(?:\S*\/)?update-site\.sh\b/.test(segment.trim()) && !/^(?:sudo\s+)?(?:bash|sh)\s+(?:-\S+\s+)*-n\b/.test(segment.trim());
   if (['ssh', 'scp', 'sftp'].includes(name) || remoteCopy || runsUpdateSite || /^docker\s+(push|login)\b/.test(segment)) {
     ask(`"${segment.slice(0, 80)}" reaches the production server or registry (H06): confirm with the user first. Never in autonomous mode (Q08).`);
   }
@@ -504,10 +515,12 @@ for (const segment of segments(text)) {
     feedback('Blocked: force push rewrites shared history. Push a new commit instead.');
   }
   // H06: tags start the production build (P06).
-  if (/^tag\b/.test(args) && !/^tag\s*$|^tag\s+(-l|--list|-n\d*|--contains|--points-at|-v|--verify)\b/.test(args)) {
+  // Only when a tag is really created or deleted: git tag <name>, -a, -s, -d, -f; listing reads.
+  if (/^tag\b/.test(args) && gitChanges('tag', args.replace(/^tag\s*/, '').split(/\s+/).filter(Boolean))) {
     ask('Creating or deleting a tag can start the production build (P06): confirm that the user approved this release.');
   }
-  if (/^push\b/.test(args) && /(\s--tags\b|\s--follow-tags\b|refs\/tags\/|\srelease-\S+)/.test(` ${args}`)) {
+  // A release tag is release-YYYY-MM-DD-HHMM; a branch such as release-0.13.0 is not one.
+  if (/^push\b/.test(args) && /(\s--tags\b|\s--follow-tags\b|refs\/tags\/|\s(?:\S+:)?release-\d{4}-\d{2}-\d{2}-\d{4}\b)/.test(` ${args}`)) {
     ask('Pushing a tag starts the build of the production images (P06): confirm that the user approved this release.');
   }
   if (/^push\b/.test(args)) {

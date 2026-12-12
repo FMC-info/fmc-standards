@@ -1765,3 +1765,75 @@ test('rehearsal --plan reads site, domain, PostgreSQL version and nginx includes
   assert.equal(plan.maintenanceFlag, '/var/www/demo/maintenance.flag');
   assert.deepEqual(plan.paths, ['/', '/it/']);
 });
+
+// --- False alarms of the command check: read-only commands stopped by a word (12/12/2026) ------
+
+test('shell-guard asks for tags only when one is created, deleted or pushed, never for listing (H06, P06)', () => {
+  const root = makeProject();
+  for (const command of [
+    'git tag',
+    'git tag --sort=-creatordate',
+    "git tag -l 'release-*'",
+    'git tag --list --sort=-v:refname',
+    'git tag --contains HEAD',
+    'git tag --no-contains HEAD',
+    'git tag --points-at HEAD',
+    'git tag --merged main',
+    'git tag -n',
+    'git tag -n5',
+    'git tag -v v1.0',
+    "git tag --format='%(refname:short)'",
+    'git tag -i --sort=v:refname',
+    'git tag --column',
+    'git push origin release-0.13.0',
+    'git push -u origin release-fixes',
+    'git describe --tags --match release-*',
+  ]) {
+    const res = shell(root, command);
+    assert.equal(res.status, 0, command);
+    assert.equal(decision(res), null, command);
+  }
+  for (const command of [
+    'git tag release-2026-12-12-1801',
+    'git tag x HEAD',
+    'git tag -a release-2026-12-12-1801 -m "notes"',
+    'git tag --annotate v3',
+    'git tag -s v1',
+    'git tag -d v1',
+    'git tag -f v1',
+    'git push origin release-2026-12-12-1801',
+    'git push origin --tags',
+    'git push --follow-tags',
+    'git push origin refs/tags/v1',
+  ]) {
+    assert.equal(decision(shell(root, command)), 'ask', command);
+  }
+});
+
+test('shell-guard lets read-only commands name committed migrations and writer words (D29, H10, H13)', () => {
+  const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': 'x = 1\n', 'docs/a.md': 'x\n' });
+  for (const command of [
+    'grep -rn rm django/apps/crm/migrations/0001_initial.py',
+    "grep -n 'install' django/apps/crm/migrations/0001_initial.py",
+    'head django/apps/crm/migrations/0001_initial.py | grep touch',
+    'grep -rn "write_text" django/',
+    "grep -rn 'writeFileSync' angular/src",
+    'git log -S "write_text" --oneline',
+    'bash -n templates/server/update-site.sh',
+  ]) {
+    const res = shell(root, command);
+    assert.equal(res.status, 0, `${command}\n${res.stderr}`);
+    assert.equal(decision(res), null, command);
+  }
+  // The real writes stay blocked.
+  for (const command of [
+    'rm django/apps/crm/migrations/0001_initial.py',
+    'cp /tmp/x django/apps/crm/migrations/0001_initial.py',
+    'echo x >> django/apps/crm/migrations/0001_initial.py',
+    'python -c "open(\'docs/a.md\', \'w\').write(\'x\')"',
+    'node -e "require(\'fs\').writeFileSync(\'docs/a.md\', \'x\')"',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+  assert.equal(decision(shell(root, 'bash templates/server/update-site.sh demo 2026-12-12-1801-01f270f')), 'ask');
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- Controllo dei comandi, falsi allarmi su comandi che leggono soltanto: `git tag` chiede conferma solo quando un tag si crea o si cancella (`git tag <nome>`, `-a`, `-s`, `-d`, `-f`, `-m`) e non per elencarli (`--sort`, `--merged`, `--format`, `-i`, `--column` e gli altri modi di elenco); `git push` chiede solo per `--tags`, `--follow-tags`, `refs/tags/` e i tag `release-AAAA-MM-GG-HHMM`, non per un ramo come `release-0.13.0` (H06, P06); le migrazioni committate si bloccano solo se il comando le scrive, non se le legge con `grep rm` o `head ... | grep touch` (D29); le parole `write_text`, `writeFileSync` e simili contano solo se un interprete esegue lo script, non in una ricerca (H10, H13); `bash -n update-site.sh` controlla solo la sintassi e non chiede conferma. Con i test su Linux e Windows.
+
 ## 0.13.0 (2026-12-12)
 
 - `/fmc:rilascio` in due modi (C09): `immagini` (verifiche, chiusura della standardizzazione sull'ultimo ramo prima dell'unione, unione su `main`, tag, immagini nel registro con il controllo di tutte e due) e `server` (elenco unico delle operazioni in quattro sezioni, prova generale, prova delle migrazioni sulla copia, `update-site.sh`, controllo finale, riga `In produzione:`); senza argomento i due di fila. Al primo rilascio con il workflow delle immagini: permesso Write per ogni pacchetto e `gh auth refresh -s read:packages`.
