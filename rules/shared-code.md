@@ -27,6 +27,7 @@
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui, versione con bartolomeo |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
   | tabella e form dei metadati | UI64-UI66 | @fmc/ui, versione con bartolomeo |
+  | tabella: azione disabilitata con il motivo in un contenitore con suggerimento | UI65 | @fmc/ui, versione dopo la 0.5.0 |
   | gestore delle eccezioni: 4xx anonimi in console, salvo le scritture su viste con limite | L12 | fmc-django, versione dopo la 0.5.0 |
 
   Oggi: fmc-django 0.4.0 e @fmc/ui 0.5.0 non hanno nessuna di queste funzioni. (K10)
