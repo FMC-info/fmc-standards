@@ -5,7 +5,9 @@
 // the last release-* tag, the first commit. The agent only judges the flagged cases.
 //
 // Usage (from the project root): node release-facts.mjs [--since <ref>] [--target <ref>] [--json]
-// Exit codes: 0 report written, 2 not a git repository or unknown ref.
+// Exit codes: 0 report written, 2 not a git repository, unknown ref, or no starting point: without
+// --since and without the line "- In produzione:" in PROGETTO.md it stops (P06), because the last
+// release-* tag may be ahead of production and the report would miss migrations never applied.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,7 +26,6 @@ if (!git('rev-parse', '--git-dir').ok) {
 
 const target = option('--target') || 'HEAD';
 const lastTag = git('describe', '--tags', '--abbrev=0', '--match', 'release-*', target);
-const firstCommit = git('rev-list', '--max-parents=0', target).stdout.trim().split(/\r?\n/).pop();
 // What runs in production, from the Facts of PROGETTO.md (written by /fmc:rilascio server).
 const production = (() => {
   const file = path.join(root, 'PROGETTO.md');
@@ -34,8 +35,14 @@ const production = (() => {
 let sinceSource = 'option --since';
 let since = option('--since');
 if (!since && production) [since, sinceSource] = [production.commit, `production (PROGETTO.md: image ${production.image})`];
-if (!since && lastTag.ok) [since, sinceSource] = [lastTag.stdout.trim(), 'last release-* tag (no "In produzione:" line in PROGETTO.md)'];
-if (!since) [since, sinceSource] = [firstCommit, 'first commit: no "In produzione:" line and no release-* tag, derive the production state from the server'];
+if (!since) {
+  process.stdout.write(
+    'release-facts: no starting point. PROGETTO.md has no "- In produzione: <image tag> (<commit>), <date>" line (P05, P06):\n' +
+      '  derive what runs in production from the server (docker inspect of the backend, showmigrations), write the line, or pass --since <commit>.\n' +
+      `  The last release-* tag${lastTag.ok ? ` (${lastTag.stdout.trim()})` : ''} is not a starting point: it may never have reached production.\n`,
+  );
+  process.exit(2);
+}
 for (const ref of [since, target]) {
   if (!git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).ok) {
     process.stdout.write(`release-facts: unknown ref ${ref}.\n`);
@@ -173,7 +180,6 @@ const report = {
   since,
   sinceSource,
   production,
-  sinceIsTag: sinceSource.startsWith('last release-* tag'),
   target,
   commits,
   stat,

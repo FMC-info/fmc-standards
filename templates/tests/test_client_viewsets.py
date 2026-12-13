@@ -5,9 +5,13 @@ common/viewsets.py (ClientReadViewSet, ClientReportView): a client view that doe
 uses it without the path to the company, would show the data of every client. Checks, for the
 views of the project's apps whose permission is IsClient:
 - a view with a queryset derives from ClientReadViewSet and sets company_lookup;
-- a report (ClientReportView) sets hours_company_lookup.
+- a report (ClientReportView) sets hours_company_lookup;
+- a view that overrides get_queryset() calls super().get_queryset(), where the company filter is:
+  an override that builds its own queryset would skip it.
 EXEMPT lists the views left out on purpose (e.g. the user's own profile), each with its reason.
 """
+
+import inspect
 
 from django.test import SimpleTestCase
 from django.urls import URLPattern, URLResolver, get_resolver
@@ -31,6 +35,22 @@ def views(patterns, prefix=""):
                 yield prefix + str(pattern.pattern), view_class
 
 
+def skips_base_queryset(cls, base) -> bool:
+    """True when a class between cls and base overrides get_queryset without calling super()."""
+    for klass in cls.__mro__:
+        if klass is base:
+            return False
+        method = klass.__dict__.get("get_queryset")
+        if method is None:
+            continue
+        try:
+            source = inspect.getsource(method)
+        except (OSError, TypeError):
+            return True
+        return "super(" not in source
+    return False
+
+
 def problem(cls) -> str:
     if issubclass(cls, ClientReportView):
         return "" if cls.hours_company_lookup else "ClientReportView without hours_company_lookup"
@@ -38,7 +58,11 @@ def problem(cls) -> str:
         return ""
     if not issubclass(cls, ClientReadViewSet):
         return "client queryset outside ClientReadViewSet"
-    return "" if cls.company_lookup else "ClientReadViewSet without company_lookup"
+    if not cls.company_lookup:
+        return "ClientReadViewSet without company_lookup"
+    if skips_base_queryset(cls, ClientReadViewSet):
+        return "get_queryset() overridden without super().get_queryset(): the company filter is skipped"
+    return ""
 
 
 class ClientViewsetsTest(SimpleTestCase):

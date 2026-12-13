@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.14.0 (2026-12-13)
+
+Correzioni e aggiunte dal collaudo di `/fmc:standardizza` 0.13.0 su fmcinfo.
+
+### Prima del server nuovo (gennaio)
+- **`release-facts`** senza `--since` e senza la riga `In produzione:` di `PROGETTO.md` si ferma con codice 2 e il motivo, invece di partire dall'ultimo tag `release-*` e rispondere «Migrations: 0» (P06).
+- **P11 in `check-rules`** guarda lo stato finale della colonna: una `AlterField` successiva con `db_default` o `null=True`, o la rimozione del campo, corregge una `AddField` già committata (D29). Con `--all`, quindi in CI, parte dal commit della riga `In produzione:`; se non può (riga assente, clone parziale) lo dice in una nota. Il modello `ci.yml` usa `fetch-depth: 0` nel job che lo lancia.
+- **Photon condiviso**: `templates/services/photon/` con `compose.yml`, `install.sh` (rilanciabile, `--reindex` per il rinnovo pianificato dell'indice) e `README.md` con memoria e disco; versione 2.4.0 provvisoria fino ai valori del server attuale (Q45). I07 corretto: Photon è condiviso fra i siti.
+- **Operazioni pianificate del server** (P17): ogni sito le elenca in una sezione fissa di `docs/prossimo-rilascio.md`; `/fmc:rilascio server` le mostra e chiede conferma che ci siano tutte.
+
+### Comandi e agenti
+- **`/fmc:standardizza`**: copia le regole nuove prima dell'analisi, sul ramo di lavoro e senza commit; numera le domande `DOM-1`, `DOM-2`… (non `D1`, come le regole D).
+- **`fmc:executor`** si ferma prima del push (il controllo dei comandi glielo blocca); il sì all'approvazione della macro-parte vale come conferma del push di quel ramo, anche con un fermo in `HANDOFF.md`; il coordinatore fa il push e aspetta la CI (Q26).
+- **Unione su `main` sempre con una pull request** (Q24), anche per gli hotfix: il job `docker` della CI gira solo lì e su `main`. `/fmc:rilascio immagini` apre la pull request e unisce con la CI verde.
+- **`fmc:explorer`** afferma che qualcosa manca solo dopo una ricerca per nome esatto, settings compresi, e la cita come prova.
+- **Controllo dei comandi**, falsi allarmi su comandi che leggono soltanto: `git tag` chiede conferma solo quando un tag si crea o si cancella, non per elencarli; `git push` solo per `--tags`, `--follow-tags`, `refs/tags/` e i tag `release-AAAA-MM-GG-HHMM`, non per un ramo come `release-0.13.0` (H06); le migrazioni committate si bloccano solo se il comando le scrive, non se le legge (D29); `write_text`, `writeFileSync` e simili contano solo se un interprete esegue lo script (H10, H13); `bash -n update-site.sh` non chiede conferma.
+
+### Controlli e test
+- **`check-rules`**, avvisi nuovi: «fase N» e `std/N` nei commenti (G08; migrazioni committate escluse); rotte con una pagina e senza `title` (X02); file eseguibili in git che non sono script, senza shebang né estensione da script (G09).
+- **Test delle regole**: `test_field_groups` usa la forma `Meta.form_groups` di fmcinfo (Q47), dice quanti serializer ha controllato e fallisce con zero; `test_api_permissions_table` vuole il modello in una riga della tabella, non in un punto qualsiasi; `test_client_viewsets` segnala un `get_queryset()` che non chiama `super()`.
+
+### Modelli
+- `docker-entrypoint.sh`: con `RUN_MIGRATIONS=False` lancia `manage.py check`.
+- `.env.example`: limiti di D22 (`THROTTLE_PASSWORD_RESET_IP` e `_EMAIL`, `THROTTLE_PASSWORD_CHANGE`, `THROTTLE_MFA_VERIFY`), `MFA_PASSKEY_*`, `MFA_TOTP_ISSUER`, `MFA_USER_*`, blocco `GEOCODER_*` con `shared-photon`.
+
+### Regole precisate
+- D35 nomina il gruppo `S` di ruff; D08 e P16 con la soluzione di fmcinfo (Django imposta gli header, nginx li nasconde con `proxy_hide_header` e aggiunge i suoi); D50 per i PDF generati al volo; U23 con la forma dei metadati (`form_groups`); D29 e G08 sui commenti delle migrazioni committate; X02 con titolo per ogni pagina, `noindex` sulle pagine non pubbliche e 404 vera per gli indirizzi pubblici; G09 sui file eseguibili.
+- S05: un componente DaisyUI diverso in un punto solo si fa con una classe `fmc-<nome>` nel foglio globale (Q46); sostituisce la deroga a S02 di fmcinfo.
+- K10: accanto a ogni regola che usa una funzione dei pacchetti, la versione da cui vale (fmc-django 0.5.0, oppure «versione con bartolomeo»); finché non c'è, la regola è pianificata (G11).
+
 ## 0.13.0 (2026-12-12)
 
 - `/fmc:rilascio` in due modi (C09): `immagini` (verifiche, chiusura della standardizzazione sull'ultimo ramo prima dell'unione, unione su `main`, tag, immagini nel registro con il controllo di tutte e due) e `server` (elenco unico delle operazioni in quattro sezioni, prova generale, prova delle migrazioni sulla copia, `update-site.sh`, controllo finale, riga `In produzione:`); senza argomento i due di fila. Al primo rilascio con il workflow delle immagini: permesso Write per ogni pacchetto e `gh auth refresh -s read:packages`.

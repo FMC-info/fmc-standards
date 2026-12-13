@@ -44,6 +44,7 @@ jobs:
         run: |
           sh -n templates/django/docker-entrypoint.sh
           bash -n templates/server/update-site.sh
+          bash -n templates/services/photon/install.sh
       - name: Hook tests
         run: node --test tests/hooks.test.mjs
       - name: Icon generator
