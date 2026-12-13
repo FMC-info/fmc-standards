@@ -40,7 +40,7 @@ Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
 
 - L'entità (la tabella) non sta nel codice ma in un campo apposito, filtrabile: niente costanti per tabella. (L05)
 - Un codice ha un solo significato. Un test di integrità del registro fallisce se dominio, sottosistema, severità o numero non sono nel vocabolario, o se due costanti hanno lo stesso codice con significati diversi. (L11, L20)
-- L'elenco leggibile dei codici lo stampa il comando del pacchetto `python manage.py log_codes` (riservati e propri del progetto, con il significato): nessun elenco committato. (L26)
+- L'elenco leggibile dei codici lo stampa il comando del pacchetto `python manage.py log_codes` (riservati e propri del progetto, con il significato): nessun elenco committato. [Nei pacchetti da: fmc-django 0.5.0, K10] (L26)
 
 ## Severità
 | Lettera | Nome | Quando |
