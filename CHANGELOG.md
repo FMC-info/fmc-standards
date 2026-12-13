@@ -1,6 +1,6 @@
 # Changelog
 
-## Non ancora pubblicato
+## 0.14.0 (2026-12-13)
 
 Correzioni e aggiunte dal collaudo di `/fmc:standardizza` 0.13.0 su fmcinfo.
 
