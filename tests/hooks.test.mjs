@@ -1918,3 +1918,46 @@ test('check-rules warns about executable files that are not scripts (G09)', () =
   assert.deepEqual(found, ['CLAUDE.md', 'NGINX.CONF']);
   assert.ok(report.findings.filter((f) => f.rule === 'G09').every((f) => f.level === 'warning'));
 });
+
+test('shell-guard lets the executable bit go away on a committed migration, never the content (D29, G09)', () => {
+  const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': 'x = 1\n' });
+  for (const command of [
+    'git update-index --chmod=-x django/apps/crm/migrations/0001_initial.py',
+    'chmod -x django/apps/crm/migrations/0001_initial.py',
+    'chmod a-x django/apps/crm/migrations/0001_initial.py',
+    'chmod 644 django/apps/crm/migrations/0001_initial.py',
+  ]) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  for (const command of [
+    'chmod +x django/apps/crm/migrations/0001_initial.py',
+    'chmod 755 django/apps/crm/migrations/0001_initial.py',
+    'echo x >> django/apps/crm/migrations/0001_initial.py',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+});
+
+test('shell-guard applies Q24 and Q26 only to the main of the project repository, not of a package (23)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/FMC-info/website_demo.git'], { cwd: root });
+  spawnSync('git', ['remote', 'add', 'pkg', 'git@github.com:FMC-info/fmc-django.git'], { cwd: root });
+  // The package: only the usual confirmation, the standardization of the project does not count.
+  for (const command of [
+    'gh pr merge 1 --repo FMC-info/fmc-django',
+    'gh pr merge --repo=fmc-info/fmc-django 1 --merge',
+    'gh pr merge -R FMC-info/fmc-django 1',
+    'gh pr merge https://github.com/FMC-info/fmc-django/pull/1',
+    'git push pkg main',
+  ]) {
+    const res = shell(root, command);
+    assert.equal(res.status, 0, `${command}\n${res.stderr}`);
+    assert.equal(decision(res), 'ask', command);
+  }
+  // The project itself: still blocked while the standardization is in progress.
+  for (const command of ['gh pr merge 3', 'gh pr merge 3 --repo FMC-info/website_demo', 'git push origin main']) {
+    const res = shell(root, command);
+    assert.equal(res.status, 2, command);
+    assert.match(res.stderr, /standardization is still in progress/);
+  }
+});

@@ -36,7 +36,9 @@ Otto caratteri: `DOM SS NN S`, per esempio `PLNML01E`. (L02)
   | 95 | DB | W | richiesta non ammessa (405, 409, 429, altri 4xx) |
   | 99 | DB | E | eccezione non gestita (500) |
 
-  Le richieste rifiutate di utenti **anonimi** (`401`, `403`, `404`, `429`) vanno solo sulla console, non nel database: sono soprattutto scanner e bot, che proverebbero gli endpoint di gestione e riempirebbero il log. Nel database finiscono solo i rifiuti di utenti autenticati. I tentativi di login falliti non passano di qui: hanno il loro codice nel dominio dell'account. (L12)
+  Le richieste rifiutate di utenti **anonimi** vanno solo sulla console, non nel database: sono soprattutto scanner e bot, che proverebbero gli endpoint di gestione e riempirebbero il log. Nel database finiscono solo i rifiuti di utenti autenticati. I tentativi di login falliti non passano di qui: hanno il loro codice nel dominio dell'account. (L12)
+  - **Anonimo in lettura** (`GET`, `HEAD`, `OPTIONS`): **ogni** `4xx` solo sulla console, non solo `401`, `403`, `404` e `429`. Un elenco pubblico non ha limite di richieste: con i filtri che rispondono `400` (D41) o con un `Accept` che il solo `JSONRenderer` di produzione non serve (`406`), un anonimo scriverebbe una riga nel database a ogni richiesta. Lo applica il gestore delle eccezioni comune di fmc-django (D20; [Nei pacchetti da: fmc-django, versione dopo la 0.5.0, K10]); fino ad allora il gestore del progetto (fmcinfo lo fa già). (L12)
+  - **Anonimo in scrittura** (`405`, modulo contatti, login, recupero password e gli altri `POST` anonimi): **aperto**, in discussione su fmcinfo. Fino alla decisione resta com'è: `401`, `403`, `404` e `429` solo in console, gli altri `4xx` nel database; i limiti di richieste di D22 tengono basso il numero di righe. (L12)
 
 - L'entità (la tabella) non sta nel codice ma in un campo apposito, filtrabile: niente costanti per tabella. (L05)
 - Un codice ha un solo significato. Un test di integrità del registro fallisce se dominio, sottosistema, severità o numero non sono nel vocabolario, o se due costanti hanno lo stesso codice con significati diversi. (L11, L20)

@@ -1,5 +1,10 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **L12**: per un anonimo in lettura (`GET`, `HEAD`, `OPTIONS`) ogni `4xx` va solo nella console, non solo `401`, `403`, `404` e `429`: con i filtri a `400` (D41) e il `406` sul formato, un anonimo scriveva una riga di log a ogni richiesta su un elenco pubblico. Lo applicherà il gestore comune di fmc-django (K10); le scritture anonime restano aperte.
+- **Controllo dei comandi**: Q24 e Q26 valgono solo per il `main` del repository del progetto. `gh pr merge` con `--repo`, `-R` o l'indirizzo di una pull request di un altro repository, e `git push` verso un remote GitHub diverso da `origin`, chiedono solo la solita conferma: prima la standardizzazione di fmcinfo bloccava l'unione di una pull request di fmc-django. Su una migrazione committata si può togliere il permesso di esecuzione (`chmod -x`, `chmod 644`; `git update-index --chmod=-x` passava già dalla 0.14.0), così l'avviso G09 si può risolvere (D29).
+
 ## 0.14.0 (2026-12-13)
 
 Correzioni e aggiunte dal collaudo di `/fmc:standardizza` 0.13.0 su fmcinfo.
