@@ -433,6 +433,9 @@ for (const segment of segments(text)) {
   const name = (segment.split(/\s+/)[0] || '').replace(/^.*[\\/]/, '').toLowerCase();
   const writes = writesFile(segment) || /^(tee|mv|cp|rm|rmdir|unlink|truncate|dd|install|chmod|chown|touch|set-content|add-content|out-file|new-item|remove-item|move-item|copy-item|rename-item|clear-content)$/.test(name) || (/^(sed|perl)$/.test(name) && /\s-i/.test(segment));
   if (!writes) continue;
+  // Taking away the executable bit (G09) changes the mode, not the content: allowed on a committed
+  // migration too, like git update-index --chmod=-x, which is not a writing command at all.
+  if (name === 'chmod' && /^\s*chmod\s+(?:-[a-zA-Z]+\s+)*(?:[ugoa]*-x|0?[0246]{3})\s/.test(segment) && !/\+x/.test(segment)) continue;
   for (const match of segment.matchAll(/[\w./-]*migrations\/\d{4}_[\w-]+\.py/g)) {
     const tracked = run('git', ['ls-files', '--error-unmatch', match[0]], { cwd: root });
     if (tracked.ok) feedback(`Blocked: ${match[0]} is a committed migration and must not be edited by hand. Create a new migration instead (D29).`);
@@ -475,6 +478,28 @@ const sameDir = (a, b) => (isWindows ? a.toLowerCase() === b.toLowerCase() : a =
 const projectTop = toplevel(root);
 let workDir = payload.cwd || root;
 let otherRepo = false;
+/** owner/repo of a GitHub URL or "owner/repo" string, lower case; '' when it is not one. */
+const githubSlug = (value) => {
+  const m = String(value || '').trim().replace(/\.git$/, '').match(/(?:github\.com[/:])?([\w.-]+)\/([\w.-]+?)(?:\/pull\/\d+.*)?$/i);
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
+};
+// The GitHub repository of the project (origin), to tell its main from the main of another repository.
+const projectSlug = projectTop ? githubSlug(run('git', ['remote', 'get-url', 'origin'], { cwd: projectTop }).output) : '';
+/** Q24, Q26 only for the project's repository: true when the command goes to another GitHub repository. */
+function targetsOtherGithubRepo(segment, repoTop) {
+  if (!projectSlug) return false;
+  const gh = segment.match(/^\s*gh\b/) && (segment.match(/\s(?:--repo|-R)[=\s]+("[^"]+"|'[^']+'|\S+)/) || segment.match(/\s(https?:\/\/github\.com\/\S+\/pull\/\d+)/));
+  if (gh) return githubSlug(unquote(gh[1])) !== projectSlug;
+  const push = segment.match(/^\s*git\s+(?:-C\s+\S+\s+|-c\s+\S+\s+)*push\s+(?:-\S+\s+)*([^\s-]\S*)/);
+  if (push && repoTop) {
+    const remote = push[1];
+    const url = /[:/]/.test(remote) ? remote : run('git', ['remote', 'get-url', remote], { cwd: repoTop }).output;
+    // Only a GitHub remote counts: a local path or another host is not a GitHub repository.
+    const slug = /github\.com/i.test(url) ? githubSlug(url) : '';
+    return Boolean(slug) && slug !== projectSlug;
+  }
+  return false;
+}
 const packagesAllowed = mayChangePackages(root);
 const PACKAGE_WRITERS = /^(tee|mv|cp|rm|rmdir|unlink|truncate|dd|touch|chmod|chown|set-content|add-content|out-file|new-item|remove-item|move-item|copy-item|rename-item|clear-content)$/;
 const unquote = (w) => w.replace(/^["']|["']$/g, '');
@@ -485,7 +510,7 @@ for (const segment of segments(text)) {
   const dashC = segment.match(/^\s*git\s+-C\s+("[^"]+"|'[^']+'|\S+)/);
   const repoDir = dashC ? path.resolve(workDir, unquote(dashC[1]).replace(isWindows ? /^\/([a-zA-Z])\// : /^$/, '$1:/')) : workDir;
   const repoTop = /^\s*(git|gh)\b/.test(segment) ? toplevel(repoDir) : null;
-  otherRepo = Boolean(projectTop && repoTop && !sameDir(projectTop, repoTop));
+  otherRepo = Boolean(projectTop && repoTop && !sameDir(projectTop, repoTop)) || targetsOtherGithubRepo(segment, repoTop);
   // K05: in a project that does not develop the shared packages, their repositories are read-only.
   if (!packagesAllowed) {
     const words = segment.replace(/^\s*(?:[A-Za-z_]\w*=\S*\s+)*/, '').split(/\s+/);

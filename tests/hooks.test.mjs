@@ -1918,3 +1918,71 @@ test('check-rules warns about executable files that are not scripts (G09)', () =
   assert.deepEqual(found, ['CLAUDE.md', 'NGINX.CONF']);
   assert.ok(report.findings.filter((f) => f.rule === 'G09').every((f) => f.level === 'warning'));
 });
+
+test('check-rules warns when a disabled button gets pointer-events back (UI65)', () => {
+  const root = makeProject({
+    'angular/src/styles.css': [
+      '@utility fmc-btn-reason {',
+      '  &:disabled { pointer-events: auto; }',
+      '}',
+      '.btn[disabled] { @apply pointer-events-auto; }',
+      '.btn:not(:disabled) { pointer-events: auto; }',
+      '.btn:disabled { pointer-events: none; cursor: not-allowed; }',
+      '.fmc-reason { pointer-events: auto; }',
+      '',
+    ].join('\n'),
+    'angular/src/app/quotes/quote-list.html': [
+      '<button type="button" class="btn pointer-events-auto" [disabled]="sent()">Send</button>',
+      '<span class="tooltip cursor-not-allowed" [attr.data-tip]="reason()" tabindex="0"><button type="button" class="btn" disabled aria-describedby="r1">Send</button></span>',
+      '<button type="button" class="btn pointer-events-auto">Open</button>',
+      '',
+    ].join('\n'),
+  });
+  const { report } = checkRules(root, ['--all']);
+  const found = report.findings.filter((f) => f.rule === 'UI65').map((f) => `${f.file.split('/').pop()}:${f.line}`).sort();
+  assert.deepEqual(found, ['quote-list.html:1', 'styles.css:2', 'styles.css:4']);
+  assert.ok(report.findings.filter((f) => f.rule === 'UI65').every((f) => f.level === 'warning'));
+});
+
+test('shell-guard lets the executable bit go away on a committed migration, never the content (D29, G09)', () => {
+  const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': 'x = 1\n' });
+  for (const command of [
+    'git update-index --chmod=-x django/apps/crm/migrations/0001_initial.py',
+    'chmod -x django/apps/crm/migrations/0001_initial.py',
+    'chmod a-x django/apps/crm/migrations/0001_initial.py',
+    'chmod 644 django/apps/crm/migrations/0001_initial.py',
+  ]) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  for (const command of [
+    'chmod +x django/apps/crm/migrations/0001_initial.py',
+    'chmod 755 django/apps/crm/migrations/0001_initial.py',
+    'echo x >> django/apps/crm/migrations/0001_initial.py',
+  ]) {
+    assert.equal(shell(root, command).status, 2, command);
+  }
+});
+
+test('shell-guard applies Q24 and Q26 only to the main of the project repository, not of a package (23)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/FMC-info/website_demo.git'], { cwd: root });
+  spawnSync('git', ['remote', 'add', 'pkg', 'git@github.com:FMC-info/fmc-django.git'], { cwd: root });
+  // The package: only the usual confirmation, the standardization of the project does not count.
+  for (const command of [
+    'gh pr merge 1 --repo FMC-info/fmc-django',
+    'gh pr merge --repo=fmc-info/fmc-django 1 --merge',
+    'gh pr merge -R FMC-info/fmc-django 1',
+    'gh pr merge https://github.com/FMC-info/fmc-django/pull/1',
+    'git push pkg main',
+  ]) {
+    const res = shell(root, command);
+    assert.equal(res.status, 0, `${command}\n${res.stderr}`);
+    assert.equal(decision(res), 'ask', command);
+  }
+  // The project itself: still blocked while the standardization is in progress.
+  for (const command of ['gh pr merge 3', 'gh pr merge 3 --repo FMC-info/website_demo', 'git push origin main']) {
+    const res = shell(root, command);
+    assert.equal(res.status, 2, command);
+    assert.match(res.stderr, /standardization is still in progress/);
+  }
+});
