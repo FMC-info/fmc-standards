@@ -377,6 +377,12 @@ function checkHtml(file, raw) {
       report(file, lineOf(text, m.index), 'A09', 'error', '<button> without an explicit type.');
     }
   }
+  for (const m of text.matchAll(/<button\b[^>]*>/gis)) {
+    // A disabled button (attribute or binding) that gets pointer-events back through a class.
+    if (/(^|\s)(\[disabled\]|disabled)(\s*=|\s|\/?>|$)/i.test(m[0]) && /\bpointer-events-auto\b|\[style\.pointer-events\]/.test(m[0])) {
+      report(file, lineOf(text, m.index), 'UI65', 'warning', UI65_MESSAGE);
+    }
+  }
   for (const m of text.matchAll(/\[innerHTML\]|\[outerHTML\]/gi)) {
     // The comments are blanked out in `text`: the reason is read from the raw file.
     const before = raw.slice(0, m.index).split('\n').slice(-4).join('\n');
@@ -413,6 +419,25 @@ function checkStyles(file, text) {
       if (name.startsWith('fmc-') || /^(p-|ng-|cdk-|mat-)/.test(name)) continue;
       report(file, lineOf(selectors, m.index + m[1].length), 'S02', 'warning', `Custom class ".${name}" without the fmc- prefix.`);
     }
+  }
+  checkDisabledPointerEvents(file, code);
+}
+
+// UI65: DaisyUI removes pointer-events from a disabled .btn. Giving them back makes the disabled
+// button react to the pointer; the reason goes on a wrapper and in an sr-only text instead.
+const DISABLED_SELECTOR = /:disabled\b|\[disabled\]|\.btn-disabled\b|\[aria-disabled\b/;
+const POINTER_BACK = /pointer-events\s*:\s*(?!none\b)[\w-]+|\bpointer-events-auto\b/;
+const UI65_MESSAGE = 'pointer-events given back to a disabled button: put the reason on a wrapper (tooltip, cursor-not-allowed) and in an sr-only text linked with aria-describedby.';
+
+function checkDisabledPointerEvents(file, code) {
+  // Innermost blocks only: with nesting (.btn { &:disabled { ... } }) the selector is the nested one.
+  for (const m of code.matchAll(/([^{};]*)\{([^{}]*)\}/g)) {
+    // .btn:not(:disabled) is the enabled button: drop the :not() parts first.
+    if (!DISABLED_SELECTOR.test(m[1].replace(/:not\([^)]*\)/g, ''))) continue;
+    const declaration = m[2].match(POINTER_BACK);
+    if (!declaration) continue;
+    const at = m.index + m[1].length + 1 + declaration.index;
+    report(file, lineOf(code, at), 'UI65', 'warning', UI65_MESSAGE);
   }
 }
 
