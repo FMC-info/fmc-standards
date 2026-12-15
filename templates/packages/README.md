@@ -1,5 +1,7 @@
 # Modelli dei pacchetti condivisi
 
+> **Questi non sono i pacchetti.** Sono lo scheletro da cui sono nati i repository `FMC-info/fmc-django` e `FMC-info/fmc-ui` (dicembre 2026), e da allora non si aggiornano. Cosa c'è davvero nei pacchetti si legge nei loro repository (percorsi in `"packageRepositories"` di `.claude/fmc.json` del progetto) o nella versione installata nel progetto (virtualenv, `angular/node_modules/@fmc/ui`). Mai dedurre da qui che una funzione «non esiste in nessun pacchetto».
+
 Modelli dei repository `FMC-info/fmc-django` e `FMC-info/fmc-ui` (regole K03-K09, progetto in `docs/PACCHETTI.md`). Provati il 2026-12-02:
 - `fmc-django`: wheel costruito, installato da un indirizzo di file senza `--hash`, test e ruff verdi con Python 3.13;
 - `fmc-ui`: libreria costruita con Angular 21, test verdi, `.tgz` installato e app costruita sia con Angular 21.2 sia con Angular 22.3.

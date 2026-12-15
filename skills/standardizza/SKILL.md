@@ -22,7 +22,7 @@ Mai, in nessun passo: push, unione o pull request verso `main`, rilascio, deploy
 
 ## 2. Analisi in sola lettura
 Nessun file del progetto cambia in questo passo, salvo il rapporto.
-- Lancia `fmc:explorer` per la mappa del progetto (app, pagine, servizi, dati, URL pubblici) e `fmc:auditor` sull'intero progetto; se il progetto è grande, un auditor per il backend e uno per il frontend, in parallelo.
+- Lancia `fmc:explorer` per la mappa del progetto (app, pagine, servizi, dati, URL pubblici) e `fmc:auditor` sull'intero progetto; se il progetto è grande, un auditor per il backend e uno per il frontend, in parallelo. Prima, se `.claude/fmc.json` non ha `"packageRepositories"`, chiedi all'utente dove stanno sul PC i repository di `fmc-django` e `@fmc/ui` e scrivili lì (percorsi dalla radice del progetto): gli agenti confrontano il progetto con i pacchetti veri, non con lo scheletro del plugin (K05). Al coordinatore arriva solo l'ultimo messaggio di ogni agente: se il rapporto di un auditor è incompleto, riprendilo e chiedigli il rapporto intero.
 - Lancia `node ${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs --all` e i test delle regole di `${CLAUDE_PLUGIN_ROOT}/templates/tests/` sul codice del progetto, senza copiarli, con lo script del plugin e il Python del virtualenv del progetto (quello che lancia `manage.py`):
   - Windows: `<virtualenv>\Scripts\python.exe "${CLAUDE_PLUGIN_ROOT}\scripts\run-rule-tests.py" <progetto>\django`
   - Linux: `<virtualenv>/bin/python "${CLAUDE_PLUGIN_ROOT}/scripts/run-rule-tests.py" <progetto>/django`

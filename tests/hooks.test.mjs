@@ -481,6 +481,40 @@ test('fmc-check skips the dependency audits when they cannot run, without failin
   assert.ok(!without.results.some((r) => /audit/.test(r.name)));
 });
 
+test('fmc-check pip-audit: auditIgnore with reason and date, expired and stale entries (B-12)', { skip: isWindows && 'fake pip-audit as a shell script' }, () => {
+  const report = {
+    dependencies: [
+      { name: 'django', version: '5.2.1', vulns: [{ id: 'PYSEC-2026-1', aliases: ['CVE-2026-1111'], fix_versions: ['5.2.2'] }] },
+      { name: 'pillow', version: '11.0.0', vulns: [{ id: 'GHSA-aaaa', aliases: [], fix_versions: ['11.1.0'] }] },
+      { name: 'requests', version: '2.32.0', vulns: [] },
+    ],
+    fixes: [],
+  };
+  const project = (auditIgnore) => {
+    const root = fakeChecksProject();
+    write(root, 'django/requirements.txt', 'django==5.2.1\n');
+    write(root, '.claude/fmc.json', JSON.stringify({ auditIgnore }));
+    write(root, 'django/.venv/bin/pip-audit', `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify(report)}\nJSON\nexit 1\n`);
+    spawnSync('chmod', ['+x', path.join(root, 'django/.venv/bin/pip-audit')]);
+    return JSON.parse(fmcCheck(root, ['--only', 'backend', '--json']).stdout).results.find((r) => r.name === 'pip-audit');
+  };
+  // Both accepted: an ID (old form) and an alias with reason and date. PASS.
+  const accepted = project(['GHSA-aaaa', { id: 'CVE-2026-1111', reason: 'admin only', until: '2999-01-01' }]);
+  assert.equal(accepted.status, 'PASS', JSON.stringify(accepted));
+  assert.match(accepted.summary, /2 accepted in auditIgnore/);
+  // Past its date: the vulnerability counts again, and the summary says why.
+  const expired = project(['GHSA-aaaa', { id: 'PYSEC-2026-1', reason: 'removed in part 6', until: '2026-01-01' }]);
+  assert.equal(expired.status, 'FAIL');
+  assert.match(expired.summary, /Found 1 known vulnerabilities in 1 packages: django 5\.2\.1: PYSEC-2026-1/);
+  assert.match(expired.summary, /auditIgnore PYSEC-2026-1 expired on 2026-01-01 \(removed in part 6\)/);
+  // An accepted ID the report no longer has: still PASS, with the entry to remove.
+  const stale = project(['GHSA-aaaa', 'PYSEC-2026-1', 'GHSA-gone']);
+  assert.equal(stale.status, 'PASS');
+  assert.match(stale.summary, /auditIgnore no longer needed, remove: GHSA-gone/);
+  // Nothing accepted: both vulnerabilities fail the check.
+  assert.match(project([]).summary, /Found 2 known vulnerabilities in 2 packages/);
+});
+
 test('fmc-check says when there is nothing to check', () => {
   const root = makeProject({ 'README.md': 'x' });
   assert.equal(fmcCheck(root).status, 2);
@@ -1364,7 +1398,8 @@ test('check-rules: no G01 in migrations, still in tests; one line per finding ev
   const { report } = checkRules(root, ['--all']);
   assert.deepEqual(report.findings.filter((f) => f.rule === 'G01').map((f) => f.file), ['django/apps/storico/tests/test_views.py']);
   // The same file twice on the command line (or ./ and a full path): every finding once.
-  write(root, 'angular/src/app/x.ts', 'export const listaClienti: any = 1;\n');
+  // Two any on one line (the case seen in bartolomeo): one line, not two identical ones.
+  write(root, 'angular/src/app/x.ts', 'export function listaClienti(a: any, b: any) {\n  return [a, b];\n}\n');
   const file = 'angular/src/app/x.ts';
   const twice = checkRules(root, [file, `./${file}`, path.join(root, file)]).report;
   const lines = twice.findings.map((f) => `${f.file}:${f.line}:${f.rule}`);
@@ -1443,7 +1478,8 @@ test('check-rules warns about datetimes used in UTC (D07)', () => {
   const { status, report } = checkRules(root, ['--all']);
   const d07 = report.findings.filter((f) => f.rule === 'D07');
   assert.equal(status, 0, 'D07 is only a warning');
-  assert.deepEqual(d07.map((f) => `${f.file}:${f.line}:${f.level}`), ['django/apps/crm/reports.py:2:warning', 'django/apps/crm/reports.py:2:warning']);
+  // Two datetimes on the same line: one line in the report, the same message would only repeat (B-7).
+  assert.deepEqual(d07.map((f) => `${f.file}:${f.line}:${f.level}`), ['django/apps/crm/reports.py:2:warning']);
 });
 
 test('check-rules warns about trusted HTML, URLs and browser storage without a reason (A20)', () => {
