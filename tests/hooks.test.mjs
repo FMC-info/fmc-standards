@@ -1356,6 +1356,23 @@ function checkRules(root, extraArgs = []) {
 }
 const rulesOf = (report) => report.findings.map((f) => `${f.rule}:${f.file}`);
 
+test('check-rules: no G01 in migrations, still in tests; one line per finding even for a file named twice (B-6, B-7)', () => {
+  const root = makeProject({
+    'django/apps/storico/migrations/0003_storico_cliente.py': 'operations = [("cliente_storico", 1)]\n',
+    'django/apps/storico/tests/test_views.py': 'def test_salva_cliente():\n    pass\n',
+  });
+  const { report } = checkRules(root, ['--all']);
+  assert.deepEqual(report.findings.filter((f) => f.rule === 'G01').map((f) => f.file), ['django/apps/storico/tests/test_views.py']);
+  // The same file twice on the command line (or ./ and a full path): every finding once.
+  write(root, 'angular/src/app/x.ts', 'export const listaClienti: any = 1;\n');
+  const file = 'angular/src/app/x.ts';
+  const twice = checkRules(root, [file, `./${file}`, path.join(root, file)]).report;
+  const lines = twice.findings.map((f) => `${f.file}:${f.line}:${f.rule}`);
+  assert.equal(lines.length, new Set(lines).size, lines.join('\n'));
+  assert.ok(lines.includes('angular/src/app/x.ts:1:G01') && lines.includes('angular/src/app/x.ts:1:A11'));
+  assert.equal(twice.checked, 1);
+});
+
 test('check-rules finds Italian names and the other fixed-pattern violations', () => {
   const root = makeProject({ 'django/manage.py': '' });
   write(root, 'django/apps/crm/services.py', 'def calcola_totale(importo_fattura):\n    return importo_fattura\n');
