@@ -1,5 +1,10 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **C09**: BlueOak-1.0.0 fra le licenze ammesse (permissiva; la usa `lru-cache`, trovata nella standardizzazione di bartolomeo).
+- **Modello `ci.yml`**: il passo dei test Angular dice che il modello presuppone Vitest (Q01), che gira senza browser. Un progetto ancora su Karma, fino al passaggio a Vitest, lancia i test con `--browsers=ChromeHeadless`: il runner non ha schermo e Karma con Chrome in finestra falliva (bartolomeo). Il passo sceglie da solo leggendo `angular/package.json`, così il file non cambia dopo il passaggio.
+
 ## 0.16.0 (2026-12-16)
 
 Difetti degli strumenti trovati nella standardizzazione di bartolomeo con la 0.15.1 (B-1…B-12).

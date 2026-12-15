@@ -160,8 +160,18 @@ jobs:
       - name: Format (Prettier)
         run: npm run format:check
 
-      - name: Tests (Vitest)
-        run: npm test -- --watch=false
+      # The model assumes Vitest (Q01), the default runner of the Angular CLI from version 21: it runs
+      # without a browser. A project still on Karma (until its migration to Vitest) needs Chrome
+      # without a window, since the runner has no screen: --browsers=ChromeHeadless (Chrome is on
+      # ubuntu-latest). The step chooses from angular/package.json, so the file stays the same after
+      # the migration.
+      - name: Tests (Vitest, or Karma until the migration)
+        run: |
+          if grep -q '"karma"' package.json; then
+            npm test -- --watch=false --browsers=ChromeHeadless
+          else
+            npm test -- --watch=false
+          fi
 
       - name: Build
         run: npm run build
