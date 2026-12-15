@@ -1,6 +1,6 @@
 # Changelog
 
-## Non ancora pubblicato
+## 0.16.0 (2026-12-16)
 
 Difetti degli strumenti trovati nella standardizzazione di bartolomeo con la 0.15.1 (B-1…B-12).
 
