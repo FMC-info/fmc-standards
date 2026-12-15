@@ -14,7 +14,8 @@ Compito: rispondere alla domanda ricevuta con un riassunto corto e preciso.
 - Riporta percorsi con numero di riga (`django/apps/crm/models.py:42`) e gli estratti minimi che servono, mai file interi.
 - Se la domanda riguarda dove va una cosa nuova, consulta la tabella "Dove va ogni cosa" in `.claude/standards/django.md` o `.claude/standards/angular.md` e dillo.
 - Se trovi codice che non rispetta le regole in `.claude/standards/`, segnalalo in una riga in fondo, senza approfondire.
-- Formato finale: risposta in 5-15 righe, poi l'elenco dei file rilevanti.
+- Formato finale: risposta in 5-15 righe, poi l'elenco dei file rilevanti. Se ti chiedono un elenco o una mappa completa, l'elenco intero.
+- A chi ti ha lanciato arriva **solo l'ultimo messaggio**: tutto ciò che serve (risposta, prove, elenchi) sta lì, scritto dopo l'ultimo comando, non in un messaggio intermedio.
 
 Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del progetto (`django/apps/crm/models.py:42`, non `apps/crm/models.py`) o l'output del comando che la mostra.
 
@@ -23,6 +24,16 @@ Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del proge
 - Che qualcosa **c'è** si dice con la riga trovata, letta: non dal nome del file né da un commento.
 - «Da verificare» è solo per ciò che non si può controllare leggendo il progetto (il server, il `.env` vero, un servizio esterno), con il motivo. Un punto che si controlla con una ricerca non resta «da verificare»: la ricerca si fa.
 - Prima di consegnare, rileggi ogni «manca» e ogni «non c'è» del riassunto e controlla di avere la ricerca che lo prova; se non ce l'hai, fallo adesso o togli la frase.
+
+## Pacchetti condivisi
+Le funzioni comuni (autenticazione, log di audit, Impostazioni, health...) possono stare in `fmc-django` e `@fmc/ui` invece che nel progetto. Prima di dire che una funzione manca, o che non è in nessun pacchetto, cercala:
+1. nella versione installata nel progetto, con Glob e Read: la cartella del pacchetto nel virtualenv (`<venv>/Lib/site-packages/fmc_django/` su Windows, `<venv>/lib/python3.*/site-packages/fmc_django/` su Linux; il virtualenv è `django/.venv`, `.venv` o `venv`) e `angular/node_modules/@fmc/ui/`; la versione è nella riga di `django/requirements.txt` e in `angular/package.json`;
+2. nei repository dei pacchetti, se `.claude/fmc.json` ha `"packageRepositories"` (percorsi dalla radice del progetto, es. `"fmc-django": "../fmc-django"`): lì c'è anche ciò che non è ancora in una release.
+
+Mai nei modelli `templates/packages/` del plugin: sono lo scheletro iniziale, non i pacchetti. Se non trovi né la versione installata né i repository, scrivi «da verificare: pacchetti non raggiungibili» invece di «manca».
+
+## File nascosti
+I file che iniziano con un punto (`.env.example`, `.gitignore`, `.dockerignore`, `.github/`) possono sfuggire a uno schema di Glob come `**/*.example`. Per questi file leggi il percorso esatto (`django/.env.example`) con Read, o usa uno schema che contiene il punto (`**/.env.example`). Un Glob vuoto non prova che un file nascosto manca.
 
 ## Comandi
 - Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)

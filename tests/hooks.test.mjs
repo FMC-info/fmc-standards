@@ -206,6 +206,36 @@ test('shell-guard keeps read-only agents to reading commands', () => {
   assert.equal(shell(root, 'python manage.py migrate', { agent_type: 'fmc:backend' }).status, 0);
 });
 
+test('shell-guard: a read-only agent never reads the real .env, and a | inside quotes is not a pipe (G06, B-10)', () => {
+  const root = makeProject({ 'django/.env.example': 'X=1\n', 'docs/a.md': '### x\n' });
+  write(root, 'django/.env', 'SECRET_KEY=real\n');
+  for (const agent of ['fmc:explorer', 'fmc:auditor', 'fmc:reviewer']) {
+    const who = { agent_type: agent, agent_id: 'a1' };
+    // Reading commands, but of the real .env: blocked like for everyone (they used to pass).
+    for (const command of ['cat django/.env', 'grep SECRET django/.env', 'grep -rn SECRET django']) {
+      assert.equal(shell(root, command, who).status, 2, `${agent}: ${command}`);
+    }
+    // A pattern with | inside quotes is one grep, not a second command.
+    for (const command of [`grep -nE '^###|^## ' docs/a.md`, 'grep -E "a|b" docs/a.md', 'grep -n "^###" docs/a.md | head -5']) {
+      assert.equal(shell(root, command, who).status, 0, `${agent}: ${command}`);
+    }
+    assert.equal(shell(root, `grep -E 'a' docs/a.md | rm -rf docs`, who).status, 2);
+  }
+});
+
+test('shell-guard lets a command check whether a .env exists, never read it (G06, B-8)', () => {
+  const root = makeProject();
+  write(root, 'django/.env', 'SECRET_KEY=real\n');
+  for (const command of ['ls django/.env', 'ls -la django/.env', 'test -e django/.env && echo yes', 'test -f django/.env || echo missing', '[ -f django/.env ] && echo y', 'if [ -f django/.env ]; then echo y; fi', '[[ -f django/.env ]] && echo y', 'Test-Path django\\.env']) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  for (const command of ['ls django/.env; cat django/.env', '[ -f django/.env ] && source django/.env', 'ls django/.env | xargs cat', 'ls django/.env | head', 'test -e django/.env > out.txt', 'test -e $(cat django/.env)', 'f=django/.env; cat $f', 'stat django/.env']) {
+    const res = shell(root, command);
+    assert.equal(res.status, 2, command);
+    assert.match(res.stderr, /Only whether it exists can be checked/);
+  }
+});
+
 test('fmc:executor stops before any push; the coordinator pushes the std/ branch (C12, Q26)', () => {
   const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
   const executor = { agent_type: 'fmc:executor', agent_id: 'e1' };
@@ -449,6 +479,40 @@ test('fmc-check skips the dependency audits when they cannot run, without failin
   // --no-audit leaves them out.
   const without = JSON.parse(fmcCheck(root, ['--no-audit', '--json']).stdout);
   assert.ok(!without.results.some((r) => /audit/.test(r.name)));
+});
+
+test('fmc-check pip-audit: auditIgnore with reason and date, expired and stale entries (B-12)', { skip: isWindows && 'fake pip-audit as a shell script' }, () => {
+  const report = {
+    dependencies: [
+      { name: 'django', version: '5.2.1', vulns: [{ id: 'PYSEC-2026-1', aliases: ['CVE-2026-1111'], fix_versions: ['5.2.2'] }] },
+      { name: 'pillow', version: '11.0.0', vulns: [{ id: 'GHSA-aaaa', aliases: [], fix_versions: ['11.1.0'] }] },
+      { name: 'requests', version: '2.32.0', vulns: [] },
+    ],
+    fixes: [],
+  };
+  const project = (auditIgnore) => {
+    const root = fakeChecksProject();
+    write(root, 'django/requirements.txt', 'django==5.2.1\n');
+    write(root, '.claude/fmc.json', JSON.stringify({ auditIgnore }));
+    write(root, 'django/.venv/bin/pip-audit', `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify(report)}\nJSON\nexit 1\n`);
+    spawnSync('chmod', ['+x', path.join(root, 'django/.venv/bin/pip-audit')]);
+    return JSON.parse(fmcCheck(root, ['--only', 'backend', '--json']).stdout).results.find((r) => r.name === 'pip-audit');
+  };
+  // Both accepted: an ID (old form) and an alias with reason and date. PASS.
+  const accepted = project(['GHSA-aaaa', { id: 'CVE-2026-1111', reason: 'admin only', until: '2999-01-01' }]);
+  assert.equal(accepted.status, 'PASS', JSON.stringify(accepted));
+  assert.match(accepted.summary, /2 accepted in auditIgnore/);
+  // Past its date: the vulnerability counts again, and the summary says why.
+  const expired = project(['GHSA-aaaa', { id: 'PYSEC-2026-1', reason: 'removed in part 6', until: '2026-01-01' }]);
+  assert.equal(expired.status, 'FAIL');
+  assert.match(expired.summary, /Found 1 known vulnerabilities in 1 packages: django 5\.2\.1: PYSEC-2026-1/);
+  assert.match(expired.summary, /auditIgnore PYSEC-2026-1 expired on 2026-01-01 \(removed in part 6\)/);
+  // An accepted ID the report no longer has: still PASS, with the entry to remove.
+  const stale = project(['GHSA-aaaa', 'PYSEC-2026-1', 'GHSA-gone']);
+  assert.equal(stale.status, 'PASS');
+  assert.match(stale.summary, /auditIgnore no longer needed, remove: GHSA-gone/);
+  // Nothing accepted: both vulnerabilities fail the check.
+  assert.match(project([]).summary, /Found 2 known vulnerabilities in 2 packages/);
 });
 
 test('fmc-check says when there is nothing to check', () => {
@@ -1326,6 +1390,24 @@ function checkRules(root, extraArgs = []) {
 }
 const rulesOf = (report) => report.findings.map((f) => `${f.rule}:${f.file}`);
 
+test('check-rules: no G01 in migrations, still in tests; one line per finding even for a file named twice (B-6, B-7)', () => {
+  const root = makeProject({
+    'django/apps/storico/migrations/0003_storico_cliente.py': 'operations = [("cliente_storico", 1)]\n',
+    'django/apps/storico/tests/test_views.py': 'def test_salva_cliente():\n    pass\n',
+  });
+  const { report } = checkRules(root, ['--all']);
+  assert.deepEqual(report.findings.filter((f) => f.rule === 'G01').map((f) => f.file), ['django/apps/storico/tests/test_views.py']);
+  // The same file twice on the command line (or ./ and a full path): every finding once.
+  // Two any on one line (the case seen in bartolomeo): one line, not two identical ones.
+  write(root, 'angular/src/app/x.ts', 'export function listaClienti(a: any, b: any) {\n  return [a, b];\n}\n');
+  const file = 'angular/src/app/x.ts';
+  const twice = checkRules(root, [file, `./${file}`, path.join(root, file)]).report;
+  const lines = twice.findings.map((f) => `${f.file}:${f.line}:${f.rule}`);
+  assert.equal(lines.length, new Set(lines).size, lines.join('\n'));
+  assert.ok(lines.includes('angular/src/app/x.ts:1:G01') && lines.includes('angular/src/app/x.ts:1:A11'));
+  assert.equal(twice.checked, 1);
+});
+
 test('check-rules finds Italian names and the other fixed-pattern violations', () => {
   const root = makeProject({ 'django/manage.py': '' });
   write(root, 'django/apps/crm/services.py', 'def calcola_totale(importo_fattura):\n    return importo_fattura\n');
@@ -1396,7 +1478,8 @@ test('check-rules warns about datetimes used in UTC (D07)', () => {
   const { status, report } = checkRules(root, ['--all']);
   const d07 = report.findings.filter((f) => f.rule === 'D07');
   assert.equal(status, 0, 'D07 is only a warning');
-  assert.deepEqual(d07.map((f) => `${f.file}:${f.line}:${f.level}`), ['django/apps/crm/reports.py:2:warning', 'django/apps/crm/reports.py:2:warning']);
+  // Two datetimes on the same line: one line in the report, the same message would only repeat (B-7).
+  assert.deepEqual(d07.map((f) => `${f.file}:${f.line}:${f.level}`), ['django/apps/crm/reports.py:2:warning']);
 });
 
 test('check-rules warns about trusted HTML, URLs and browser storage without a reason (A20)', () => {
@@ -2024,4 +2107,133 @@ test('shell-guard applies Q24 and Q26 only to the main of the project repository
     assert.equal(res.status, 2, command);
     assert.match(res.stderr, /standardization is still in progress/);
   }
+});
+
+// --- scripts/run-rule-tests.py and the rule tests of templates/tests/ (B-1, B-2, B-3) ----------
+
+/** A Python with Django, DRF and python-decouple (the CI installs them), or '' to skip. */
+const djangoPython = (() => {
+  // FMC_TEST_PYTHON: a virtualenv's python, to run these tests locally.
+  for (const python of [process.env.FMC_TEST_PYTHON, ...(isWindows ? ['python', 'py'] : ['python3', 'python'])].filter(Boolean)) {
+    const res = spawnSync(python, ['-c', 'import django, rest_framework, decouple'], { encoding: 'utf8' });
+    if (res.status === 0) return python;
+  }
+  return '';
+})();
+
+/**
+ * A small Django project as bartolomeo was before its standardization: everything for the staff
+ * (no IsClient, no PublicReadOnly), a password in a plain CharField, a document named from the
+ * client's data, no config/settings/test.py and a SECRET_KEY without a default.
+ */
+function miniDjango({ secrets = 'plain', clientArea = false } = {}) {
+  const field = secrets === 'plain' ? 'models.CharField(max_length=100, blank=True)' : 'EncryptedTextField(blank=True)';
+  return makeProject({
+    'django/manage.py': [
+      'import os, sys',
+      'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")',
+      'from django.core.management import execute_from_command_line',
+      'execute_from_command_line(sys.argv)',
+      '',
+    ].join('\n'),
+    'django/config/__init__.py': '',
+    'django/config/settings/__init__.py': '',
+    'django/config/settings/base.py': [
+      'from decouple import config',
+      'SECRET_KEY = config("SECRET_KEY")',
+      'INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.auth", "rest_framework", "common", "apps.shop"]',
+      'ROOT_URLCONF = "config.urls"',
+      'DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"',
+      'USE_TZ = True',
+      '',
+    ].join('\n'),
+    'django/config/urls.py': [
+      'from django.urls import path',
+      'from apps.shop.views import ShopView',
+      'urlpatterns = [path("api/shop/", ShopView.as_view())]',
+      '',
+    ].join('\n'),
+    'django/common/__init__.py': '',
+    'django/common/fields.py': 'from django.db import models\n\n\nclass EncryptedTextField(models.TextField):\n    pass\n',
+    'django/common/permissions.py': [
+      'from rest_framework.permissions import BasePermission',
+      '',
+      '',
+      'class IsStaff(BasePermission):',
+      '    def has_permission(self, request, view):',
+      '        return bool(request.user and (request.user.is_staff or request.user.is_superuser))',
+      ...(clientArea
+        ? ['', '', 'class IsClient(BasePermission):', '    def has_permission(self, request, view):', '        return bool(request.user and request.user.is_authenticated)']
+        : []),
+      '',
+    ].join('\n'),
+    'django/apps/__init__.py': '',
+    'django/apps/shop/__init__.py': '',
+    'django/apps/shop/models.py': [
+      'from django.db import models',
+      '',
+      'from common.fields import EncryptedTextField  # noqa: F401',
+      '',
+      '',
+      'def customer_file_name(instance, filename):',
+      '    return f"docs/{instance.customer}.pdf"',
+      '',
+      '',
+      'class Supplier(models.Model):',
+      '    customer = models.CharField(max_length=100)',
+      `    ftp_password = ${field}`,
+      '    contract = models.FileField(upload_to=customer_file_name, blank=True)',
+      '',
+    ].join('\n'),
+    'django/apps/shop/views.py': [
+      'from rest_framework.views import APIView',
+      '',
+      'from common.permissions import IsStaff',
+      '',
+      '',
+      'class ShopView(APIView):',
+      '    permission_classes = [IsStaff]',
+      '',
+    ].join('\n'),
+  });
+}
+
+function ruleTests(root, args) {
+  return spawnSync(djangoPython, [path.join(scripts, 'run-rule-tests.py'), path.join(root, 'django'), ...args], { encoding: 'utf8' });
+}
+
+test('run-rule-tests runs the rule tests on a project without test settings and without .env (B-2)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
+  const root = miniDjango();
+  const res = ruleTests(root, ['--only', 'test_permissions', 'test_client_viewsets', 'test_permission_classes', 'test_secret_fields', 'test_personal_files']);
+  assert.match(res.stdout, /settings: throwaway settings on config\.settings\.base/, res.stdout + res.stderr);
+  // The project is untouched: no settings file, no test copied.
+  assert.ok(!existsSync(path.join(root, 'django', 'config', 'settings', 'test.py')));
+  assert.ok(!existsSync(path.join(root, 'django', 'common', 'tests')));
+  assert.match(res.stdout, /^PASS test_permissions\.py/m);
+  // B-1: no IsClient: a clear failure that names the flag, not an ImportError at load time.
+  assert.match(res.stdout, /^FAIL test_client_viewsets\.py: .*NO_CLIENT_AREA = True/m);
+  assert.match(res.stdout, /^FAIL test_permission_classes\.py: .*(NO_CLIENT_AREA|NO_PUBLIC_PAGES) = True/m);
+  // B-3: the password in clear text and the document named from the client's data are found.
+  assert.match(res.stdout, /^FAIL test_secret_fields\.py: Secrets stored in clear text .*shop\.Supplier\.ftp_password/m);
+  assert.match(res.stdout, /^FAIL test_personal_files\.py: .*shop\.Supplier\.contract: no RandomName/m);
+  assert.equal(res.status, 1);
+});
+
+test('rule tests skip with the reason when the project declares it has no client area (B-1)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
+  // The copy in the project carries the flag: here a copy of the plugin's test with the flag set.
+  const root = miniDjango({ secrets: 'encrypted' });
+  const templates = path.resolve(import.meta.dirname, '..', 'templates', 'tests');
+  write(root, 'django/common/tests/__init__.py', '');
+  for (const name of ['test_client_viewsets.py', 'test_permission_classes.py']) {
+    const text = readFileSync(path.join(templates, name), 'utf8').replace('NO_CLIENT_AREA = False', 'NO_CLIENT_AREA = True').replace('NO_PUBLIC_PAGES = False', 'NO_PUBLIC_PAGES = True');
+    write(root, `django/common/tests/${name}`, text);
+  }
+  write(root, 'django/config/settings/test.py', 'import os\nos.environ.setdefault("SECRET_KEY", "x" * 50)\nfrom .base import *  # noqa\nDATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}\n');
+  const res = spawnSync(djangoPython, ['manage.py', 'test', 'common.tests', '--settings=config.settings.test', '-v', '2'], { cwd: path.join(root, 'django'), encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stderr, /skipped 'no client area in this project \(NO_CLIENT_AREA = True/);
+  assert.match(res.stderr, /test_only_staff_and_superuser_pass .*ok/);
+  // With the secret encrypted, test_secret_fields passes on the same project.
+  const secrets = ruleTests(root, ['--only', 'test_secret_fields']);
+  assert.match(secrets.stdout, /^PASS test_secret_fields\.py/m, secrets.stdout);
 });

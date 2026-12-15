@@ -53,6 +53,7 @@ const skipRules = new Set(settings.skipRules || []);
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.angular', '.venv', 'venv', '__pycache__', 'coverage', 'staticfiles', 'media', 'locale', '.git', '.claude', 'design', 'docs']);
 const CHECKED = /\.(py|ts|html|css|scss|sh|cmd|bat|ps1|xlf)$/;
 const SCRIPT = /\.(sh|cmd|bat|ps1)$/;
+const isWindowsFs = process.platform === 'win32';
 
 function git(gitArgs) {
   const result = spawnSync('git', gitArgs, { cwd: root, encoding: 'utf8' });
@@ -89,6 +90,9 @@ function changedFiles() {
 
 const requested = args.length ? args.map((f) => posix(path.relative(root, path.resolve(root, f)))) : all ? null : changedFiles();
 let files = args.length ? args.map((f) => posix(path.relative(root, path.resolve(root, f)))) : all ? walk(root) : changedFiles();
+// One entry per file: the same file named twice (twice on the command line, or with another letter
+// case on Windows) would print every finding twice (B-7).
+files = [...new Map(files.map((f) => [isWindowsFs ? f.toLowerCase() : f, f])).values()];
 files = files.filter(
   (f) =>
     CHECKED.test(f) &&
@@ -157,7 +161,9 @@ function checkItalianNames(file, code) {
 
 function checkPython(file, text) {
   const code = blankOut(text, 'py');
-  checkItalianNames(file, code);
+  // A migration repeats the names of the models, already checked there, and a committed one cannot
+  // change (D29): G01 on migrations only reports what nobody may fix (B-6).
+  if (!/(^|\/)migrations\//.test(file)) checkItalianNames(file, code);
   checkPhaseComments(file, text, 'py');
   for (const m of text.matchAll(/fields\s*=\s*['"]__all__['"]/g)) {
     report(file, lineOf(text, m.index), 'D13', 'error', 'Serializer with fields = "__all__": list the fields explicitly.');
@@ -510,6 +516,9 @@ function checkExecutableBits() {
 if (!requested || requested.length) checkExecutableBits();
 
 // --- Output --------------------------------------------------------------------------------
+// The same finding once, however many checks or file names led to it (B-7).
+const unique = new Map(findings.map((f) => [`${isWindowsFs ? f.file.toLowerCase() : f.file}:${f.line}:${f.rule}:${f.message}`, f]));
+findings.splice(0, findings.length, ...unique.values());
 findings.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || a.file.localeCompare(b.file) || a.line - b.line);
 const errors = findings.filter((f) => f.level === 'error').length;
 if (json) {

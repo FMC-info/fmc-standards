@@ -29,11 +29,45 @@ const npm = isWindows ? 'npm.cmd' : 'npm';
 const audit = !args.includes('--no-audit');
 
 // Audits: a vulnerability found fails the check, a tool or network problem only skips it.
+
+/**
+ * Vulnerabilities accepted on purpose (.claude/fmc.json auditIgnore, decision in PROGETTO.md): an ID,
+ * or { "id", "reason", "until": "YYYY-MM-DD" } (B-12). An entry past its date fails the audit: the
+ * vulnerability is no longer accepted until someone decides again.
+ */
+const auditIgnore = (settings.auditIgnore || []).map((entry) => (typeof entry === 'string' ? { id: entry } : entry)).filter((entry) => entry && entry.id);
+const today = new Date().toISOString().slice(0, 10);
+
 function pipAuditOutcome(res) {
-  if (/No known vulnerabilities found/i.test(res.output)) return { status: 'PASS', summary: 'No known vulnerabilities found' };
-  const found = res.output.match(/Found \d+ known vulnerabilit\w+ in \d+ packages?/i);
-  if (found) return { status: 'FAIL', summary: found[0] };
-  return { status: 'SKIP', summary: 'audit not available (network or pip-audit error)' };
+  let report;
+  try {
+    report = JSON.parse(res.stdout);
+  } catch {
+    return { status: 'SKIP', summary: 'audit not available (network or pip-audit error)' };
+  }
+  const expired = auditIgnore.filter((entry) => entry.until && String(entry.until) < today);
+  const accepted = new Set(auditIgnore.filter((entry) => !expired.includes(entry)).map((entry) => entry.id));
+  const seen = new Set();
+  const open = [];
+  for (const dependency of report.dependencies || []) {
+    for (const vuln of dependency.vulns || []) {
+      const ids = [vuln.id, ...(vuln.aliases || [])];
+      ids.forEach((id) => seen.add(id));
+      if (!ids.some((id) => accepted.has(id))) open.push(`${dependency.name} ${dependency.version}: ${vuln.id}`);
+    }
+  }
+  // An accepted ID that the report no longer has: the package was updated, the entry can go.
+  const stale = auditIgnore.filter((entry) => !seen.has(entry.id)).map((entry) => entry.id);
+  const notes = [
+    ...expired.map((entry) => `auditIgnore ${entry.id} expired on ${entry.until}${entry.reason ? ` (${entry.reason})` : ''}: decide again or fix it`),
+    ...(stale.length ? [`auditIgnore no longer needed, remove: ${stale.join(', ')}`] : []),
+  ];
+  if (open.length) {
+    const packages = new Set(open.map((line) => line.split(' ')[0])).size;
+    return { status: 'FAIL', summary: [`Found ${open.length} known vulnerabilities in ${packages} packages: ${open.slice(0, 3).join('; ')}`, ...notes].join('. ') };
+  }
+  const summary = accepted.size ? `No known vulnerabilities found (${accepted.size} accepted in auditIgnore)` : 'No known vulnerabilities found';
+  return { status: 'PASS', summary: [summary, ...notes].join('. ') };
 }
 function npmAuditOutcome(res) {
   if (res.ok) return { status: 'PASS', summary: res.output.match(/found 0 vulnerabilities/i)?.[0] || 'no high or critical vulnerabilities' };
@@ -111,8 +145,9 @@ function backendSteps() {
             name: 'pip-audit',
             cwd: django,
             cmd: venvExecutable(root, 'pip-audit') || 'pip-audit',
-            // Vulnerabilities accepted on purpose: .claude/fmc.json auditIgnore, with the reason in PROGETTO.md.
-            args: ['-r', 'requirements.txt', '--progress-spinner', 'off', ...(settings.auditIgnore || []).flatMap((id) => ['--ignore-vuln', id])],
+            // JSON with every vulnerability: auditIgnore is applied here, so its stale or expired
+            // entries can be reported too (B-12).
+            args: ['-r', 'requirements.txt', '--progress-spinner', 'off', '-f', 'json'],
             outcome: pipAuditOutcome,
           },
         ]

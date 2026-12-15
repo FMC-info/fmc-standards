@@ -9,6 +9,10 @@ views of the project's apps whose permission is IsClient:
 - a view that overrides get_queryset() calls super().get_queryset(), where the company filter is:
   an override that builds its own queryset would skip it.
 EXEMPT lists the views left out on purpose (e.g. the user's own profile), each with its reason.
+
+A project without a client area (no IsClient in common/permissions.py, every view for the staff)
+sets NO_CLIENT_AREA = True, with the reason in PROGETTO.md: the test then skips and says why.
+Without the flag, a missing IsClient fails with the import error, so a renamed class is noticed.
 """
 
 import inspect
@@ -17,8 +21,19 @@ from django.test import SimpleTestCase
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.views import APIView
 
-from common.permissions import IsClient
-from common.viewsets import ClientReadViewSet, ClientReportView
+# True only for a project without a client area (reason in PROGETTO.md, Scelte e deroghe).
+NO_CLIENT_AREA = False
+
+# Imported here and not at the top: a project without a client area has none of these, and an
+# import error at load time would stop the test instead of skipping it.
+try:
+    from common.permissions import IsClient
+    from common.viewsets import ClientReadViewSet, ClientReportView
+except ImportError as error:
+    IsClient = ClientReadViewSet = ClientReportView = None
+    MISSING = str(error)
+else:
+    MISSING = ""
 
 # "module.ClassName": "reason".
 EXEMPT: dict[str, str] = {}
@@ -67,6 +82,13 @@ def problem(cls) -> str:
 
 class ClientViewsetsTest(SimpleTestCase):
     def test_client_views_are_limited_to_the_own_company(self):
+        if MISSING:
+            if NO_CLIENT_AREA:
+                self.skipTest("no client area in this project (NO_CLIENT_AREA = True, reason in PROGETTO.md)")
+            self.fail(
+                f"{MISSING}. A project without a client area sets NO_CLIENT_AREA = True in this file, "
+                "with the reason in PROGETTO.md"
+            )
         problems = set()
         for route, cls in views(get_resolver().url_patterns):
             name = f"{cls.__module__}.{cls.__name__}"
