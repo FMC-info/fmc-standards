@@ -2,29 +2,38 @@
 # One instance, container shared-photon, on the common network of the sites, no published port: the
 # backends reach it as http://shared-photon:2322 (GEOCODER_URL), the PC through an SSH tunnel.
 # Installed and updated only with install.sh next to this file (README.md).
+# Settings aligned with shared-photon on the current server (Q45, 15/12/2026), except the fixed
+# version (the server runs latest) and UPDATE_STRATEGY.
 services:
   photon:
-    # Fixed version, the same for every site (the Servizi table of each PROGETTO.md says it too).
-    # PROVISIONAL: 2.4.0 comes from Docker Hub, not from the server; the version, the import mode and
-    # the region running today on shared-photon replace it (README.md, "Versione provvisoria").
+    # Fixed version, the same for every site (the Servizi table of each PROGETTO.md says it too):
+    # never latest, which changes the image at any restart.
     image: rtuszik/photon-docker:2.4.0
     container_name: shared-photon
+    restart: unless-stopped
     environment:
-      # Italy. PROVISIONAL: for Photon 1.x the download server lists no ready database dump for Italy
-      # alone (only for Europe), so db mode may need another source; see README.md.
-      - REGION=it
-      # No automatic update at start: a restart never re-downloads the index. The index is renewed
-      # on purpose every few months (README.md, "Aggiornare l'indice"), as a scheduled operation.
+      # Italy has no ready index (db mode): jsonl builds the index inside the container from the
+      # OpenStreetMap dump, once, when the data volume is empty.
+      - IMPORT_MODE=jsonl
+      - REGION=italy
+      - LANGUAGES=it
+      # Rebuild only on purpose: FORCE_UPDATE=TRUE with install.sh --reindex (README.md, "Aggiornare
+      # l'indice"). UPDATE_STRATEGY applies only to db mode; DISABLED is kept so a later switch to
+      # db mode still never updates at start.
       - UPDATE_STRATEGY=DISABLED
       - FORCE_UPDATE=${PHOTON_FORCE_UPDATE:-FALSE}
-      # Java heap: the server has little memory; raise it only if Photon stops with OutOfMemoryError.
-      - JAVA_PARAMS=-Xmx${PHOTON_HEAP:-768m}
+      # Java heap: starts at 256 MB, at most 1 GB; it stays below mem_limit.
+      - JAVA_PARAMS=-Xms256m -Xmx1g
+      - LOG_LEVEL=INFO
     volumes:
       - shared_photon_data:/photon/data
     networks:
       - app_net
-    restart: unless-stopped
-    mem_limit: ${PHOTON_MEM_LIMIT:-1g}
+    # Limits so that the import cannot fill the server: above them only Photon is stopped, not
+    # PostgreSQL or the sites. No swap beyond the limit; lower CPU priority than the sites.
+    mem_limit: 1.5g
+    memswap_limit: 1.5g
+    cpu_shares: 256
     logging:
       driver: json-file
       options:
