@@ -50,6 +50,42 @@ function segments(line) {
 }
 
 /**
+ * Like segments(), but a separator inside quotes is part of an argument: grep -E '^###|^## ' file
+ * is one command, not "grep -E '^###" and "^## ' file" (B-10).
+ */
+function segmentsOutsideQuotes(line) {
+  const out = [];
+  let current = '';
+  let quote = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      else if (c === '\\' && quote === '"') {
+        current += c + (line[i + 1] || '');
+        i++;
+        continue;
+      }
+      current += c;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      current += c;
+    } else if ((c === '|' || c === '&') && line[i + 1] === c) {
+      out.push(current);
+      current = '';
+      i++;
+    } else if (c === '|' || c === ';' || c === '\n') {
+      out.push(current);
+      current = '';
+    } else {
+      current += c;
+    }
+  }
+  out.push(current);
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+
+/**
  * Split out command substitutions: returns the command with every $(...) and `...` replaced by a
  * placeholder, plus the inner commands (nested ones included), so each can be checked on its own.
  */
@@ -151,7 +187,7 @@ if (READ_ONLY_AGENTS.test(agent)) {
   // Command substitutions are fine when what they run is itself a reading command
   // (git diff $(git merge-base main HEAD)): every inner command goes through the same checks.
   const { outer, inner } = substitutions(command);
-  for (const segment of [outer, ...inner].flatMap(segments)) {
+  for (const segment of [outer, ...inner].flatMap(segmentsOutsideQuotes)) {
     const words = segment.replace(/^\s*(?:[A-Za-z_]\w*=\S*\s+)*/, '').split(/\s+/);
     const name = (words[0] || '').toLowerCase().replace(/^.*[\\/]/, '').replace(/^["']|["']$/g, '');
     if (writesFile(segment)) refuse('no output redirection to files');
@@ -165,7 +201,8 @@ if (READ_ONLY_AGENTS.test(agent)) {
     if (name === 'find' && /\s-(exec|execdir|delete|ok|fprint|fls)\b/.test(segment)) refuse('find without -exec or -delete');
     if (!READ_COMMANDS.has(name)) refuse(`"${words[0]}" is not in the list of reading commands`);
   }
-  process.exit(0);
+  // No exit here: a reading command still goes through the checks below, the real .env first
+  // (cat django/.env is a reading command too, and it used to pass for the read-only agents).
 }
 
 /**
@@ -231,8 +268,20 @@ function withoutCommitMessages(cmd) {
 
 // --- 2. Protected files -------------------------------------------------------------------
 // The real .env holds secrets: no command reads or writes it (.env.example is fine).
-if (/(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/.test(withoutCommitMessages(text))) {
-  feedback('Blocked: the command touches a real .env file, which holds secrets and only the user reads or edits. Use .env.example, or ask the user for the value you need (G06).');
+const REAL_ENV = /(^|[\s'"=/\\(])\.env(\.(?!example\b)[\w.-]+)?(?=$|[\s'";|&)<>])/;
+// Whether a .env exists says nothing of its content (B-8: does this worktree have its own .env?):
+// test -e/-f/-s, [ -f ... ], [[ -f ... ]], PowerShell Test-Path and ls (names, sizes and dates only).
+const EXISTENCE_CHECK = /^(?:(?:if|elif|while|!)\s+)*(?:test\s+-[efs]\s+\S+|\[\[?\s+(?:!\s+)?-[efs]\s+\S+\s+\]\]?|test-path\s+(?:-path\s+|-literalpath\s+)?\S+|ls(?:\s+-[a-zA-Z]+)*(?:\s+[^\s<>]+)+)$/i;
+function onlyChecksEnvExists(cmd) {
+  const { outer, inner } = substitutions(cmd);
+  const touching = [outer, ...inner].flatMap(segmentsOutsideQuotes).filter((s) => REAL_ENV.test(s));
+  // No pipe at all: ls django/.env | xargs cat would read it.
+  const unquoted = cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""');
+  if (/(^|[^|])\|(?!\|)/.test(unquoted)) return false;
+  return touching.length > 0 && !inner.some((s) => REAL_ENV.test(s)) && touching.every((s) => EXISTENCE_CHECK.test(s) && !writesFile(s));
+}
+if (REAL_ENV.test(withoutCommitMessages(text)) && !onlyChecksEnvExists(text)) {
+  feedback('Blocked: the command touches a real .env file, which holds secrets and only the user reads or edits. Use .env.example, or ask the user for the value you need (G06). Only whether it exists can be checked: test -e <dir>/.env (Linux), Test-Path <dir>\\.env (Windows).');
 }
 
 // A recursive search reads the .env without naming it: grep -rn "X" . prints .env lines too
