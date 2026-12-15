@@ -3,6 +3,7 @@
 ## Non ancora pubblicato
 
 - **K10**: la riga sotto la tabella delle versioni dei pacchetti dice cosa c'è oggi: fmc-django 0.5.0 ha `FilterMapMixin`, `ilike`, `HH:MM` e `log_codes`; @fmc/ui 0.5.0 nessuna funzione dell'elenco; le righe «dopo la 0.5.0» e «con bartolomeo» non sono ancora pubblicate. Prima diceva che fmc-django 0.4.0 non aveva nessuna funzione, in contrasto con la tabella (collaudo di fmcinfo).
+- **Photon condiviso** (Q45): `templates/services/photon/compose.yml` allineato a `shared-photon` del server attuale: `IMPORT_MODE=jsonl`, `REGION=italy`, `LANGUAGES=it`, heap `-Xms256m -Xmx1g`, `mem_limit` e `memswap_limit` 1,5 GB, `cpu_shares: 256`, log a rotazione. Restano la versione fissata (2.4.0, non `latest`) e `UPDATE_STRATEGY=DISABLED`, che però vale solo per la modalità `db`: in `jsonl` l'indice si costruisce con il volume vuoto o con `FORCE_UPDATE=TRUE`. Per questo `install.sh --reindex`, quando Photon risponde, ricrea il container con `FORCE_UPDATE=FALSE`: prima il container restava con `TRUE` e ogni riavvio, anche del server, ricostruiva l'indice. Memoria e disco del server nuovo restano da decidere; tolte le misure da fare sul server attuale.
 
 ## 0.15.0 (2026-12-14)
 

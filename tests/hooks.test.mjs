@@ -1666,6 +1666,45 @@ test('fmc-check --postgres repeats the Django tests on a throwaway PostgreSQL an
   assert.match(calls, /^stop abc123$/m);
 });
 
+// --- templates/services/photon/install.sh (P12) ------------------------------------------------
+
+/** Runs install.sh with a fake docker that logs every call with the FORCE_UPDATE it receives. */
+function runPhotonInstall(args, { answers = true } = {}) {
+  const home = mkdtempSync(path.join(tmpdir(), 'fmc-photon-'));
+  const bin = path.join(home, 'bin');
+  const log = path.join(home, 'docker.log');
+  write(bin, 'docker', [
+    '#!/bin/bash',
+    `echo "$* FORCE=\${PHOTON_FORCE_UPDATE:-unset}" >> "${log}"`,
+    `[ "$1" = run ] && exit ${answers ? 0 : 1}`,
+    '[ "$1" = inspect ] && echo rtuszik/photon-docker:2.4.0',
+    'exit 0',
+    '',
+  ].join('\n'));
+  spawnSync('chmod', ['+x', path.join(bin, 'docker')]);
+  const script = path.resolve(import.meta.dirname, '..', 'templates', 'services', 'photon', 'install.sh');
+  const res = spawnSync('bash', [script, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, PHOTON_WAIT_MINUTES: answers ? '1' : '0', PHOTON_POLL_SECONDS: '0' },
+  });
+  const ups = readFileSync(log, 'utf8').split('\n').filter((l) => / up -d/.test(l)).map((l) => l.replace(/^.* up -d/, 'up -d'));
+  return { res, ups };
+}
+
+test('photon install.sh --reindex builds once, then recreates the container with FORCE_UPDATE=FALSE (P12)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const reindex = runPhotonInstall(['--reindex']);
+  assert.equal(reindex.res.status, 0, reindex.res.stderr);
+  assert.deepEqual(reindex.ups, ['up -d --force-recreate FORCE=TRUE', 'up -d --force-recreate FORCE=FALSE']);
+  const plain = runPhotonInstall([]);
+  assert.equal(plain.res.status, 0, plain.res.stderr);
+  assert.deepEqual(plain.ups, ['up -d FORCE=unset']);
+  // Photon never answers: the container keeps FORCE_UPDATE=TRUE and the message says what to do.
+  const stuck = runPhotonInstall(['--reindex'], { answers: false });
+  assert.equal(stuck.res.status, 1);
+  assert.deepEqual(stuck.ups, ['up -d --force-recreate FORCE=TRUE']);
+  assert.match(stuck.res.stderr, /run install\.sh again \(without --reindex\)/);
+});
+
 // --- templates/server/update-site.sh (P05, P09-P11) --------------------------------------------
 
 /** A fake server: sites folder, fake docker and curl on the PATH, every docker call logged. */
