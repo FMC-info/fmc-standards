@@ -1,5 +1,9 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **K10**: la riga sotto la tabella delle versioni dei pacchetti dice cosa c'è oggi: fmc-django 0.5.0 ha `FilterMapMixin`, `ilike`, `HH:MM` e `log_codes`; @fmc/ui 0.5.0 nessuna funzione dell'elenco; le righe «dopo la 0.5.0» e «con bartolomeo» non sono ancora pubblicate. Prima diceva che fmc-django 0.4.0 non aveva nessuna funzione, in contrasto con la tabella (collaudo di fmcinfo).
+
 ## 0.15.0 (2026-12-14)
 
 - **L12, errori 4xx degli anonimi**: in lettura (`GET`, `HEAD`, `OPTIONS`) ogni `4xx` va solo nella console, non solo `401`, `403`, `404` e `429` (con i filtri a `400` di D41 e il `406` sul formato un anonimo scriveva una riga di log a ogni richiesta su un elenco pubblico). In scrittura un `4xx` resta nel database solo se la vista ha un limite di richieste suo, letto dal codice (senza limite globale basta `throttle_classes` non vuoto; con un limite globale conta solo quello dichiarato nella vista): restano tracciati i tentativi falliti su login, recupero password, doppia chiave e contatti; gli altri (per esempio un `405` su `/api/health/`) vanno in console, e i `4xx` dei report CSP sempre in console. Il tetto di righe per IP al giorno viene dal limite più alto fra le viste anonime in scrittura che tengono il `4xx` nel log (i report CSP esclusi) e si scrive in Scelte e deroghe di `PROGETTO.md`. In console il traceback completo di un ricevente di segnale fallito, nel database solo il tipo di errore. Lo applicherà il gestore comune di fmc-django, versione dopo la 0.5.0 (K10).
