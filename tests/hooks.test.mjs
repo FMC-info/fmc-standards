@@ -206,6 +206,36 @@ test('shell-guard keeps read-only agents to reading commands', () => {
   assert.equal(shell(root, 'python manage.py migrate', { agent_type: 'fmc:backend' }).status, 0);
 });
 
+test('shell-guard: a read-only agent never reads the real .env, and a | inside quotes is not a pipe (G06, B-10)', () => {
+  const root = makeProject({ 'django/.env.example': 'X=1\n', 'docs/a.md': '### x\n' });
+  write(root, 'django/.env', 'SECRET_KEY=real\n');
+  for (const agent of ['fmc:explorer', 'fmc:auditor', 'fmc:reviewer']) {
+    const who = { agent_type: agent, agent_id: 'a1' };
+    // Reading commands, but of the real .env: blocked like for everyone (they used to pass).
+    for (const command of ['cat django/.env', 'grep SECRET django/.env', 'grep -rn SECRET django']) {
+      assert.equal(shell(root, command, who).status, 2, `${agent}: ${command}`);
+    }
+    // A pattern with | inside quotes is one grep, not a second command.
+    for (const command of [`grep -nE '^###|^## ' docs/a.md`, 'grep -E "a|b" docs/a.md', 'grep -n "^###" docs/a.md | head -5']) {
+      assert.equal(shell(root, command, who).status, 0, `${agent}: ${command}`);
+    }
+    assert.equal(shell(root, `grep -E 'a' docs/a.md | rm -rf docs`, who).status, 2);
+  }
+});
+
+test('shell-guard lets a command check whether a .env exists, never read it (G06, B-8)', () => {
+  const root = makeProject();
+  write(root, 'django/.env', 'SECRET_KEY=real\n');
+  for (const command of ['ls django/.env', 'ls -la django/.env', 'test -e django/.env && echo yes', 'test -f django/.env || echo missing', '[ -f django/.env ] && echo y', 'if [ -f django/.env ]; then echo y; fi', '[[ -f django/.env ]] && echo y', 'Test-Path django\\.env']) {
+    assert.equal(shell(root, command).status, 0, command);
+  }
+  for (const command of ['ls django/.env; cat django/.env', '[ -f django/.env ] && source django/.env', 'ls django/.env | xargs cat', 'ls django/.env | head', 'test -e django/.env > out.txt', 'test -e $(cat django/.env)', 'f=django/.env; cat $f', 'stat django/.env']) {
+    const res = shell(root, command);
+    assert.equal(res.status, 2, command);
+    assert.match(res.stderr, /Only whether it exists can be checked/);
+  }
+});
+
 test('fmc:executor stops before any push; the coordinator pushes the std/ branch (C12, Q26)', () => {
   const root = makeProject({ 'HANDOFF.md': '# Handoff\n', 'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n' });
   const executor = { agent_type: 'fmc:executor', agent_id: 'e1' };
