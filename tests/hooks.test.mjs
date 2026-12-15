@@ -2025,3 +2025,132 @@ test('shell-guard applies Q24 and Q26 only to the main of the project repository
     assert.match(res.stderr, /standardization is still in progress/);
   }
 });
+
+// --- scripts/run-rule-tests.py and the rule tests of templates/tests/ (B-1, B-2, B-3) ----------
+
+/** A Python with Django, DRF and python-decouple (the CI installs them), or '' to skip. */
+const djangoPython = (() => {
+  // FMC_TEST_PYTHON: a virtualenv's python, to run these tests locally.
+  for (const python of [process.env.FMC_TEST_PYTHON, ...(isWindows ? ['python', 'py'] : ['python3', 'python'])].filter(Boolean)) {
+    const res = spawnSync(python, ['-c', 'import django, rest_framework, decouple'], { encoding: 'utf8' });
+    if (res.status === 0) return python;
+  }
+  return '';
+})();
+
+/**
+ * A small Django project as bartolomeo was before its standardization: everything for the staff
+ * (no IsClient, no PublicReadOnly), a password in a plain CharField, a document named from the
+ * client's data, no config/settings/test.py and a SECRET_KEY without a default.
+ */
+function miniDjango({ secrets = 'plain', clientArea = false } = {}) {
+  const field = secrets === 'plain' ? 'models.CharField(max_length=100, blank=True)' : 'EncryptedTextField(blank=True)';
+  return makeProject({
+    'django/manage.py': [
+      'import os, sys',
+      'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")',
+      'from django.core.management import execute_from_command_line',
+      'execute_from_command_line(sys.argv)',
+      '',
+    ].join('\n'),
+    'django/config/__init__.py': '',
+    'django/config/settings/__init__.py': '',
+    'django/config/settings/base.py': [
+      'from decouple import config',
+      'SECRET_KEY = config("SECRET_KEY")',
+      'INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.auth", "rest_framework", "common", "apps.shop"]',
+      'ROOT_URLCONF = "config.urls"',
+      'DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"',
+      'USE_TZ = True',
+      '',
+    ].join('\n'),
+    'django/config/urls.py': [
+      'from django.urls import path',
+      'from apps.shop.views import ShopView',
+      'urlpatterns = [path("api/shop/", ShopView.as_view())]',
+      '',
+    ].join('\n'),
+    'django/common/__init__.py': '',
+    'django/common/fields.py': 'from django.db import models\n\n\nclass EncryptedTextField(models.TextField):\n    pass\n',
+    'django/common/permissions.py': [
+      'from rest_framework.permissions import BasePermission',
+      '',
+      '',
+      'class IsStaff(BasePermission):',
+      '    def has_permission(self, request, view):',
+      '        return bool(request.user and (request.user.is_staff or request.user.is_superuser))',
+      ...(clientArea
+        ? ['', '', 'class IsClient(BasePermission):', '    def has_permission(self, request, view):', '        return bool(request.user and request.user.is_authenticated)']
+        : []),
+      '',
+    ].join('\n'),
+    'django/apps/__init__.py': '',
+    'django/apps/shop/__init__.py': '',
+    'django/apps/shop/models.py': [
+      'from django.db import models',
+      '',
+      'from common.fields import EncryptedTextField  # noqa: F401',
+      '',
+      '',
+      'def customer_file_name(instance, filename):',
+      '    return f"docs/{instance.customer}.pdf"',
+      '',
+      '',
+      'class Supplier(models.Model):',
+      '    customer = models.CharField(max_length=100)',
+      `    ftp_password = ${field}`,
+      '    contract = models.FileField(upload_to=customer_file_name, blank=True)',
+      '',
+    ].join('\n'),
+    'django/apps/shop/views.py': [
+      'from rest_framework.views import APIView',
+      '',
+      'from common.permissions import IsStaff',
+      '',
+      '',
+      'class ShopView(APIView):',
+      '    permission_classes = [IsStaff]',
+      '',
+    ].join('\n'),
+  });
+}
+
+function ruleTests(root, args) {
+  return spawnSync(djangoPython, [path.join(scripts, 'run-rule-tests.py'), path.join(root, 'django'), ...args], { encoding: 'utf8' });
+}
+
+test('run-rule-tests runs the rule tests on a project without test settings and without .env (B-2)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
+  const root = miniDjango();
+  const res = ruleTests(root, ['--only', 'test_permissions', 'test_client_viewsets', 'test_permission_classes', 'test_secret_fields', 'test_personal_files']);
+  assert.match(res.stdout, /settings: throwaway settings on config\.settings\.base/, res.stdout + res.stderr);
+  // The project is untouched: no settings file, no test copied.
+  assert.ok(!existsSync(path.join(root, 'django', 'config', 'settings', 'test.py')));
+  assert.ok(!existsSync(path.join(root, 'django', 'common', 'tests')));
+  assert.match(res.stdout, /^PASS test_permissions\.py/m);
+  // B-1: no IsClient: a clear failure that names the flag, not an ImportError at load time.
+  assert.match(res.stdout, /^FAIL test_client_viewsets\.py: .*NO_CLIENT_AREA = True/m);
+  assert.match(res.stdout, /^FAIL test_permission_classes\.py: .*(NO_CLIENT_AREA|NO_PUBLIC_PAGES) = True/m);
+  // B-3: the password in clear text and the document named from the client's data are found.
+  assert.match(res.stdout, /^FAIL test_secret_fields\.py: Secrets stored in clear text .*shop\.Supplier\.ftp_password/m);
+  assert.match(res.stdout, /^FAIL test_personal_files\.py: .*shop\.Supplier\.contract: no RandomName/m);
+  assert.equal(res.status, 1);
+});
+
+test('rule tests skip with the reason when the project declares it has no client area (B-1)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
+  // The copy in the project carries the flag: here a copy of the plugin's test with the flag set.
+  const root = miniDjango({ secrets: 'encrypted' });
+  const templates = path.resolve(import.meta.dirname, '..', 'templates', 'tests');
+  write(root, 'django/common/tests/__init__.py', '');
+  for (const name of ['test_client_viewsets.py', 'test_permission_classes.py']) {
+    const text = readFileSync(path.join(templates, name), 'utf8').replace('NO_CLIENT_AREA = False', 'NO_CLIENT_AREA = True').replace('NO_PUBLIC_PAGES = False', 'NO_PUBLIC_PAGES = True');
+    write(root, `django/common/tests/${name}`, text);
+  }
+  write(root, 'django/config/settings/test.py', 'import os\nos.environ.setdefault("SECRET_KEY", "x" * 50)\nfrom .base import *  # noqa\nDATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}\n');
+  const res = spawnSync(djangoPython, ['manage.py', 'test', 'common.tests', '--settings=config.settings.test', '-v', '2'], { cwd: path.join(root, 'django'), encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stderr, /skipped 'no client area in this project \(NO_CLIENT_AREA = True/);
+  assert.match(res.stderr, /test_only_staff_and_superuser_pass .*ok/);
+  // With the secret encrypted, test_secret_fields passes on the same project.
+  const secrets = ruleTests(root, ['--only', 'test_secret_fields']);
+  assert.match(secrets.stdout, /^PASS test_secret_fields\.py/m, secrets.stdout);
+});
