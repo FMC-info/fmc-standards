@@ -26,6 +26,7 @@ Una domanda nuova che **non** cambia il risultato la decidi con la proposta più
 Ti fermi, senza passare ad altre fasi, per:
 - un test che resta rosso dopo 3 tentativi;
 - una migrazione distruttiva;
+- la correzione D29 di una migrazione committata (import di codice del progetto sostituito da una copia identica della funzione): non la fai tu, perché il controllo chiede la conferma dell'utente; la fa il coordinatore, nella sessione principale;
 - una domanda nuova che cambia il risultato (un dato mostrato, un comportamento, un nome visibile);
 - una deroga nuova in `PROGETTO.md` o una regola nuova in `skipRules`.
 
