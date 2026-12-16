@@ -33,6 +33,7 @@ Nessun file del progetto cambia in questo passo, salvo il rapporto.
   - lacune per area, con la regola violata;
   - cosa va nei pacchetti condivisi (`fmc-django`, `@fmc/ui`) e cosa resta nel progetto (K03, K06);
   - **rischi**: sui dati (migrazioni, dati da convertire, vincoli nuovi su dati esistenti), sugli URL (pagine e API che cambiano indirizzo, redirect da fare, G01), sulla grafica (pagine da rifare, differenze visibili).
+  - **migrazioni committate che importano codice del progetto** (gli avvisi D29 di check-rules): una riga per migrazione, con la funzione importata, il modulo da cui viene e se il piano rinomina o sposta quell'app. Anche se oggi girano, si rompono appena il codice si sposta.
 
 ## 3. Questionario unico
 - Nella sezione **Domande** di `docs/standardizzazione.md` raccogli **tutte** le domande aperte, numerate `DOM-1`, `DOM-2`… (mai `D1`, `D2`: si confondono con le regole D di `django.md`), ognuna con la tua proposta: scelte di grafica e di dati, deroghe da scrivere in `PROGETTO.md` (anche quelle nate dai vecchi `CLAUDE.md`), regole da mettere in `skipRules` fino alla fase che le corregge, servizi aggiuntivi (P12), tipo di login (AU08).
@@ -41,6 +42,7 @@ Nessun file del progetto cambia in questo passo, salvo il rapporto.
 ## 4. Piano a macro-parti
 - Raggruppa le fasi in **4-5 macro-parti**, una per ramo in fila `std/N-<area>` (Q26), per esempio `std/1-sicurezza-configurazione`, `std/2-backend`, `std/3-frontend-grafica`, `std/4-qualita-ci`, `std/5-produzione`. Ogni macro-parte elenca le sue fasi, le prove a mano previste e i rischi del passo 2 che la riguardano.
 - La **prima fase della prima macro-parte** è sempre la preparazione (dettaglio qui sotto).
+- **Migrazioni che importano codice del progetto** (elenco del passo 2): la loro correzione è un passo standard del piano, nella macro-parte del backend e comunque **prima** della fase che rinomina o sposta l'app da cui importano. È l'unica modifica che D29 ammette su una migrazione committata: con Edit, l'import sostituito da una copia identica della funzione importata più un commento, nient'altro (né `Migration`, né `dependencies`, né `operations`). Il controllo verifica la copia e chiede la conferma dell'utente mostrando il diff, quindi la fai **tu, coordinatore**, nella sessione principale e non un esecutore: l'esecutore si ferma prima di quel passo, tu fai le modifiche (una migrazione alla volta), poi avvii un esecutore nuovo che riprende. Dopo: database da zero su SQLite (la suite di test) e su PostgreSQL (job `backend-postgres` della CI o PostgreSQL temporaneo, P08), una riga D29 in Scelte e deroghe di `PROGETTO.md` per migrazione, e un commit a sé.
 - Piano e risposte al questionario si approvano **insieme**. Dopo l'approvazione: scrivi le risposte e il piano in `docs/standardizzazione.md`, dai al ramo di lavoro del passo 1 il nome della prima macro-parte (`git branch -m std/1-preparazione <nome>`) e fai il primo commit (rapporto e piano, con la copia delle regole già fatta).
 
 ### Preparazione (prima fase della prima macro-parte)
@@ -70,7 +72,7 @@ File del progetto, partendo dai modelli in `${CLAUDE_PLUGIN_ROOT}/templates/`:
 ## 5. Ogni macro-parte in un esecutore (C12)
 Da qui fai solo il **coordinatore**: non leggi il codice e non scrivi file del progetto, salvo `docs/standardizzazione.md` per le risposte dell'utente.
 - Avvia un `fmc:executor` **nuovo** per la macro-parte, con il nome del ramo e della macro-parte (per la prima: «comincia dalla preparazione»). Parte da `HANDOFF.md` e `docs/standardizzazione.md`, non dalla conversazione, quindi non si trascina compattazioni. Esegue le fasi in modo autonomo (Q08): un commit per fase con i test verdi e `HANDOFF.md` aggiornato; avvia lui `fmc:backend`, `fmc:frontend`, `fmc:tester`, `fmc:reviewer`, con impegno `high` nelle fasi a rischio (T13).
-- **Fermate**: l'esecutore si ferma per un test rosso dopo 3 tentativi, una migrazione distruttiva, una domanda nuova che cambia il risultato, una deroga o una regola in `skipRules` nuove; scrive il punto in `HANDOFF.md` e lo restituisce. Tu fai la domanda all'utente, scrivi la risposta in `docs/standardizzazione.md` e avvii un esecutore nuovo che riprende da lì.
+- **Fermate**: l'esecutore si ferma per un test rosso dopo 3 tentativi, una migrazione distruttiva, la correzione D29 di una migrazione committata (la fai tu, passo 4), una domanda nuova che cambia il risultato, una deroga o una regola in `skipRules` nuove; scrive il punto in `HANDOFF.md` e lo restituisce. Tu fai la domanda all'utente, scrivi la risposta in `docs/standardizzazione.md` e avvii un esecutore nuovo che riprende da lì.
 - Mentre l'esecutore lavora, se le impostazioni dei permessi di Claude Code chiedono conferma per un suo comando, la richiesta arriva all'utente nella conversazione principale, con il nome dell'agente. L'esecutore non fa push: il ramo lo invia il coordinatore dopo l'approvazione (passo 6).
 
 ## 6. Fine di ogni macro-parte

@@ -1857,6 +1857,99 @@ test('session-start warns when the project rules are older than the plugin', () 
   assert.match(result.stdout, /fmc:aggiorna-standard/);
 });
 
+test('check-rules flags migrations that import project code: error when new, warning when committed (D29)', () => {
+  const committedImport = [
+    'from django.db import migrations',
+    '',
+    'from apps.storico.models import split_invoice_number',
+    '',
+    '',
+    'def forwards(apps, schema_editor):',
+    '    pass',
+    '',
+    '',
+    'class Migration(migrations.Migration):',
+    '    operations = [migrations.RunPython(forwards)]',
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'django/apps/storico/models.py': 'def split_invoice_number(code):\n    return code\n',
+    'django/config/__init__.py': '',
+    'django/common/validators.py': 'def validate_code(value):\n    return value\n',
+    'django/apps/storico/migrations/0003_split.py': committedImport,
+  });
+  // New: an import inside a function, a relative import, and a module used inside a function.
+  write(root, 'django/apps/storico/migrations/0004_horizon.py', [
+    'from decimal import Decimal',
+    '',
+    'from django.db import migrations',
+    '',
+    '',
+    'def forwards(apps, schema_editor):',
+    '    from config.utils import availability_horizon',
+    '',
+    '    return availability_horizon(Decimal(1))',
+    '',
+    '',
+    'class Migration(migrations.Migration):',
+    '    operations = [migrations.RunPython(forwards)]',
+    '',
+  ].join('\n'));
+  write(root, 'django/apps/storico/migrations/0005_relative.py', 'from django.db import migrations\n\nfrom ..models import split_invoice_number\n\n\nclass Migration(migrations.Migration):\n    operations = []\n');
+  write(root, 'django/apps/storico/migrations/0006_module_in_function.py', [
+    'import apps.storico.models',
+    'from django.db import migrations',
+    '',
+    '',
+    'def forwards(apps, schema_editor):',
+    '    apps.storico.models.split_invoice_number("2024/1")',
+    '',
+    '',
+    'class Migration(migrations.Migration):',
+    '    operations = [migrations.RunPython(forwards)]',
+    '',
+  ].join('\n'));
+  // Allowed: what makemigrations writes for validators and upload_to, the standard library,
+  // dependencies, get_model, and a function copied into the migration.
+  write(root, 'django/apps/storico/migrations/0007_fine.py', [
+    'import re',
+    '',
+    'import common.validators',
+    'from django.conf import settings',
+    'from django.db import migrations, models',
+    'from fmc_django.common.fields import encryption_available',
+    '',
+    '',
+    '# Copied from apps.storico.models (D29).',
+    'def split_invoice_number(code):',
+    '    return re.split("/", code)',
+    '',
+    '',
+    'def forwards(apps, schema_editor):',
+    '    Invoice = apps.get_model("storico", "Invoice")',
+    '    for invoice in Invoice.objects.all():',
+    '        split_invoice_number(invoice.code)',
+    '',
+    '',
+    'class Migration(migrations.Migration):',
+    '    operations = [',
+    '        migrations.AlterField(model_name="invoice", name="code", field=models.CharField(max_length=9, validators=[common.validators.validate_code])),',
+    '        migrations.RunPython(forwards),',
+    '    ]',
+    '',
+  ].join('\n'));
+  const { report } = checkRules(root, ['--all']);
+  const d29 = report.findings.filter((f) => f.rule === 'D29').map((f) => `${f.file.replace(/^.*migrations\//, '')}:${f.line}:${f.level}`).sort();
+  assert.deepEqual(d29, [
+    '0003_split.py:3:warning',
+    '0004_horizon.py:7:error',
+    '0005_relative.py:3:error',
+    '0006_module_in_function.py:1:error',
+  ]);
+  const committed = report.findings.find((f) => f.rule === 'D29' && f.level === 'warning');
+  assert.match(committed.message, /identical copy of the function/);
+});
+
 test('check-rules flags new NOT NULL columns without a database default, only in new migrations (P11)', () => {
   const migration = [
     'from django.db import migrations, models',
