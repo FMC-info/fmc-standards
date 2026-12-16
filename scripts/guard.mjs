@@ -2,7 +2,8 @@
 // so they do not depend on Claude remembering the rules.
 
 import path from 'node:path';
-import { feedback, fmcPackageOf, mayChangePackages, projectDir, readPayload, run, toPosix } from './lib.mjs';
+import { ask, feedback, fmcPackageOf, mayChangePackages, projectDir, readPayload, run, toPosix } from './lib.mjs';
+import { checkImportCopy } from './migration-copy.mjs';
 import { findSecret, SECRET_PATTERNS, TEST_FILE } from './secrets.mjs';
 
 const payload = readPayload();
@@ -25,10 +26,18 @@ if (/(^|\/)\.claude\/standards\//.test(file)) {
 
 // 3. Committed migrations are never edited by hand (D29). A migration that is not
 //    committed yet (e.g. a new data migration created with --empty) can be edited.
+//    One exception, confirmed by the user: an import of project code replaced with an identical
+//    copy of the imported function, nothing else changed (an app renamed or moved).
+//    Checked after the secrets below, so a secret is blocked even in that case.
+let migrationCopy = null;
 if (/\/migrations\/\d{4}_[^/]+\.py$/.test(file)) {
   const tracked = run('git', ['ls-files', '--error-unmatch', file], { cwd: root });
   if (tracked.ok) {
-    feedback('Blocked: this migration is already committed and must not be edited by hand. Create a new migration with makemigrations instead.');
+    const verdict = checkImportCopy(root, file, input);
+    if (!verdict.ok) {
+      feedback(`Blocked: this migration is already committed and must not be edited by hand (D29). Create a new migration with makemigrations instead. The only exception is replacing an import of project code with an identical copy of the imported function, plus a comment, with nothing else changed; this change does not qualify: ${verdict.why}.`);
+    }
+    migrationCopy = verdict.copies;
   }
 }
 
@@ -47,6 +56,11 @@ for (const text of texts) {
   if (label) {
     feedback(`Blocked: the change contains what looks like a ${label}. Secrets go only in .env and are read through config/settings/ (rule G06). Fake credentials for tests belong in tests/, testing.py, factories.py or fixtures/.`);
   }
+}
+
+if (migrationCopy) {
+  const list = migrationCopy.map((c) => `${c.name}() from ${c.module}, identical to ${c.where}`).join('; ');
+  ask(`D29 exception: this committed migration only replaces an import of project code with an identical copy of the function (${list}); Migration, dependencies and operations are unchanged. Confirm with the user, showing the diff. Afterwards: build the database from scratch on SQLite and on PostgreSQL (the test suite, and the backend-postgres CI job or a temporary PostgreSQL, P08), and add a D29 row to Scelte e deroghe in PROGETTO.md with the migration and the reason.`);
 }
 
 process.exit(0);

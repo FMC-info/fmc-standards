@@ -1,5 +1,9 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **Eccezione stretta a D29** per le app rinominate o spostate: in una migrazione committata che importa codice del progetto si può sostituire quell'import con una copia identica della funzione importata, più un commento (e gli import della libreria standard o di Django che la copia usa). `guard.mjs` confronta la copia con la versione committata della funzione (`HEAD`, o l'ultimo commit che aveva il file), controlla che classe `Migration`, `dependencies`, `operations`, il resto del codice e i commenti esistenti siano uguali e, invece di bloccare, chiede la conferma dell'utente con il diff; ogni altra modifica resta bloccata, con il motivo. Dalla shell resta sempre bloccata. Dopo la modifica: database da zero su SQLite e su PostgreSQL e una riga D29 in Scelte e deroghe di `PROGETTO.md`.
+
 ## 0.18.0 (2026-12-16)
 
 Seconda parte degli strumenti nati in website_pharmastaff.
