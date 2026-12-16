@@ -74,12 +74,12 @@ Scrivi `/fmc:task` seguito da cosa vuoi, in italiano:
 ```
 
 Claude:
-1. cerca il codice coinvolto (agente explorer, su Haiku);
+1. cerca il codice coinvolto (agente explorer, su Haiku), se la richiesta non dice già dove; le cose che non trova le fa confermare all'auditor;
 2. se il lavoro è grande, prepara un piano a fasi (architect, su Opus) e te lo fa approvare;
-3. scrive il codice (backend e frontend, su Sonnet), anche in parallelo;
+3. scrive il codice (backend e frontend, su Sonnet), anche in parallelo; le migrazioni con conversione di dati le scrive e le prova avanti e indietro su PostgreSQL il migrator (su Opus);
 4. lancia test e lint (tester) e, se il lavoro è invasivo, una revisione indipendente (reviewer);
 5. ti mostra il diff con una spiegazione del codice nuovo e aspetta il tuo ok;
-6. fa il commit e il push.
+6. fa il commit e il push (durante una standardizzazione solo il commit: il push del ramo arriva a fine macro-parte).
 
 Tu intervieni solo per approvare il piano (se c'è) e il diff.
 
@@ -102,7 +102,7 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
 
-Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff". Per guardare le pagine nel browser c'è `fmc:ui-check`: apre le pagine toccate a 390 e 1280 px con l'utente giusto e riporta scorrimento orizzontale, errori in console e chiamate fallite. Usa Playwright di `.mcp.json` e i comandi della sezione «Avvio in sviluppo» di `PROGETTO.md`. `/fmc:task` lo lancia quando una fase cambia un comportamento o i permessi; per i cambi solo di stile bastano le schermate di `scripts/visual-check.mjs`, senza agente.
+Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff". Quanto lavorano gli agenti lo dice `node <plugin>/scripts/agents-report.mjs` dalla radice del progetto (uguale su Windows e su Linux): per ogni agente quante volte è partito, fallimenti, riprese per una correzione, tempo medio e strumenti usati, dal registro `.claude/agents-log.jsonl` (fuori da Git). Per guardare le pagine nel browser c'è `fmc:ui-check`: apre le pagine toccate a 390 e 1280 px con l'utente giusto e riporta scorrimento orizzontale, errori in console e chiamate fallite. Usa Playwright di `.mcp.json` e i comandi della sezione «Avvio in sviluppo» di `PROGETTO.md`. `/fmc:task` lo lancia quando una fase cambia un comportamento o i permessi; per i cambi solo di stile bastano le schermate di `scripts/visual-check.mjs`, senza agente.
 
 **Invarianti di dominio e decisioni.** Le regole di prodotto di un progetto (chi vede cosa, cosa non succede mai da solo) stanno nella sezione «Invarianti di dominio» di `PROGETTO.md`, ognuna con il suo test di guardia; il perché sta in `docs/decisioni.md`, il registro delle decisioni (una voce superata si segna, non si cancella). L'agente `fmc:domain-reviewer` le rilegge sul diff: lo lanciano da soli `/fmc:task` e `/fmc:verifica` quando il diff tocca i file di un'invariante.
 

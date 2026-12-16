@@ -16,6 +16,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { postgresEnv, startTempPostgres, stopTempPostgres } from './postgres-temp.mjs';
 import { djangoTestRun, findPython, flushStdout, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, run, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -77,35 +78,9 @@ function npmAuditOutcome(res) {
 }
 
 // --- X23: Django tests on a throwaway PostgreSQL ------------------------------------------------
-const PG = { user: 'fmc', password: 'fmc-check-not-a-real-password', db: 'fmc' };
 let postgres = null; // { id } of the running container, or { skip: reason }
-
-function postgresVersion() {
-  const file = path.join(root, 'PROGETTO.md');
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  return text.match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || '17';
-}
-
-/** Start the container and wait until it accepts TCP connections (the image restarts once after init). */
-function startPostgres() {
-  if (!existsSync(path.join(django, 'config', 'settings', 'test.py'))) return { skip: 'no config/settings/test.py: the test settings choose PostgreSQL from DB_ENGINE (D55)' };
-  const image = `postgres:${postgresVersion()}`;
-  const started = run('docker', ['run', '-d', '--rm', '-e', `POSTGRES_USER=${PG.user}`, '-e', `POSTGRES_PASSWORD=${PG.password}`, '-e', `POSTGRES_DB=${PG.db}`, '-p', '127.0.0.1::5432', image]);
-  if (started.missing) return { skip: 'docker not found' };
-  if (!started.ok) return { skip: `docker could not start ${image}: ${started.output.split(/\r?\n/).at(-1)}` };
-  const id = started.stdout.trim();
-  const port = run('docker', ['port', id, '5432/tcp']).stdout.trim().split(/\r?\n/)[0]?.split(':').pop();
-  for (let i = 0; i < 90; i++) {
-    if (run('docker', ['exec', id, 'psql', '-h', '127.0.0.1', '-U', PG.user, '-d', PG.db, '-c', 'select 1']).ok) return { id, image, port };
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
-  }
-  run('docker', ['stop', id]);
-  return { skip: `${image} did not accept connections within 90 seconds` };
-}
-
-function stopPostgres() {
-  if (postgres?.id) run('docker', ['stop', postgres.id]);
-}
+const startPostgres = () => startTempPostgres(root);
+const stopPostgres = () => stopTempPostgres(postgres);
 
 function postgresStep(python, testSettings, env) {
   if (!postgres) return [];
@@ -118,7 +93,7 @@ function postgresStep(python, testSettings, env) {
       cmd: python,
       args: ['manage.py', 'test', '--noinput', ...testSettings],
       // Read by config/settings/test.py only (D55): the real .env is never involved.
-      env: { ...env, DB_ENGINE: 'postgres', DB_NAME: PG.db, DB_USER: PG.user, DB_PASSWORD: PG.password, DB_HOST: '127.0.0.1', DB_PORT: postgres.port },
+      env: { ...env, ...postgresEnv(postgres) },
       summary: /Ran \d+ tests? in [\d.]+s/,
       result: /^(OK.*|FAILED.*)$/m,
       failWhen: [NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE],

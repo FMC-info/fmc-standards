@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.4 (non pubblicata)
+
+Punto 5 della lista del 16/12: agenti misurati, assenze verificate, un agente per le migrazioni.
+
+- **Registro degli agenti** (Q51): una riga per evento in `.claude/agents-log.jsonl` (fuori da Git, solo nei progetti standardizzati): avvio con modello e impegno, durata e strumenti usati (hook `PostToolUse` sullo strumento `Agent`), fallimenti (`PostToolUseFailure`), riprese con `SendMessage`, fine con la durata da `SubagentStart` e la prima riga dell'ultimo messaggio (`agents-tracker.mjs`). `agents-report.mjs` fa il riepilogo per agente. I token sono solo un'indicazione: Claude Code riporta l'ultima richiesta dell'agente, non il totale.
+- **`fmc:explorer` solo per «dove sta»** (T19): quello che non trova lo scrive come «non trovato» con le ricerche fatte, e l'assenza la conferma o la smentisce `fmc:auditor`.
+- **Nuovo agente `fmc:migrator`** (Opus, impegno alto, Q52): scrive e prova solo le migrazioni con conversione di dati (avanti e indietro su PostgreSQL, P11) e fa la correzione D29 delle migrazioni committate, che passa a lui dal coordinatore (Q53). Modelli, servizi e test restano a `fmc:backend` e `fmc:tester`.
+- **`migration-roundtrip.mjs <app> <migrazione>`**: PostgreSQL temporaneo della versione di produzione, migra tutto, torna alla migrazione prima, rimigra; esce con `3` se Docker non c'è, senza dire che la prova è passata. Il PostgreSQL temporaneo è in `postgres-temp.mjs`, lo stesso di `fmc-check --postgres`.
+- La CI del plugin installa `psycopg`, così la prova vera su PostgreSQL gira su Linux.
+
 ## 0.21.3 (non pubblicata)
 
 Punto 3 della lista del 16/12: due comandi nuovi, tutti e due script.
