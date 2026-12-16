@@ -16,7 +16,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { djangoTestRun, findPython, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, run, runAsync, tail, venvExecutable } from './lib.mjs';
+import { djangoTestRun, findPython, flushStdout, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, run, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : '';
@@ -256,4 +256,5 @@ if (json) {
   for (const r of failed) process.stdout.write(`\n--- ${r.name} ---\n${tail(r.details, 30)}\n`);
   process.stdout.write(`\nfmc-check: ${results.length - failed.length - results.filter((r) => r.status === 'SKIP').length} passed, ${failed.length} failed, ${results.filter((r) => r.status === 'SKIP').length} skipped\n`);
 }
+await flushStdout();
 process.exit(failed.length ? 1 : 0);

@@ -11,7 +11,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { run, toPosix } from './lib.mjs';
+import { flushStdout, run, toPosix } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : '');
@@ -193,6 +193,7 @@ const report = {
 
 if (json) {
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  await flushStdout();
   process.exit(0);
 }
 

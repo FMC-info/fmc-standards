@@ -243,6 +243,7 @@ function checkPython(file, text) {
   // change (D29): G01 on migrations only reports what nobody may fix (B-6).
   if (!/(^|\/)migrations\//.test(file)) checkItalianNames(file, code);
   checkPhaseComments(file, text, 'py');
+  checkMigrationImports(file, text);
   for (const m of text.matchAll(/fields\s*=\s*['"]__all__['"]/g)) {
     report(file, lineOf(text, m.index), 'D13', 'error', 'Serializer with fields = "__all__": list the fields explicitly.');
   }
@@ -392,6 +393,62 @@ function checkPhaseComments(file, text, language) {
   for (const m of text.matchAll(comment)) {
     const hit = m[0].match(/\b(?:fase|fasi)\s+\d+[a-z]?\b|\bstd\/\d+[\w-]*/i);
     if (hit) report(file, lineOf(text, m.index + hit.index), 'G08', 'warning', `Comment with "${hit[0]}": phase numbers and std/ branches mean nothing after the standardization. Say why, not when.`);
+  }
+}
+
+// D29: a migration never imports project code (models, services, constants, helpers): that code
+// changes or moves, the migration must run the same from an empty database years later. Allowed:
+// django.*, the standard library, dependencies, apps.get_model() for the historical models and
+// functions copied into the migration. "import apps.x.validators" written by makemigrations for
+// validators, upload_to and custom fields is a reference in the operations and is left alone,
+// unless a function of the migration calls into that module.
+// New migrations: error. Committed ones: warning, because they change only in one way (the import
+// replaced with an identical copy of the function, confirmed by the user, guard.mjs).
+let projectTopNames = null;
+function projectModules() {
+  if (projectTopNames) return projectTopNames;
+  projectTopNames = new Set();
+  const dir = path.join(root, 'django');
+  if (existsSync(dir)) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || /^(node_modules|venv|static|media|templates|locale)$/.test(entry.name)) continue;
+      if (entry.isDirectory()) projectTopNames.add(entry.name);
+      else if (entry.isFile() && entry.name.endsWith('.py') && entry.name !== 'manage.py') projectTopNames.add(entry.name.slice(0, -3));
+    }
+  }
+  return projectTopNames;
+}
+const isProjectModule = (module) => module.startsWith('.') || projectModules().has(module.split('.')[0]);
+
+function checkMigrationImports(file, text) {
+  if (!MIGRATION.test(file)) return;
+  trackedMigrations ??= new Set(git(['ls-files', '--', '*migrations/*.py']).split(/\r?\n/).filter(Boolean).map(posix));
+  const committed = trackedMigrations.has(file);
+  const level = committed ? 'warning' : 'error';
+  const fix = committed
+    ? 'Committed migration: it keeps working only while that code stays where it is. When the app is renamed or moved, replace the import with an identical copy of the function plus a comment: the only change D29 allows, with Edit, confirmed by the user, then the database from scratch on SQLite and PostgreSQL and a D29 row in PROGETTO.md.'
+    : 'Use apps.get_model() for the models and copy the function into the migration.';
+  const code = blankOut(text, 'py');
+  for (const m of code.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import\b/gm)) {
+    if (isProjectModule(m[1])) report(file, lineOf(code, m.index), 'D29', level, `Migration imports project code (${m[1]}). ${fix}`);
+  }
+  // Bodies of the functions of the migration (RunPython code), outside the Migration class.
+  const lines = code.split('\n');
+  const bodies = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^(?:async[ \t]+)?def[ \t]/.test(lines[i])) continue;
+    let end = i + 1;
+    while (end < lines.length && (lines[end].trim() === '' || /^[ \t]/.test(lines[end]))) end++;
+    bodies.push(lines.slice(i, end).join('\n'));
+    i = end - 1;
+  }
+  const body = bodies.join('\n');
+  for (const m of code.matchAll(/^import[ \t]+([\w.]+)(?:[ \t]+as[ \t]+(\w+))?/gm)) {
+    if (!isProjectModule(m[1])) continue;
+    const name = (m[2] || m[1]).replace(/\./g, '\\.');
+    if (new RegExp(`(^|[^\\w.])${name}\\.\\w`).test(body)) {
+      report(file, lineOf(code, m.index), 'D29', level, `Migration runs project code (${m[1]}) inside its functions. ${fix}`);
+    }
   }
 }
 
@@ -637,4 +694,7 @@ if (json) {
   for (const n of notes) process.stdout.write(`note  ${n}\n`);
   process.stdout.write(`check-rules: ${files.length} files checked, ${errors} errors, ${findings.length - errors} warnings${notes.length ? `, ${notes.length} notes` : ''}\n`);
 }
+// A write to a pipe is asynchronous on Linux and macOS: exiting right away cuts a large --json
+// output at 64 KB. This script is copied alone into .claude/standards/, so no import from lib.mjs.
+await new Promise((resolve) => process.stdout.write('', resolve));
 process.exit(errors ? 1 : 0);

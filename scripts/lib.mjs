@@ -187,6 +187,15 @@ export function feedback(message) {
   process.exit(2);
 }
 
+/**
+ * Wait until everything written to stdout has left the process. On Linux and macOS a write to a
+ * pipe is asynchronous: process.exit() right after a large write (check-rules --json | ...) cuts
+ * the output at 64 KB.
+ */
+export function flushStdout() {
+  return new Promise((resolve) => process.stdout.write('', resolve));
+}
+
 /** Ask the user before the action (PreToolUse permission prompt with the reason). */
 export function ask(reason) {
   process.stdout.write(
