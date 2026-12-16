@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Prima lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/update-report.mjs"` dalla radice del progetto: in un solo rapporto, senza modificare niente, ci sono i fatti dei passi 0-3 (plugin rispetto all'ultima versione pubblicata, versioni delle regole e riga di avanzamento in `HANDOFF.md`, cosa copierebbe `sync-standards`, test delle regole, errori di check-rules per regola con le regole nuove). Esce con `1` se c'è un plugin più nuovo: allora vale il passo 0. Nei passi qui sotto usa quei dati invece di rilanciare i singoli comandi; rilanci solo quelli che cambiano qualcosa (`sync-standards --apply`, copia dei test verdi).
 
+**Profilo manutenzione** (C24, `workflow.md`): su un progetto già standardizzato le scelte di default dei passi qui sotto sono decisioni, non domande: una regola rossa che una fase del piano sistema va in `skipRules` con quella fase, una che tocca al massimo 5 file si corregge subito. All'utente arriva un riepilogo unico alla fine, con le decisioni da rivedere; ti fermi solo per le fermate gravi di Q57.
+
 0. **Plugin all'ultima versione.** Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-version.mjs"`, che confronta il plugin installato sul PC con l'ultima versione pubblicata su GitHub (`main`):
    - esce con `1` (c'è una versione nuova): **non toccare il progetto**. Di' all'utente quale versione ha e quale è uscita, poi aggiorna il plugin tu:
      - controlla che ci sia Claude Code da riga di comando con `claude --version`;

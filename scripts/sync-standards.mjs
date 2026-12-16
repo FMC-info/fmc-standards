@@ -1,7 +1,7 @@
 // Brings the plugin rules into a project's .claude/standards/ (Strumenti X07), for /fmc:aggiorna-standard.
 // Without --apply it only reports what would change; with --apply it copies the rule files, VERSION
 // check-rules.mjs and check-production.mjs, removes rule files the plugin no longer has, and adds the missing
-// permissions.deny entries to .claude/settings.json without touching the others. It also replaces
+// permissions.allow and permissions.deny entries to .claude/settings.json without touching the others. It also replaces
 // an old version number written in CLAUDE.md ("copia di fmc-standards 0.7.3"), which went stale at
 // every update, with a pointer to .claude/standards/VERSION.
 //
@@ -44,12 +44,16 @@ const files = sources.map(({ name, from }) => {
 const known = new Set(sources.map((s) => s.name));
 const obsolete = existsSync(target) ? readdirSync(target).filter((f) => f.endsWith('.md') && !known.has(f)) : [];
 
-// Read deny rules that keep Claude away from the real .env (H08): added if missing, others kept.
+// Read deny rules that keep Claude away from the real .env (H08), and the allow rules of the
+// commands of the workflow (X44: plugin scripts, manage.py test/makemigrations/migrate, ruff,
+// npm run, git add/commit, gh run list/view): added if missing, the project's own rules kept.
 const settingsFile = path.join(root, '.claude', 'settings.json');
 const settings = readJson(settingsFile, {});
-const wantedDeny = readJson(path.join(plugin, 'templates', 'claude-settings.json'), {}).permissions?.deny || [];
+const template = readJson(path.join(plugin, 'templates', 'claude-settings.json'), {}).permissions || {};
 const haveDeny = settings.permissions?.deny || [];
-const missingDeny = wantedDeny.filter((rule) => !haveDeny.includes(rule));
+const missingDeny = (template.deny || []).filter((rule) => !haveDeny.includes(rule));
+const haveAllow = settings.permissions?.allow || [];
+const missingAllow = (template.allow || []).filter((rule) => !haveAllow.includes(rule));
 
 // CLAUDE.md of projects standardized before 0.10: the version was written in the text.
 const claudeFile = path.join(root, 'CLAUDE.md');
@@ -59,21 +63,24 @@ const staleClaude = claudeText !== null && STALE_VERSION.test(claudeText);
 
 const versionBefore = (read(path.join(target, 'VERSION')) || 'none').trim();
 const versionAfter = (read(path.join(plugin, 'rules', 'VERSION')) || '?').trim();
-const pending = files.some((f) => f.status !== 'same') || obsolete.length > 0 || missingDeny.length > 0 || staleClaude;
+const pending = files.some((f) => f.status !== 'same') || obsolete.length > 0 || missingDeny.length > 0 || missingAllow.length > 0 || staleClaude;
 
 if (apply && pending) {
   mkdirSync(target, { recursive: true });
   for (const f of files.filter((x) => x.status !== 'same')) copyFileSync(f.from, path.join(target, f.name));
   for (const f of obsolete) rmSync(path.join(target, f));
-  if (missingDeny.length) {
-    const merged = { ...settings, permissions: { ...(settings.permissions || {}), deny: [...haveDeny, ...missingDeny] } };
+  if (missingDeny.length || missingAllow.length) {
+    const permissions = { ...(settings.permissions || {}) };
+    if (missingAllow.length) permissions.allow = [...haveAllow, ...missingAllow];
+    if (missingDeny.length) permissions.deny = [...haveDeny, ...missingDeny];
+    const merged = { ...settings, permissions };
     mkdirSync(path.dirname(settingsFile), { recursive: true });
     writeFileSync(settingsFile, JSON.stringify(merged, null, 2) + '\n');
   }
   if (staleClaude) writeFileSync(claudeFile, claudeText.replace(STALE_VERSION, '(copia di fmc-standards, versione in `.claude/standards/VERSION`)'));
 }
 
-const report = { versionBefore, versionAfter, applied: apply && pending, files: files.filter((f) => f.status !== 'same').map(({ from, ...f }) => f), obsolete, missingDeny, staleClaude };
+const report = { versionBefore, versionAfter, applied: apply && pending, files: files.filter((f) => f.status !== 'same').map(({ from, ...f }) => f), obsolete, missingDeny, missingAllow, staleClaude };
 if (json) {
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 } else {
@@ -81,6 +88,7 @@ if (json) {
   for (const f of report.files) out.push(`  ${f.status.padEnd(7)} ${f.name} (${f.linesBefore} -> ${f.linesAfter} lines)`);
   for (const f of obsolete) out.push(`  removed ${f} (no longer in the plugin)`);
   if (missingDeny.length) out.push(`  .claude/settings.json: add deny ${missingDeny.join(', ')}`);
+  if (missingAllow.length) out.push(`  .claude/settings.json: add ${missingAllow.length} allow rules for the commands of the workflow`);
   if (staleClaude) out.push('  CLAUDE.md: replace the old version number with a pointer to .claude/standards/VERSION');
   if (!pending) out.push('  nothing to copy');
   out.push('', 'Next: git diff -- .claude/standards/ to read what changed in each rule.');
