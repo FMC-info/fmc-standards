@@ -19,9 +19,10 @@
   | lookup `ilike` | D47 | fmc-django 0.5.0 |
   | durate `HH:MM` | D48 | fmc-django 0.5.0 |
   | `log_codes` | L26 | fmc-django 0.5.0 |
-  | validatori italiani, importi e date, province | D49 | fmc-django, versione con bartolomeo |
-  | esportazioni xlsx e PDF a tabella, esportazione per la migrazione | D44, D52 | fmc-django, versione con bartolomeo |
-  | geocoding `suggest()`, `GEOCODER_BIAS_*` | I07 | fmc-django, versione con bartolomeo |
+  | validatori italiani, importi e date, province | D49 | fmc-django 0.6.0 |
+  | esportazioni xlsx e PDF a tabella | D44 | fmc-django 0.6.0 |
+  | archivio per la migrazione (ZIP di CSV con `schema.json`) | D52 | fmc-django, versione con bartolomeo |
+  | geocoding `suggest()`, `GEOCODER_BIAS_*` | I07 | fmc-django 0.6.0 |
   | orari di apertura | U24 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione e verifica dell'email | AU01 | fmc-django e @fmc/ui, versione con bartolomeo |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui, versione con bartolomeo |

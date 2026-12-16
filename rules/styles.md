@@ -8,7 +8,7 @@
   - Una pagina pubblica con grafici o tabelle complesse carica i componenti di `@fmc/ui` solo da quella pagina (rotta lazy): mai nel pacchetto iniziale del sito. (C07)
   - **Dashboard e grafici**: i progetti non usano librerie di grafici dirette (ng2-charts, Chart.js importato a mano): usano `fmc-chart` e `fmc-stat-card` di `@fmc/ui/dashboard`. `fmc-chart` sta su Chart.js; la libreria sotto si cambia dentro il pacchetto senza toccare i progetti. (C08)
 - Versioni di DaisyUI e Chart.js fissate in `package.json`; si aggiornano solo per scelta, in una fase dedicata. Angular CDK segue la versione di Angular (`ng update`). (C04)
-- **Solo dipendenze con licenza permissiva** (MIT, BSD, Apache-2.0, ISC, 0BSD, BlueOak-1.0.0) nel frontend e nel backend. Una dipendenza con licenza commerciale, «SEE LICENSE IN» o chiave di licenza non entra senza una riga in `PROGETTO.md` (Scelte e deroghe). Prima di aggiungere o aggiornare una dipendenza se ne legge la licenza nella versione che si installa, comprese quelle che si porta dietro. (C09)
+- **Solo dipendenze con licenza permissiva** (MIT, MIT-CMU, BSD, Apache-2.0, ISC, 0BSD, BlueOak-1.0.0) nel frontend e nel backend. Una dipendenza con licenza commerciale, «SEE LICENSE IN» o chiave di licenza non entra senza una riga in `PROGETTO.md` (Scelte e deroghe). Prima di aggiungere o aggiornare una dipendenza se ne legge la licenza nella versione che si installa, comprese quelle che si porta dietro. (C09)
 - Prima le utility del framework; CSS personalizzato solo se serve. (S01)
 - **Bootstrap non si usa più**, né con npm né da CDN. Nei progetti che lo hanno ancora si toglie nella fase grafica, insieme alle classi che dipendono da lui. (C01)
 

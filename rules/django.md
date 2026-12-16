@@ -93,7 +93,7 @@
 - **Numeri progressivi** (preventivi, fatture, protocolli): si assegnano dentro la transazione con `select_for_update()` sull'ultimo numero (o su una riga contatore) e un vincolo unico sul numero, così due salvataggi contemporanei non prendono lo stesso. (D40)
 - **Ordine di visualizzazione**: un campo di posizione nel modello, che non entra nel form, e un'azione di riordino (`@action` `reorder`, con gli id nel nuovo ordine) che riscrive le posizioni in una transazione (D39) e lascia una riga sola nel log (L27). (U21)
 - **Valori unici senza maiuscole e minuscole**: un vincolo unico su testo scritto dagli utenti (nomi, codici, indirizzi) è un `UniqueConstraint` su `Lower()` dei campi; il serializer fa lo stesso controllo prima, per un `400` sul campo, e il vincolo resta la garanzia. Come l'email (AU07). (D45)
-- Validatori italiani (partita IVA, SDI, telefono, CAP, provincia), validatori della password (D23), arrotondamento e formattazione di importi e date ed elenco delle province (sigla e nome) stanno in `fmc-django`: i progetti non li ricopiano. [Nei pacchetti da: fmc-django: versione con bartolomeo, K10] (D49)
+- Validatori italiani (partita IVA, SDI, telefono, CAP, provincia), validatori della password (D23), arrotondamento e formattazione di importi e date ed elenco delle province (sigla e nome) stanno in `fmc-django`: i progetti non li ricopiano. [Nei pacchetti da: fmc-django 0.6.0, K10] (D49)
 
 ## Settings e dipendenze
 - Settings divisi in `base`/`dev`/`prod`; `LOGGING` su console; `check --deploy` senza avvisi. (D08)
@@ -121,7 +121,7 @@
 
 ## Esportazioni
 - Il formato si sceglie con il parametro `output` (`xlsx`, `pdf`, `zip`), mai `format`: DRF lo usa per scegliere il renderer e risponde `404`. (D43)
-- **Elenchi per le persone** (report, totali per il commercialista): xlsx e PDF a tabella con le utilità di `fmc-django` (openpyxl come dipendenza facoltativa del pacchetto). Importi come numeri veri (`Decimal`), etichette delle choices passate da `str()`, intestazioni leggibili nella lingua del sito. Il file si genera in memoria e non si archivia. [Nei pacchetti da: fmc-django: versione con bartolomeo, K10] (D44)
+- **Elenchi per le persone** (report, totali per il commercialista): xlsx e PDF a tabella con le utilità di `fmc-django` (openpyxl come dipendenza facoltativa del pacchetto). Importi come numeri veri (`Decimal`), etichette delle choices passate da `str()`, intestazioni leggibili nella lingua del sito. Il file si genera in memoria e non si archivia. [Nei pacchetti da: fmc-django 0.6.0, K10] (D44)
 - **Esportazione per la migrazione**: il cliente deve poter portare i suoi dati in un altro software. Un archivio ZIP con un file CSV per tabella e uno `schema.json`. CSV secondo RFC 4180: UTF-8, separatore virgola, punto decimale, date e ore ISO 8601, prima riga con i nomi dei campi del modello; ogni riga con la sua chiave `id` e le FK come id, così le relazioni si ricostruiscono. `schema.json` descrive per ogni tabella i campi, il tipo, l'etichetta leggibile, i valori ammessi delle choices e le relazioni. Mai password, segreti o campi cifrati (D38). Solo staff, dalla pagina Impostazioni, con una riga di log; vista e comando comuni in `fmc-django`, il progetto dichiara le tabelle che esporta. [Nei pacchetti da: fmc-django: versione con bartolomeo, K10] (D52)
 
 ## Migrazioni
