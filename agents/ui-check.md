@@ -15,8 +15,8 @@ Servono gli strumenti `mcp__playwright__*` del server Playwright del progetto (`
 - **Con quale utente.** I ruoli vedono cose diverse: le invarianti di dominio di `PROGETTO.md` (Q29) dicono chi vede cosa. Se la modifica riguarda più ruoli, controllali tutti; una pagina riservata a un ruolo si apre anche con un altro, per vedere che la guard lo rimanda altrove.
 
 ## 2. Avviare l'app
-- La sezione «Avvio in sviluppo» di `PROGETTO.md` dà comandi, porte e utenze. Se manca, fermati e chiedi: non indovinare comandi né porte.
-- Controlla se i server rispondono (`curl -s -o /dev/null -w "%{http_code}" <indirizzo>`): qualunque codice HTTP vuol dire acceso, `000` spento. Avvia solo quelli spenti, in background, con i comandi di `PROGETTO.md`; la prima compilazione di Angular richiede tempo: ripeti il controllo finché risponde, senza attese fisse.
+- La sezione «Avvio in sviluppo» di `PROGETTO.md` dà le utenze di prova; porte e passi del sito stanno in `"devServers"` di `.claude/fmc.json`.
+- Avvia i server con `node "${CLAUDE_PLUGIN_ROOT}/scripts/dev-servers.mjs"` dalla radice del progetto (`/fmc:avvia-server`): avvia solo quelli spenti, aspetta che rispondano e stampa gli indirizzi. Se esce con errore, riporta la sua riga e fermati: non avviare i server a mano e non indovinare comandi né porte.
 - Non creare né popolare il database e non installare dipendenze: se mancano utenze o migrazioni, fermati e dillo.
 
 ## 3. Accedere

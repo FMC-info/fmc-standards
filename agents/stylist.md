@@ -34,7 +34,7 @@ Leggi l'HTML e i CSS e prepara un riepilogo breve:
 - Se il progetto usa già una grafica, sostituisci solo ciò che il riferimento cambia e segnala i componenti che non ha.
 
 ## 4. Confronto
-1. Avvia il frontend (`npm start` in `angular/`, con il backend se le sezioni caricano dati).
+1. Avvia i server con `node "${CLAUDE_PLUGIN_ROOT}/scripts/dev-servers.mjs"` dalla radice del progetto (`/fmc:avvia-server`): backend e frontend, solo quelli spenti. Se esce con errore, riporta la sua riga e fermati.
 2. Lancia, dalla radice del progetto:
    ```
    node "<percorso di visual-check.mjs>" --ref design/reference/index.html --site http://127.0.0.1:4200/it/ --out .claude/visual-check
