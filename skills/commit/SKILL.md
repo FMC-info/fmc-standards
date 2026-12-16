@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Prepara il commit di un progetto FMC - controlla che non ci siano segreti, scrive il messaggio e fa commit e push dopo l'approvazione dell'utente.
+description: Prepara il commit di un progetto FMC - controlla che non ci siano segreti, scrive il messaggio e fa commit e push dopo l'approvazione dell'utente (senza push durante una standardizzazione).
 disable-model-invocation: true
 ---
 
@@ -15,4 +15,5 @@ Prima di ogni push, unione su `main` o rilascio leggi la sezione **In attesa** d
 3. **Messaggio.** In italiano, prima riga sotto i 72 caratteri che dice cosa cambia; nel corpo il perché e le fasi coperte.
 4. Mostra all'utente file e messaggio e attendi l'approvazione esplicita.
 5. Dopo l'approvazione: `git add` dei soli file elencati, `git commit`, `git push` sul ramo corrente. Mai push forzati. Se il ramo corrente è `main` e il lavoro era lungo, chiedi prima se aprire un ramo.
+   - **Standardizzazione in corso**: se `docs/standardizzazione.md` dice `Stato: in corso`, fai solo il commit, **senza push**: il ramo `std/N` lo invia il coordinatore a fine macro-parte, dopo il sì dell'utente (Q26). Dillo nel riepilogo.
 6. Riporta l'hash del commit e il ramo.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1 (2026-12-16)
+
+- **Correzione**: `/fmc:commit` non fa più push quando `docs/standardizzazione.md` dice `Stato: in corso`: il ramo `std/N` lo invia solo il coordinatore a fine macro-parte (Q26). Prima un `/fmc:task` su un ramo `std/` lo inviava fase per fase.
+
 ## 0.20.0 (2026-12-16)
 
 Prevenzione e correzione standard delle migrazioni che importano codice del progetto (D29), per la parte 4 di bartolomeo e per ogni standardizzazione che rinomina o sposta un'app.
