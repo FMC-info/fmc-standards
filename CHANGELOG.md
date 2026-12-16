@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 (non pubblicata)
+
+Inizio della serie 0.21.x, che si pubblica in fila quando sono finite le standardizzazioni di bartolomeo e pharmastaff, per il secondo giro.
+
+- Punto 7 della lista del 16/12: `/fmc:commit` senza push con standardizzazione in corso (Q26). Già uscito da solo nella 0.20.1, qui per completezza della serie.
+
 ## 0.20.1 (2026-12-16)
 
 - **Correzione**: `/fmc:commit` non fa più push quando `docs/standardizzazione.md` dice `Stato: in corso`: il ramo `std/N` lo invia solo il coordinatore a fine macro-parte (Q26). Prima un `/fmc:task` su un ramo `std/` lo inviava fase per fase.
