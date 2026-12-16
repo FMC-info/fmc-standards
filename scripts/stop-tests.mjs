@@ -64,8 +64,12 @@ if (lintFiles.length && existsSync(eslintBin)) {
   if (!lint.ok && !lint.missing && lint.output) failures.push(`eslint:\n${tail(lint.output, 40)}`);
 }
 
-// 1b. Fast rule check on the changed files (check-rules.mjs, X02): only errors block.
-const rules = run(process.execPath, [path.join(import.meta.dirname, 'check-rules.mjs')], { cwd: root });
+// 1b. Fast rule check on the changed files (check-rules.mjs, X02): only errors block. The project's
+// copy in .claude/standards/ first, as fmc-check and the CI do: a new check of the plugin applies to a
+// project when /fmc:aggiorna-standard copies it, not in the middle of its work.
+const projectRules = path.join(root, '.claude', 'standards', 'check-rules.mjs');
+const rulesScript = existsSync(projectRules) ? projectRules : path.join(import.meta.dirname, 'check-rules.mjs');
+const rules = run(process.execPath, [rulesScript], { cwd: root });
 if (!rules.ok && !rules.missing) {
   const errors = rules.stdout.split(/\r?\n/).filter((line) => line.startsWith('ERROR')).join('\n');
   failures.push(`Rule check (check-rules):\n${tail(errors, 40)}`);
