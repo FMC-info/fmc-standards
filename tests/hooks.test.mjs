@@ -1857,6 +1857,16 @@ test('session-start warns when the project rules are older than the plugin', () 
   assert.match(result.stdout, /fmc:aggiorna-standard/);
 });
 
+test('check-rules --json keeps a large report whole when stdout is a pipe', () => {
+  // 900 findings, well over the 64 KB a pipe takes before process.exit() could cut it.
+  const serializer = Array.from({ length: 900 }, (_, i) => `class S${i}:\n    fields = "__all__"\n`).join('');
+  const root = makeProject({ 'django/apps/crm/serializers.py': serializer });
+  const result = spawnSync(process.execPath, [path.join(scripts, 'check-rules.mjs'), '--json', '--all'], { cwd: root, encoding: 'utf8' });
+  assert.ok(result.stdout.length > 65536, `only ${result.stdout.length} bytes`);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.findings.filter((f) => f.rule === 'D13').length, 900);
+});
+
 test('check-rules flags migrations that import project code: error when new, warning when committed (D29)', () => {
   const committedImport = [
     'from django.db import migrations',

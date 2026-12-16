@@ -5,6 +5,7 @@
 - **Prevenzione D29**: una migrazione non importa mai codice del progetto (solo `django.*`, libreria standard e dipendenze, `apps.get_model()` e funzioni copiate dentro la migrazione). `check-rules` segnala `from <codice del progetto> import …` (anche dentro una funzione e relativo) e un `import apps.x.y` usato dentro una funzione della migrazione: errore sulle migrazioni nuove, avviso su quelle committate. Gli `import apps.x.validators` scritti da `makemigrations` per validatori, `upload_to` e campi restano ammessi.
 - **`/fmc:standardizza`**: l'analisi elenca le migrazioni committate che importano codice del progetto; la loro correzione (copia identica della funzione, conferma dell'utente, database da zero su SQLite e PostgreSQL, riga D29 in `PROGETTO.md`) è un passo standard del piano, prima di rinominare o spostare l'app, e la fa il coordinatore, non un esecutore (`fmc:executor` si ferma lì).
 - D29 riscritta in tre punti: divieto, unica modifica ammessa, cosa fare dopo.
+- **Correzione**: `check-rules`, `check-production`, `fmc-check` e `release-facts` con `--json` in una pipe perdevano tutto oltre i 64 KB su Linux e macOS (`process.exit()` prima che l'uscita fosse scritta): ora aspettano la fine della scrittura.
 
 ## 0.19.0 (2026-12-16)
 

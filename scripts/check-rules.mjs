@@ -694,4 +694,7 @@ if (json) {
   for (const n of notes) process.stdout.write(`note  ${n}\n`);
   process.stdout.write(`check-rules: ${files.length} files checked, ${errors} errors, ${findings.length - errors} warnings${notes.length ? `, ${notes.length} notes` : ''}\n`);
 }
+// A write to a pipe is asynchronous on Linux and macOS: exiting right away cuts a large --json
+// output at 64 KB. This script is copied alone into .claude/standards/, so no import from lib.mjs.
+await new Promise((resolve) => process.stdout.write('', resolve));
 process.exit(errors ? 1 : 0);
