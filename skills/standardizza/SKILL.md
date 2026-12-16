@@ -77,13 +77,13 @@ Da qui fai solo il **coordinatore**: non leggi il codice e non scrivi file del p
 
 ## 6. Fine di ogni macro-parte
 1. L'esecutore chiude il ramo come dice Q26 (`fmc-check`, `/fmc:verifica <ramo precedente>`, pulizia, riga in `HANDOFF.md`), **si ferma prima del push** e restituisce il riepilogo con il ramo e l'ultimo commit.
-2. **Controllo del coordinatore**, senza leggere il codice:
+2. **Controllo del coordinatore**, senza leggere il codice: lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/branch-close-check.mjs" <ramo precedente> <ramo> --commits <commit dichiarati, separati da virgola>`, che risponde sì o no e dice cosa manca. Controlla:
    - i commit dichiarati dall'esecutore esistono sul ramo (`git log --oneline <ramo precedente>..<ramo>`) e l'albero è pulito (`git status --short` vuoto);
    - `HANDOFF.md` è aggiornato: In corso dice che la macro-parte è chiusa e c'è la riga del ramo con commit e verifica.
 
    Se qualcosa non torna, **non** chiedi l'approvazione: lo scrivi nel riepilogo, con cosa manca, e proponi di avviare un esecutore che lo sistemi.
 3. Se torna tutto, chiedi **un'approvazione sola**, con il riepilogo dell'esecutore: fatto / da fare / fallito, decisioni prese in autonomia da rivedere, fasi con impegno `high` e perché, **prove manuali** (pagine anche a 390 px, X03; flussi; email), e in chiaro: «con il tuo sì invio il ramo `<ramo>` (`git push -u origin <ramo>`)». Quel sì vale come conferma del push di quel ramo, anche con un fermo in `HANDOFF.md` che chiede un sì per ogni azione su GitHub (Q14); non vale per `main`, tag, release o pacchetti.
-4. Con il sì: push del ramo, attesa della CI (`gh run list --branch <ramo> --limit 1` verde; se è rossa la correzione si fa sullo stesso ramo, con un esecutore nuovo, prima di andare avanti), poi crea il ramo della macro-parte successiva dal ramo appena chiuso e riparti dal passo 5 con un esecutore nuovo. Dopo l'ultima ti fermi: `Stato: completata` lo approva l'utente e il rilascio si fa con `/fmc:rilascio`.
+4. Con il sì: push del ramo, attesa della CI con `node "${CLAUDE_PLUGIN_ROOT}/scripts/wait-ci.mjs" <ramo>` (verde, rosso con il job e il passo falliti, o nessuna esecuzione; se è rossa la correzione si fa sullo stesso ramo, con un esecutore nuovo, prima di andare avanti), poi crea il ramo della macro-parte successiva dal ramo appena chiuso e riparti dal passo 5 con un esecutore nuovo. Dopo l'ultima ti fermi: `Stato: completata` lo approva l'utente e il rilascio si fa con `/fmc:rilascio`.
 
 ## 7. Altri modi, solo su richiesta
 - **Una fase alla volta**: dopo il passo 4, ogni fase si esegue con `/fmc:task fase N di docs/standardizzazione.md`, con diff e approvazione per fase.
