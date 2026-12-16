@@ -95,10 +95,15 @@ function functionBlocks(text) {
  * `module` is dotted (apps.storico.models) or relative (..models).
  */
 function committedSource(root, migrationFile, module) {
-  const top = run('git', ['rev-parse', '--show-toplevel'], { cwd: root });
-  if (!top.ok) return null;
-  const gitTop = path.resolve(top.output.trim());
-  const migrationDir = path.dirname(path.resolve(root, migrationFile));
+  // Paths are taken relative to the project folder and resolved by git (HEAD:./path), never
+  // compared with git rev-parse --show-toplevel: on Windows the same folder can come back with
+  // short (RUNNER~1) and long names, so the two spellings would not match.
+  const project = path.resolve(root);
+  const inside = (p) => {
+    const rel = path.relative(project, p);
+    return !rel.startsWith('..') && !path.isAbsolute(rel);
+  };
+  const migrationDir = path.dirname(path.resolve(project, migrationFile));
   const parts = module.replace(/^\.+/, '').split('.').filter(Boolean);
   const bases = [];
   if (module.startsWith('.')) {
@@ -107,23 +112,23 @@ function committedSource(root, migrationFile, module) {
     bases.push(base);
   } else {
     // Absolute import: relative to the folder that holds the project's top packages (django/).
-    for (let dir = migrationDir; dir.startsWith(gitTop) && dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    for (let dir = migrationDir; inside(dir); dir = path.dirname(dir)) {
       bases.push(dir);
-      if (dir === gitTop) break;
+      if (dir === project || dir === path.dirname(dir)) break;
     }
   }
   for (const base of bases) {
     for (const candidate of [path.join(base, ...parts) + '.py', path.join(base, ...parts, '__init__.py')]) {
-      const rel = toPosix(path.relative(gitTop, candidate));
-      if (rel.startsWith('..')) continue;
-      const atHead = run('git', ['show', `HEAD:${rel}`], { cwd: gitTop });
+      if (!inside(candidate)) continue;
+      const rel = toPosix(path.relative(project, candidate));
+      const atHead = run('git', ['show', `HEAD:./${rel}`], { cwd: project });
       if (atHead.ok) return { text: atHead.stdout, where: `${rel} (HEAD)` };
       // Moved or deleted since: the last commit that still had it.
-      const last = run('git', ['log', '-1', '--format=%H', '--', rel], { cwd: gitTop });
+      const last = run('git', ['log', '-1', '--format=%H', '--', rel], { cwd: project });
       const sha = last.ok ? last.output.trim() : '';
       if (sha) {
         for (const rev of [sha, `${sha}^`]) {
-          const old = run('git', ['show', `${rev}:${rel}`], { cwd: gitTop });
+          const old = run('git', ['show', `${rev}:./${rel}`], { cwd: project });
           if (old.ok) return { text: old.stdout, where: `${rel} (${rev.slice(0, 7)}${rev.endsWith('^') ? '^' : ''})` };
         }
       }
