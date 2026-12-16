@@ -3,6 +3,7 @@
 ## Non ancora pubblicato
 
 - **C09**: BlueOak-1.0.0 fra le licenze ammesse (permissiva; la usa `lru-cache`, trovata nella standardizzazione di bartolomeo).
+- **L12** (da fmc-django 0.6.0, B-16 di bartolomeo): il testo diceva che le scritture anonime su una vista con limite restano nel database. Restano solo i `4xx` prodotti dal metodo della vista, dopo il conteggio del limite (il `400` di credenziali o codice della doppia chiave sbagliati, di un modulo contatti non valido). `401`, `403`, `404`, `406` e `429` vanno sempre sulla console, con ogni metodo, perché arrivano senza limite di numero (il `429` è la risposta a chi l'ha superato, il `403` del CSRF e il `406` arrivano prima del conteggio), e così ogni `4xx` sollevato prima del controllo del limite. I report CSP lo dichiarano con `anonymous_rejections_in_console = True`. K10: il gestore è in fmc-django 0.6.0.
 - **Modello `ci.yml`**: il passo dei test Angular dice che il modello presuppone Vitest (Q01), che gira senza browser. Un progetto ancora su Karma, fino al passaggio a Vitest, lancia i test con `--browsers=ChromeHeadless`: il runner non ha schermo e Karma con Chrome in finestra falliva (bartolomeo). Il passo sceglie da solo leggendo `angular/package.json`, così il file non cambia dopo il passaggio.
 
 ## 0.16.0 (2026-12-16)
