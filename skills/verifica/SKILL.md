@@ -27,6 +27,8 @@ I revisori partono **quando i controlli del punto 1 sono finiti**, non insieme. 
 
 Un'area senza modifiche non si lancia.
 
+Insieme ai revisori per area, se `PROGETTO.md` ha righe nella sezione «Invarianti di dominio» e il diff tocca almeno un file elencato accanto a una di esse (o cambia ciò che una di esse protegge: dati in una risposta, un'azione su un record), lancia anche **`fmc:domain-reviewer`** con il comando del diff e l'elenco dei file (Q29). I suoi rilievi certi su un'invariante contano come **gravi**.
+
 | Area | File | Regole da passare |
 |---|---|---|
 | Modelli e migrazioni | `models.py`, `choices.py`, `managers.py`, `migrations/`, `signals.py` | `django.md` (Modelli, App e dipendenze, Migrazioni), D28-D29 di `workflow.md` |

@@ -11,6 +11,11 @@ on:
     branches: ["**"]
   pull_request:
   workflow_call:
+  # Every night the whole CI again on main: tests with dates computed from today can break on their
+  # own (Q27). Every Monday also the dependency audit (job audit, X14). Times in UTC.
+  schedule:
+    - cron: "17 2 * * *"
+    - cron: "41 3 * * 1"
 
 # Read only: no job writes to the repository (Q02). A job that needs more declares it on its own.
 permissions:
@@ -176,11 +181,46 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The production build calls the API with relative URLs (A14): a localhost left in the
+      # environment files would make the visitors' browsers call their own computer.
+      - name: No localhost in the build
+        shell: bash
+        run: |
+          if grep -rIl --include='*.js' --include='*.html' -e 'localhost:' dist; then
+            echo "::error::The production build contains localhost: (files above). URLs of the API are relative (A14)."
+            exit 1
+          fi
+
+  # Dependency audit (X14): only on the Monday schedule, so a new advisory does not wait for a push.
+  audit:
+    name: Dependency audit
+    if: github.event_name == 'schedule' && github.event.schedule == '41 3 * * 1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Python (pip-audit)
+        run: |
+          pip install pip-audit
+          pip-audit -r django/requirements.txt
+
+      - name: npm (npm audit, high and critical)
+        working-directory: angular
+        run: npm audit --omit=dev --audit-level=high
+
   # The two images built as release.yml builds them, without publishing: a broken Dockerfile shows up
   # before the release tag, not after it. Only on pull requests and on main, not on every push.
   docker:
     name: Docker images - build only
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

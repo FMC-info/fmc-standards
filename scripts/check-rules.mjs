@@ -159,6 +159,84 @@ function checkItalianNames(file, code) {
   }
 }
 
+// --- D07, L30, Q27 helpers ---------------------------------------------------------------------
+
+/**
+ * L30: models registered with track_model() anywhere in django/ (their writes are logged by the
+ * signals). Read once, from every Python file of the project, so a check of one changed file still
+ * knows the models tracked elsewhere.
+ */
+let trackedModelsCache = null;
+function trackedModels() {
+  if (trackedModelsCache) return trackedModelsCache;
+  trackedModelsCache = new Set();
+  const djangoDir = path.join(root, 'django');
+  if (!existsSync(djangoDir)) return trackedModelsCache;
+  const pyFiles = [];
+  (function collect(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name) && entry.name !== 'migrations' && entry.name !== 'tests') collect(path.join(dir, entry.name));
+      } else if (entry.name.endsWith('.py')) pyFiles.push(path.join(dir, entry.name));
+    }
+  })(djangoDir);
+  for (const file of pyFiles) {
+    const code = blankOut(readFileSync(file, 'utf8'), 'py');
+    for (const m of code.matchAll(/\btrack_model\(\s*[^,()]+,\s*([A-Z]\w*)\b/g)) trackedModelsCache.add(m[1]);
+  }
+  return trackedModelsCache;
+}
+
+/** Whether the line at `index` sits inside a `with ... bulk_operation(...)` block (L16). */
+function insideBulkOperation(code, index) {
+  const lines = code.slice(0, index).split('\n');
+  const current = lines.pop();
+  let indent = current.match(/^\s*/)[0].length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const lineIndent = line.match(/^\s*/)[0].length;
+    if (lineIndent < indent) {
+      if (/^\s*(async\s+)?with\b[^\n]*\bbulk_operation\(/.test(line)) return true;
+      if (/^\s*(def|class)\b/.test(line)) return false;
+      indent = lineIndent;
+    }
+  }
+  return false;
+}
+
+const TODAY = (() => {
+  const now = new Date();
+  return now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+})();
+/**
+ * Q27: a fixed date in a test that is still in the future but before 2099. A past date stays past
+ * and a 2099 one stays future; a near future one becomes past one day and the test breaks.
+ */
+function checkTestDates(file, text, language) {
+  const comment = language === 'py' ? /^\s*#/ : /^\s*(\/\/|\*|\/\*)/;
+  const lines = text.split('\n');
+  // [regex, month offset]: JavaScript months in new Date()/Date.UTC() start from 0.
+  const patterns =
+    language === 'py'
+      ? [[/['"](\d{4})-(\d{2})-(\d{2})/g, 0], [/\b(?:date|datetime)\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})/g, 0]]
+      : [[/['"`](\d{4})-(\d{2})-(\d{2})/g, 0], [/\bnew\s+Date\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})/g, 1], [/\bDate\.UTC\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})/g, 1]];
+  lines.forEach((line, i) => {
+    if (comment.test(line)) return;
+    const near = new Set();
+    for (const [pattern, offset] of patterns) {
+      for (const m of line.matchAll(pattern)) {
+        const [year, month, day] = [Number(m[1]), Number(m[2]) + offset, Number(m[3])];
+        const value = year * 10000 + month * 100 + day;
+        if (value > TODAY && year < 2099) near.add(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+      }
+    }
+    if (near.size) {
+      report(file, i + 1, 'Q27', 'error', `Fixed date in a test still in the future (${[...near].sort().join(', ')}): one day it becomes past and the test breaks. Use 2099, or a date computed from today.`);
+    }
+  });
+}
+
 function checkPython(file, text) {
   const code = blankOut(text, 'py');
   // A migration repeats the names of the models, already checked there, and a committed one cannot
@@ -181,6 +259,26 @@ function checkPython(file, text) {
   if (isTest) {
     for (const m of code.matchAll(/^[ \t]*if\b[^\n]*\b(connection\.(vendor|features)|DATABASES|DB_ENGINE)\b[^\n]*:[ \t]*(#[^\n]*)?\n?[ \t]*return\b/gm)) {
       report(file, lineOf(code, m.index), 'D56', 'error', 'Test skipped in silence on a database condition: use @skipUnlessDBFeature or @skipUnless(connection.vendor == "postgresql", "<reason>"), so the result shows the skip.');
+    }
+  }
+  const isMigration = /(^|\/)migrations\//.test(file);
+  if (file.startsWith('django/') && !isMigration) {
+    // D07: "today" in the site's time zone, never the machine's clock or the UTC day (tests too).
+    for (const m of code.matchAll(/\bdate\.today\(\)|\bdatetime\.(?:now|today|utcnow)\(\s*\)|\btimezone\.now\(\)\s*\.\s*(?:date\(\)|year\b|month\b|day\b)/g)) {
+      report(file, lineOf(code, m.index), 'D07', 'error', `"${m[0].replace(/\s+/g, '')}": "today" is timezone.localdate() (timezone.localtime() for the current hour, month, year); the machine's clock and the UTC day are wrong between midnight and 2 a.m. in Italy.`);
+    }
+    if (isTest) checkTestDates(file, text, 'py');
+    // L30: shortcuts that skip save(), delete() and the signals of a tracked model.
+    const tracked = trackedModels();
+    if (!isTest && tracked.size) {
+      for (const m of code.matchAll(/\b([A-Z]\w*)\.objects\.(bulk_create|bulk_update)\(/g)) {
+        if (!tracked.has(m[1]) || insideBulkOperation(code, m.index)) continue;
+        report(file, lineOf(code, m.index), 'L30', 'error', `${m[1]}.objects.${m[2]}() on a model tracked by track_model(): it skips save() and the signals, so the log. Save record by record, or inside bulk_operation() (L16).`);
+      }
+      for (const m of code.matchAll(/\b([A-Z]\w*)\.objects\b[^\n]*?\.(update|delete)\(/g)) {
+        if (!tracked.has(m[1]) || insideBulkOperation(code, m.index)) continue;
+        report(file, lineOf(code, m.index), 'L30', 'warning', `${m[1]} queryset .${m[2]}() on a model tracked by track_model(): it skips the signals${m[2] === 'delete' ? " and the model's delete()" : ''}. Record by record, inside bulk_operation() (L16), or with the log row written by hand (L27).`);
+      }
     }
   }
   if (file.startsWith('django/') && !isTest && !isCommand) {
@@ -355,6 +453,17 @@ function checkTypeScript(file, text) {
       report(file, lineOf(code, m.index), 'A11', 'error', '"any" is forbidden (exception only in generic components, declared in ESLint).');
     }
   }
+  // D07: "today" from the one function of core/utils/dates.ts, never the UTC date of toISOString().
+  const isSpec = /\.spec\.ts$/.test(file);
+  for (const m of code.matchAll(/toISOString\(\)\s*\.\s*(?:slice|substring|substr)\(\s*0\s*,\s*(?:7|10)\s*\)|toISOString\(\)\s*\.\s*split\(/g)) {
+    report(file, lineOf(code, m.index), 'D07', 'error', 'Calendar date from toISOString(): it is the UTC date, still yesterday between midnight and 2 a.m. in Italy. Use the date functions of core/utils/dates.ts.');
+  }
+  if (!isSpec && !/(^|\/)core\/utils\/dates\.ts$/.test(file)) {
+    for (const m of code.matchAll(/\bnew\s+Date\(\s*\)/g)) {
+      report(file, lineOf(code, m.index), 'D07', 'warning', 'new Date() for "today": use the functions of core/utils/dates.ts (Date.now() for an instant).');
+    }
+  }
+  if (isSpec) checkTestDates(file, text, 'ts');
   for (const m of text.matchAll(/(localStorage|sessionStorage)\.setItem\(\s*['"`][^'"`]*token/gi)) {
     report(file, lineOf(text, m.index), 'A15', 'error', 'Token saved in the browser storage: the frontend uses the session cookie, no tokens.');
   }

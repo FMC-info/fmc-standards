@@ -209,7 +209,7 @@ test('shell-guard keeps read-only agents to reading commands', () => {
 test('shell-guard: a read-only agent never reads the real .env, and a | inside quotes is not a pipe (G06, B-10)', () => {
   const root = makeProject({ 'django/.env.example': 'X=1\n', 'docs/a.md': '### x\n' });
   write(root, 'django/.env', 'SECRET_KEY=real\n');
-  for (const agent of ['fmc:explorer', 'fmc:auditor', 'fmc:reviewer']) {
+  for (const agent of ['fmc:explorer', 'fmc:auditor', 'fmc:reviewer', 'fmc:domain-reviewer']) {
     const who = { agent_type: agent, agent_id: 'a1' };
     // Reading commands, but of the real .env: blocked like for everyone (they used to pass).
     for (const command of ['cat django/.env', 'grep SECRET django/.env', 'grep -rn SECRET django']) {
@@ -581,6 +581,26 @@ test('check-production finds the forbidden nginx variables, a root backend and a
     'P14:nginx.conf:1:log_format writes $request:',
     'P14:nginx.conf:3:X-Forwarded-For from $proxy_add_x_forwarded_for:',
   ]);
+});
+
+test('check-production: no inline script or handler in index.html, no inlined critical CSS (A23)', () => {
+  const angularJson = (production) => JSON.stringify({ projects: { site: { architect: { build: { options: {}, configurations: { production } } } } } }, null, 2);
+  const good = makeProject({
+    'angular/src/index.html': '<!doctype html>\n<!-- <script>alert(1)</script> in a comment -->\n<script src="x.js"></script>\n<body><app-root></app-root></body>\n',
+    'angular/angular.json': angularJson({ optimization: { scripts: true, styles: { minify: true, inlineCritical: false }, fonts: true } }),
+  });
+  assert.deepEqual(checkProduction(good, ['--no-deploy-check']).report.findings.filter((f) => f.rule === 'A23'), []);
+  const bad = makeProject({
+    'angular/src/index.html': '<!doctype html>\n<script>window.x = 1;</script>\n<link rel="stylesheet" href="a.css" media="print" onload="this.media=\'all\'">\n',
+    'angular/angular.json': angularJson({ outputHashing: 'all' }),
+  });
+  const found = checkProduction(bad, ['--no-deploy-check']).report.findings.filter((f) => f.rule === 'A23').map((f) => `${f.file}:${f.line}`).sort();
+  assert.deepEqual(found, ['angular/angular.json:8', 'angular/src/index.html:2', 'angular/src/index.html:3']);
+  // optimization: false (no inlining at all) and styles: false are fine too.
+  for (const production of [{ optimization: false }, { optimization: { styles: false } }]) {
+    const root = makeProject({ 'angular/angular.json': angularJson(production) });
+    assert.deepEqual(checkProduction(root, ['--no-deploy-check']).report.findings.filter((f) => f.rule === 'A23'), [], JSON.stringify(production));
+  }
 });
 
 test('check-production finds latest images and a frontend copy that leaves old files (P05, P03)', () => {
@@ -1113,6 +1133,20 @@ test('stop-tests runs the whole Django suite for a change anywhere under django/
   assert.match(result.stderr, /Django tests/);
 });
 
+test('stop-tests uses the check-rules copy of the project, so a new check waits for /fmc:aggiorna-standard', () => {
+  // The project's copy knows nothing of D07 errors: the date.today() written now does not block yet.
+  const copy = "process.stdout.write('check-rules: 1 files checked, 0 errors\\n');\n";
+  const root = makeProject({ '.claude/standards/check-rules.mjs': copy, 'docs/a.md': 'x\n' });
+  write(root, 'django/apps/crm/services.py', 'def f():\n    return date.today()\n');
+  const withCopy = runHook('stop-tests.mjs', {}, root);
+  assert.doesNotMatch(withCopy.stderr, /check-rules/);
+  // Without the copy (a project not yet standardized) the plugin's check-rules blocks it.
+  rmSync(path.join(root, '.claude', 'standards', 'check-rules.mjs'));
+  const withPlugin = runHook('stop-tests.mjs', {}, root);
+  assert.equal(withPlugin.status, 2);
+  assert.match(withPlugin.stderr, /\[D07\]/);
+});
+
 test('stop-tests fails when Django ran zero tests (D55)', () => {
   const manage = 'print("Ran 0 tests in 0.000s")\nprint()\nprint("NO TESTS RAN")\n';
   const root = makeProject({ 'django/manage.py': manage, 'django/apps/crm/apps.py': '' });
@@ -1406,6 +1440,52 @@ test('check-rules: no G01 in migrations, still in tests; one line per finding ev
   assert.equal(lines.length, new Set(lines).size, lines.join('\n'));
   assert.ok(lines.includes('angular/src/app/x.ts:1:G01') && lines.includes('angular/src/app/x.ts:1:A11'));
   assert.equal(twice.checked, 1);
+});
+
+test('check-rules: "today" in one way, no shortcuts on tracked models, test dates in 2099 (D07, L30, Q27)', () => {
+  const year = new Date().getFullYear();
+  const root = makeProject({
+    'django/apps/shop/signals.py': 'track_model(\n    DOMAIN,\n    Order,\n    fields=FIELDS,\n)\ntrack_model(DOMAIN, Customer)\n',
+    'django/apps/shop/services.py': [
+      'def run(rows):',
+      '    a = date.today()',
+      '    b = datetime.now()',
+      '    c = datetime.now(tz=timezone.utc)',
+      '    d = timezone.now().date()',
+      '    e = timezone.localdate()',
+      '    Order.objects.bulk_create(rows)',
+      '    Note.objects.bulk_create(rows)',
+      '    Customer.objects.filter(active=False).delete()',
+      '    with bulk_operation(DOMAIN, "import"):',
+      '        Order.objects.bulk_update(rows, ["x"])',
+      '        Customer.objects.filter(a=1).update(b=2)',
+      '    Order.objects.filter(pk=1).update(x=1)',
+      '    # date.today() in a comment',
+      '',
+    ].join('\n'),
+    'django/apps/shop/tests/test_orders.py': `X = date(${year + 1}, 5, 1)\nY = date(2099, 1, 1)\nZ = "${year + 3}-12-31"\nW = "2020-01-01"\n# "${year + 1}-01-01" in a comment\nV = Order.objects.bulk_create([])\nU = datetime(${year - 1}, 12, 31)\n`,
+    'django/apps/shop/migrations/0002_x.py': 'X = datetime.datetime.now()\n',
+    'angular/src/app/x.ts': 'export const a = new Date().toISOString().slice(0, 10);\nexport const b = new Date().toISOString();\nexport const c = Date.now();\n',
+    'angular/src/app/core/utils/dates.ts': 'export const today = () => new Date();\n',
+    'angular/src/app/x.spec.ts': `const a = '${year + 2}-03-01';\nconst b = new Date(${year + 1}, 0, 1);\nconst c = '2099-01-01';\nconst d = new Date();\nconst e = new Date(${year - 1}, 11, 31);\n`,
+  });
+  const { report } = checkRules(root, ['--all']);
+  const found = report.findings.filter((f) => ['D07', 'L30', 'Q27'].includes(f.rule)).map((f) => `${f.level}:${f.rule}:${f.file.split('/').pop()}:${f.line}`).sort();
+  assert.deepEqual(found, [
+    'error:D07:services.py:2',
+    'error:D07:services.py:3',
+    'error:D07:services.py:5',
+    'error:D07:x.ts:1',
+    'error:L30:services.py:7',
+    'error:Q27:test_orders.py:1',
+    'error:Q27:test_orders.py:3',
+    'error:Q27:x.spec.ts:1',
+    'error:Q27:x.spec.ts:2',
+    'warning:D07:x.ts:1',
+    'warning:D07:x.ts:2',
+    'warning:L30:services.py:13',
+    'warning:L30:services.py:9',
+  ]);
 });
 
 test('check-rules finds Italian names and the other fixed-pattern violations', () => {

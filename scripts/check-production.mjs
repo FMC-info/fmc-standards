@@ -11,6 +11,8 @@
 //   P05  both Dockerfiles label the image with its commit (org.opencontainers.image.revision); no
 //        "latest" tag in the workflows and compose files of the repository.
 //   P03  the frontend image empties /output before copying its files.
+//   A23  angular/src/index.html has no inline script nor on...= attribute (the CSP blocks them), and the
+//        production build of angular/angular.json does not inline the critical CSS (it loads it with onload).
 //   D08  manage.py check --deploy --fail-level WARNING with the production settings and a fake
 //        .env built from django/.env.example (the real .env is never read).
 //
@@ -137,6 +139,40 @@ function checkFrontendCopy() {
 
 // --- P07: .env out of the images ---------------------------------------------------------------
 /** Docker ignore pattern to a regular expression (enough for the patterns used for .env). */
+// --- A23: what the CSP blocks in the frontend ---------------------------------------------------
+function checkCspBuild() {
+  const index = readText(path.join(root, 'angular', 'src', 'index.html'));
+  if (index !== null) {
+    const html = index.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
+    for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>\s*\S/gi)) {
+      report('angular/src/index.html', lineOf(html, m.index), 'A23', 'error', 'Inline script: the Content-Security-Policy blocks it (P15). Move it into the application code.');
+    }
+    for (const m of html.matchAll(/<[a-z][^>]*\son[a-z]+\s*=/gi)) {
+      report('angular/src/index.html', lineOf(html, m.index), 'A23', 'error', 'on...= attribute: the Content-Security-Policy blocks inline handlers (P15).');
+    }
+  }
+  const angularJson = readText(path.join(root, 'angular', 'angular.json'));
+  if (angularJson === null) return;
+  let config;
+  try {
+    config = JSON.parse(angularJson);
+  } catch {
+    return;
+  }
+  for (const [name, project] of Object.entries(config.projects || {})) {
+    const build = project?.architect?.build;
+    if (!build) continue;
+    const production = build.configurations?.production || {};
+    const optimization = 'optimization' in production ? production.optimization : (build.options?.optimization ?? true);
+    const styles = optimization === true ? true : optimization === false ? false : optimization?.styles ?? true;
+    const inlines = styles === true || (typeof styles === 'object' && styles.inlineCritical !== false);
+    if (inlines) {
+      const at = angularJson.indexOf('"production"');
+      report('angular/angular.json', at >= 0 ? lineOf(angularJson, at) : 1, 'A23', 'error', `Project "${name}": the production build inlines the critical CSS and loads the rest with onload, which the Content-Security-Policy blocks. Set "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": true } in configurations.production.`);
+    }
+  }
+}
+
 function ignoreRegex(pattern) {
   let p = pattern.replace(/^\/+/, '').replace(/\/+$/, '');
   let out = '';
@@ -244,6 +280,7 @@ checkDockerignore();
 checkRevisionLabel();
 checkNoLatest();
 checkFrontendCopy();
+checkCspBuild();
 checkDeploy();
 
 const errors = findings.filter((f) => f.level === 'error').length;

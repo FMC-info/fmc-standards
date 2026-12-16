@@ -97,6 +97,14 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 
 Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff".
 
+**Invarianti di dominio e decisioni.** Le regole di prodotto di un progetto (chi vede cosa, cosa non succede mai da solo) stanno nella sezione «Invarianti di dominio» di `PROGETTO.md`, ognuna con il suo test di guardia; il perché sta in `docs/decisioni.md`, il registro delle decisioni (una voce superata si segna, non si cancella). L'agente `fmc:domain-reviewer` le rilegge sul diff: lo lanciano da soli `/fmc:task` e `/fmc:verifica` quando il diff tocca i file di un'invariante.
+
+**Connettori MCP del progetto** (`.mcp.json`, creato da `/fmc:nuovo-sito` e `/fmc:standardizza`): Context7, per la documentazione aggiornata di Django, DRF e Angular, e Playwright, per aprire le pagine nel browser. Si avviano con `npx` (serve Node). Il file è diverso per sistema:
+- Windows: `"command": "cmd"`, `"args": ["/c", "npx", "-y", "@upstash/context7-mcp@4.2.0"]`
+- Linux: `"command": "npx"`, `"args": ["-y", "@upstash/context7-mcp@4.2.0"]`
+
+La prima volta Claude Code chiede se attivare i server del progetto: rispondi sì.
+
 ## 5. Grafica da un HTML di riferimento
 
 Metti l'HTML e i suoi file (css, js, immagini, font) nella cartella `design/reference/` del progetto; logo in `design/logo/`, foto vere in `design/images/`. Poi `/fmc:importa-stile`: l'agente stylist ricava colori, font e sezioni, li rifà in Angular con Tailwind e confronta gli screenshot del riferimento e del sito a 390, 768 e 1440 px, fino a tre giri. Ti mostra gli screenshot affiancati e il diff prima del commit.
@@ -106,7 +114,7 @@ Per un sito nuovo, nella cartella `design/` aggiungi anche `brief.md` (sezioni f
 ## 6. Cosa succede da solo
 
 - **Prima di ogni modifica**: Claude non può scrivere nel `.env`, mettere password o token nel codice, modificare una migrazione già committata o cambiare `.claude/standards/`. Se ci prova viene bloccato e gli viene detto cosa fare. Le password finte sono ammesse nei test, in `testing.py`, `factories.py` e `fixtures/`.
-- **Prima di ogni comando** (Bash o PowerShell): gli stessi divieti valgono anche per i comandi (niente `cat .env`, `sed -i` su una migrazione committata...). Inoltre `git add -A` / `git add .` e il push forzato sono bloccati; un commit o un push su `main` e i comandi che buttano via lavoro (`reset --hard`, `clean -f`, `branch -D`...) ti chiedono conferma. Gli agenti di sola lettura (explorer, architect, reviewer, auditor, updater) possono lanciare solo comandi che leggono.
+- **Prima di ogni comando** (Bash o PowerShell): gli stessi divieti valgono anche per i comandi (niente `cat .env`, `sed -i` su una migrazione committata...). Inoltre `git add -A` / `git add .` e il push forzato sono bloccati; un commit o un push su `main` e i comandi che buttano via lavoro (`reset --hard`, `clean -f`, `branch -D`...) ti chiedono conferma. Gli agenti di sola lettura (explorer, architect, reviewer, domain-reviewer, auditor, updater) possono lanciare solo comandi che leggono.
 - **Prima di ogni lettura** (strumenti Read e Grep): Claude non può leggere il `.env` vero né cercarci dentro, nemmeno con una ricerca larga come `**/*.env*`. Le regole `permissions.deny` di `.claude/settings.json`, aggiunte da `/fmc:standardizza` e `/fmc:aggiorna-standard`, fanno lo stesso da parte di Claude Code.
 - **Dopo ogni modifica**: ruff formatta il file Python e segnala solo gli errori di sintassi; eslint sistema i file Angular. Import inutilizzati e ordine degli import si controllano a fine risposta, così un import scritto prima del suo uso non viene cancellato.
 - **Alla fine di ogni risposta**: se ha modificato file, `ruff check --fix` sui file Python cambiati, il controllo veloce delle regole (`check-rules`: nomi italiani, colori scritti a mano, `any`, import con `../`...), poi tutta la suite di test Django (per qualunque modifica in `django/`) e i test Angular (per qualunque modifica in `angular/`, configurazione compresa). Se falliscono, Claude continua finché non li sistema o ti spiega perché falliscono. Finché un agente sta ancora lavorando i test aspettano.

@@ -25,6 +25,8 @@
   | geocoding `suggest()`, `GEOCODER_BIAS_*` | I07 | fmc-django 0.6.0 |
   | orari di apertura | U24 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione e verifica dell'email | AU01 | fmc-django e @fmc/ui, versione con bartolomeo |
+  | registrazione con più tipi di account aperti al pubblico, campi per tipo, prima configurazione | AU11 | fmc-django e @fmc/ui, versione con bartolomeo |
+  | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui, versione con bartolomeo |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
   | tabella e form dei metadati | UI64-UI66 | @fmc/ui, versione con bartolomeo |

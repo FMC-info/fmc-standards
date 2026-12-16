@@ -11,6 +11,20 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - In produzione: nessuna immagine (la riga la scrive `/fmc:rilascio server`: `<tag delle immagini> (<commit>), <data>`, P05)
 - Domini e sottosistemi del log:
 
+## Invarianti di dominio
+Le regole di prodotto che nessuna modifica, backend o frontend, deve rompere (regola Q29 di `quality.md`): chi vede cosa, cosa non succede mai da solo, i lock che servono. Solo regole del dominio di questo progetto: quelle comuni stanno in `.claude/standards/`. Ognuna ha il suo **test di guardia**, che fallisce se l'invariante si rompe; `fmc:domain-reviewer` le rilegge sui diff che toccano i file elencati. Chi cambia un'invariante di proposito aggiorna nello stesso commit la riga, il test e la voce di `docs/decisioni.md`.
+
+| ID | Invariante | Perché (voce di `docs/decisioni.md`) | Dove vive (file e funzioni) | Test di guardia |
+|---|---|---|---|---|
+
+## Avvio in sviluppo
+Come si avvia il progetto sul PC, per chi lo prova e per gli agenti che lo aprono nel browser. Comandi per Windows e per Linux; se sono uguali, dirlo.
+- Backend: comando, porta e variabili che servono senza `.env` (mai i valori dei segreti)
+- Frontend: comando e porta (`npm start`, A19)
+- Prova da telefono in rete locale: comandi e porte da aprire nel firewall, se servono
+- Utenze di prova: email per ogni ruolo e il comando che le crea; la password **non** si scrive qui, sta fuori da Git (es. `extra/credenziali_demo.md`)
+- Comandi periodici in sviluppo: chi li lancia e come
+
 ## Permessi delle tabelle
 In `docs/permessi.md` (regola B03 di `django.md`): si legge e si aggiorna prima di aggiungere o cambiare un endpoint.
 

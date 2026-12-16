@@ -172,7 +172,7 @@ const WRITE_COMMANDS = /\b(tee|sed\s+-i|perl\s+-i|mv|cp|rm|rmdir|unlink|truncate
 const changesFiles = (s) => writesFile(s) || WRITE_COMMANDS.test(s);
 
 // --- 1. Read-only agents -----------------------------------------------------------------
-const READ_ONLY_AGENTS = /(^|:)(explorer|architect|reviewer|auditor|updater)$/;
+const READ_ONLY_AGENTS = /(^|:)(explorer|architect|reviewer|domain-reviewer|auditor|updater)$/;
 const READ_COMMANDS = new Set([
   'ls', 'dir', 'cat', 'type', 'head', 'tail', 'wc', 'grep', 'egrep', 'rg', 'find', 'sort', 'uniq', 'cut', 'tr',
   'echo', 'pwd', 'stat', 'file', 'tree', 'diff', 'which', 'where', 'basename', 'dirname', 'realpath', 'test', '[',
