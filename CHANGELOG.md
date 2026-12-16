@@ -9,6 +9,7 @@ Punto 1 della lista del 16/12: ogni regola dice da dove viene, e le scelte fmc c
 - **Filtri** (Q48, D16): `FilterMapMixin` resta, come scelta fmc dichiarata; la documentazione di DRF presenta django-filter come una delle opzioni.
 - **Pacchetti** (Q55): rapporti di conformità alla documentazione nel foglio, scheda «Pacchetti Django» (14 controlli: 11 conformi, uno conforme come eccezione dichiarata, uno da verificare e uno non conforme, Django `>=6.0,<6.1` contro K09) e in fondo a «Pacchetti UI» (12 controlli: 7 conformi, uno conforme con il drawer da verificare, 4 da verificare). Il codice dei pacchetti non è stato toccato.
 - Nessuna scelta fmc nuova contraria alla documentazione: nessuna domanda nuova.
+- **Correzione di `status.mjs`** (0.21.3), trovata nella prova su bartolomeo: un ramo `std/` è chiuso solo se `HANDOFF.md` ha la sua riga (`- <ramo>: ...` con l'esito), non una frase che lo cita; «nessuno» non è un fermo.
 
 ## 0.21.5 (non pubblicata)
 
