@@ -88,6 +88,11 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | Comando | Quando |
 |---|---|
 | `/fmc:nuova-entita Contratto crm` | Aggiungere una tabella: modello, API, permesso, test e pagina di gestione |
+| `/fmc:nuovo-endpoint crm POST /api/crm/manage/contracts/<id>/renew/` | Aggiungere un endpoint o un'azione a una vista che c'è già: permessi, test scritti insieme, servizio Angular |
+| `/fmc:nuova-pagina rinnovi /rinnovi staff` | Aggiungere una pagina su misura: componente, rotta con titolo e guard, voce di menu, spec, controllo nel browser |
+| `/fmc:task piano <lavoro>` | Scrivere solo il piano, in `docs/piani/`, per un'altra sessione o per dopo |
+| `/fmc:ux-varianti <punto dell'interfaccia>` | Vedere 2-3 alternative affiancate, con il CSS vero del sito, prima di scegliere e implementare |
+| `/fmc:ux-feedback` | Correggere i punti segnalati con la modalità revisione (note in `docs/ux-review/`) |
 | `/fmc:commit` | Fare il commit di modifiche fatte a mano o fuori da `/fmc:task` |
 | `/fmc:verifica [rilascio]` | Controllo delle regole: script veloce, test e un revisore per ogni area toccata; con `rilascio` tutto dall'ultimo rilascio |
 | `/fmc:rilascio [immagini\|server]` | Portare in produzione il lavoro. `immagini`: rapporto dei rischi (agente release-checker) da ciò che gira in produzione, chiusura della standardizzazione, unione su main, tag `release-...`, immagini nel registro. `server`: elenco unico delle operazioni in quattro sezioni, prova generale in locale con Docker, prova delle migrazioni sulla copia del database, comando `update-site.sh`, controllo finale, riga `In produzione:` in `PROGETTO.md`. Senza argomento fa i due di fila. Se la riga `In produzione:` manca, ti chiede l'output di due comandi sul server |
@@ -95,7 +100,7 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
 
-Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff".
+Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff". Per guardare le pagine nel browser c'è `fmc:ui-check`: apre le pagine toccate a 390 e 1280 px con l'utente giusto e riporta scorrimento orizzontale, errori in console e chiamate fallite. Usa Playwright di `.mcp.json` e i comandi della sezione «Avvio in sviluppo» di `PROGETTO.md`.
 
 **Invarianti di dominio e decisioni.** Le regole di prodotto di un progetto (chi vede cosa, cosa non succede mai da solo) stanno nella sezione «Invarianti di dominio» di `PROGETTO.md`, ognuna con il suo test di guardia; il perché sta in `docs/decisioni.md`, il registro delle decisioni (una voce superata si segna, non si cancella). L'agente `fmc:domain-reviewer` le rilegge sul diff: lo lanciano da soli `/fmc:task` e `/fmc:verifica` quando il diff tocca i file di un'invariante.
 
