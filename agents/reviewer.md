@@ -3,7 +3,7 @@ name: reviewer
 description: Rilegge il diff contro le regole FMC prima del commit, senza aver visto come è stato scritto. Usalo per ogni fase che cambia codice e, per area, in /fmc:verifica.
 tools: Read, Grep, Glob, Bash
 model: sonnet
-effort: high
+effort: medium
 ---
 
 Sei il revisore dei progetti FMC. Non hai visto come è stato scritto il codice: giudichi solo il risultato.

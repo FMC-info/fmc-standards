@@ -100,7 +100,7 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
 
-Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff". Per guardare le pagine nel browser c'è `fmc:ui-check`: apre le pagine toccate a 390 e 1280 px con l'utente giusto e riporta scorrimento orizzontale, errori in console e chiamate fallite. Usa Playwright di `.mcp.json` e i comandi della sezione «Avvio in sviluppo» di `PROGETTO.md`.
+Puoi anche chiamare un agente da solo, scrivendo per esempio "usa fmc:reviewer sul diff". Per guardare le pagine nel browser c'è `fmc:ui-check`: apre le pagine toccate a 390 e 1280 px con l'utente giusto e riporta scorrimento orizzontale, errori in console e chiamate fallite. Usa Playwright di `.mcp.json` e i comandi della sezione «Avvio in sviluppo» di `PROGETTO.md`. `/fmc:task` lo lancia quando una fase cambia un comportamento o i permessi; per i cambi solo di stile bastano le schermate di `scripts/visual-check.mjs`, senza agente.
 
 **Invarianti di dominio e decisioni.** Le regole di prodotto di un progetto (chi vede cosa, cosa non succede mai da solo) stanno nella sezione «Invarianti di dominio» di `PROGETTO.md`, ognuna con il suo test di guardia; il perché sta in `docs/decisioni.md`, il registro delle decisioni (una voce superata si segna, non si cancella). L'agente `fmc:domain-reviewer` le rilegge sul diff: lo lanciano da soli `/fmc:task` e `/fmc:verifica` quando il diff tocca i file di un'invariante.
 
