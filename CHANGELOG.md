@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 (2026-12-16)
+
+Seconda parte degli strumenti nati in website_pharmastaff.
+
+- **`fmc:ui-check`** (Sonnet, impegno medio): apre con Playwright (`.mcp.json`) le pagine toccate a 1280 e 390 px con l'utente del ruolo giusto, e riporta scorrimento orizzontale, errori in console, chiamate `/api/` fallite, resa e testi, con la causa probabile in `percorso:riga`. Avvia i server spenti con i comandi della sezione «Avvio in sviluppo» di `PROGETTO.md`, non scrive mai la password, non conferma azioni che muovono denaro, mandano email o cancellano dati. `/fmc:task` lo lancia quando una fase cambia il frontend.
+- **`/fmc:nuovo-endpoint`**: ricetta per un endpoint o un'azione su una vista esistente: chi lo chiama e cosa vede (invarianti di dominio), tabella dei permessi, serializer, vista, URL, test nello stesso commit (Q28), servizio Angular.
+- **`/fmc:nuova-pagina`**: ricetta per una pagina su misura: componente nella feature, rotta lazy con titolo e guard, voce di menu, classi e token del sito, spec, `fmc:ui-check` anche con un ruolo che non deve vederla.
+- **`/fmc:ux-varianti`**: 2-3 varianti affiancate di un punto dell'interfaccia, in una pagina con il CSS compilato del sito (cartella `.claude/ux-varianti/`, fuori da Git), commentate e scelte dall'utente prima di implementare.
+- **`/fmc:ux-feedback`**: legge le note della modalità revisione (`docs/ux-review/*.json`), ritrova componente ed elemento, smista in chiare, da scegliere (a `/fmc:ux-varianti`) e di prodotto, corregge dopo la conferma. Il pannello e la ricezione delle note sono dei pacchetti (K10, con bartolomeo).
+- **Modo piano di `/fmc:task`** (`/fmc:task piano <lavoro>`): solo esplorazione e piano, scritto in `docs/piani/<data>-<slug>.md` nel formato fisso che un'altra sessione implementa a freddo (contesto con `percorso:riga`, decisioni, fasi verificabili, da non toccare, verifica).
+- **`fmc:tester`**: lancia anche i test di guardia delle invarianti toccate e li riporta a parte; con una suite lenta, durante le fasi solo i moduli pertinenti in un comando (la suite intera resta prima del push); riconosce un test rotto da una data fissa diventata passata (Q27).
+- **`/fmc:commit`**: elenca a parte i file da lasciare fuori (screenshot, `.playwright-mcp/`, varianti, note di revisione) e propone di aggiungerli a `.gitignore`; propone commit separati per lavori mescolati. `/fmc:nuovo-sito` e `/fmc:standardizza` aggiungono quelle cartelle a `.gitignore`.
+
 ## 0.17.0 (2026-12-16)
 
 Regole e strumenti generici nati in website_pharmastaff (che si standardizza senza regole proprie), più le correzioni già su next3.
