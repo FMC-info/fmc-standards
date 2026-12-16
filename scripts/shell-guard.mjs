@@ -475,7 +475,7 @@ for (const segment of segments(text)) {
   }
 }
 
-// Committed migrations are never edited by hand (D29).
+// Committed migrations are never edited from the shell (D29).
 // Judged command by command: only one that writes (a redirection, a writing command by name, sed or
 // perl -i) and names the migration. Reading it (grep rm 0001_x.py, head 0001_x.py | grep touch) is fine.
 for (const segment of segments(text)) {
@@ -487,7 +487,10 @@ for (const segment of segments(text)) {
   if (name === 'chmod' && /^\s*chmod\s+(?:-[a-zA-Z]+\s+)*(?:[ugoa]*-x|0?[0246]{3})\s/.test(segment) && !/\+x/.test(segment)) continue;
   for (const match of segment.matchAll(/[\w./-]*migrations\/\d{4}_[\w-]+\.py/g)) {
     const tracked = run('git', ['ls-files', '--error-unmatch', match[0]], { cwd: root });
-    if (tracked.ok) feedback(`Blocked: ${match[0]} is a committed migration and must not be edited by hand. Create a new migration instead (D29).`);
+    // The one D29 exception (an import of project code replaced with an identical copy of the
+    // function) cannot be checked in a shell command: it goes through Edit, which guard.mjs checks
+    // and turns into a question for the user.
+    if (tracked.ok) feedback(`Blocked: ${match[0]} is a committed migration and must not be edited by hand. Create a new migration instead (D29). The only exception, replacing an import of project code with an identical copy of the function, is made with the Edit tool, which asks the user.`);
   }
 }
 

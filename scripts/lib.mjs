@@ -187,6 +187,16 @@ export function feedback(message) {
   process.exit(2);
 }
 
+/** Ask the user before the action (PreToolUse permission prompt with the reason). */
+export function ask(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason },
+    }),
+  );
+  process.exit(0);
+}
+
 /** True when the project is under fmc-standards: formatting and test hooks run only there. */
 export function isStandardized(root) {
   return existsSync(path.join(root, '.claude', 'standards'));
