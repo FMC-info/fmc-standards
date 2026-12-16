@@ -1,6 +1,8 @@
 # Changelog
 
-## Non ancora pubblicato
+## 0.20.0 (2026-12-16)
+
+Prevenzione e correzione standard delle migrazioni che importano codice del progetto (D29), per la parte 4 di bartolomeo e per ogni standardizzazione che rinomina o sposta un'app.
 
 - **Prevenzione D29**: una migrazione non importa mai codice del progetto (solo `django.*`, libreria standard e dipendenze, `apps.get_model()` e funzioni copiate dentro la migrazione). `check-rules` segnala `from <codice del progetto> import …` (anche dentro una funzione e relativo) e un `import apps.x.y` usato dentro una funzione della migrazione: errore sulle migrazioni nuove, avviso su quelle committate. Gli `import apps.x.validators` scritti da `makemigrations` per validatori, `upload_to` e campi restano ammessi.
 - **`/fmc:standardizza`**: l'analisi elenca le migrazioni committate che importano codice del progetto; la loro correzione (copia identica della funzione, conferma dell'utente, database da zero su SQLite e PostgreSQL, riga D29 in `PROGETTO.md`) è un passo standard del piano, prima di rinominare o spostare l'app, e la fa il coordinatore, non un esecutore (`fmc:executor` si ferma lì).
