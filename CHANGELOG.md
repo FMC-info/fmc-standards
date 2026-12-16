@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.6 (non pubblicata)
+
+Punto 1 della lista del 16/12: ogni regola dice da dove viene, e le scelte fmc contrarie alla documentazione ufficiale sono state ridiscusse.
+
+- **Natura di ogni regola** (Q46): prima del codice, `[Conv: <chiave>]` per una convenzione ufficiale (Django, DRF, Angular, Tailwind, OWASP, WCAG, Docker, GitHub, Google Search Central) o `[fmc: <motivo>]` per una scelta fmc, su tutte le 323 righe di regola. Le chiavi e i loro link sono nella tabella di `rules/README.md`: il link completo non sta in ogni regola, perché le regole si leggono in ogni sessione. Nel foglio, colonna «Natura» nelle schede Regole, Struttura e Log di audit.
+- **Segnali** (Q47, D06): un effetto dopo il salvataggio dentro la stessa app è una chiamata esplicita a una funzione del servizio, non un segnale `post_save`, come chiede la documentazione di Django; i segnali restano fra app (D02) e per il log di audit (L17). Solo per il codice nuovo, senza controllo automatico: bartolomeo e pharmastaff non cambiano. Le email partono dal servizio dopo il commit (D26).
+- **Filtri** (Q48, D16): `FilterMapMixin` resta, come scelta fmc dichiarata; la documentazione di DRF presenta django-filter come una delle opzioni.
+- **Pacchetti** (Q55): rapporti di conformità alla documentazione nel foglio, scheda «Pacchetti Django» (14 controlli: 11 conformi, uno conforme come eccezione dichiarata, uno da verificare e uno non conforme, Django `>=6.0,<6.1` contro K09) e in fondo a «Pacchetti UI» (12 controlli: 7 conformi, uno conforme con il drawer da verificare, 4 da verificare). Il codice dei pacchetti non è stato toccato.
+- Nessuna scelta fmc nuova contraria alla documentazione: nessuna domanda nuova.
+
 ## 0.21.5 (non pubblicata)
 
 Punto 4 della lista del 16/12: la manutenzione di un progetto già standardizzato va avanti da sola e si ferma solo per i problemi gravi.
