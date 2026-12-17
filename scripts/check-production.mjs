@@ -14,7 +14,14 @@
 //   A23  angular/src/index.html has no inline script nor on...= attribute (the CSP blocks them), and the
 //        production build of angular/angular.json does not inline the critical CSS (it loads it with onload).
 //   D08  manage.py check --deploy --fail-level WARNING with the production settings and a fake
-//        .env built from django/.env.example (the real .env is never read).
+//        .env built from django/.env.example (the real .env is never read). The secrets of the fake
+//        .env are generated here, never taken from .env.example: SECRET_KEY random, every other
+//        secret a valid Fernet key (32 random bytes, url-safe base64), so an encryption key works.
+//   E02  django/.env.example holds no value that looks like a real secret (a long random string
+//        with digits and letters): copied to a server, the site would start with a public key.
+//        Secrets are the keys ending in SECRET, SECRET_KEY, PASSWORD, PASSWD, TOKEN, API_KEY,
+//        PRIVATE_KEY, ENCRYPTION_KEY, SIGNING_KEY, ACCESS_KEY, FERNET_KEY(S), SALT, plus the names in
+//        "checkProduction": {"secretKeys": [...]} of .claude/fmc.json.
 //
 // Usage (from the project root, or with --root):
 //   node check-production.mjs [--json] [--no-deploy-check] [--root <dir>]
@@ -233,16 +240,51 @@ function findPython() {
   return dirs.map((d) => path.join(d, exe)).find((p) => existsSync(p)) || (isWindows ? 'python' : 'python3');
 }
 
+// --- E02: secrets in .env.example --------------------------------------------------------------
+const SECRET_NAME = /(^|_)(SECRET|SECRET_KEY|PASSWORD|PASSWD|TOKEN|API_KEY|PRIVATE_KEY|ENCRYPTION_KEY|SIGNING_KEY|ACCESS_KEY|FERNET_KEYS?|SALT)$/;
+const extraSecrets = new Set(((fmcSettings.checkProduction || {}).secretKeys || []).map(String));
+const isSecret = (name) => SECRET_NAME.test(name) || extraSecrets.has(name);
+
+/** Placeholder words that show a value is not a real secret. */
+const PLACEHOLDER = /change|cambia|genera|generate|example|esempio|placeholder|dummy|fake|finto|replace|sostituisci|your|tuo|xxx|<[^>]*>/i;
+
+/** True when a value looks like a real secret: long, no spaces, digits and letters, varied characters. */
+function looksReal(value) {
+  const v = value.replace(/^(['"])(.*)\1$/, '$2');
+  if (v.length < 20 || /\s/.test(v) || PLACEHOLDER.test(v) || !/\d/.test(v) || !/[A-Za-z]/.test(v)) return false;
+  const counts = {};
+  for (const ch of v) counts[ch] = (counts[ch] || 0) + 1;
+  const entropy = -Object.values(counts).reduce((sum, n) => sum + (n / v.length) * Math.log2(n / v.length), 0);
+  return entropy >= 3.5;
+}
+
+/** A test value for a secret: SECRET_KEY long and random (security.W009), the others a valid Fernet key. */
+const fakeSecret = (name) =>
+  name === 'SECRET_KEY' ? randomBytes(48).toString('base64url') : randomBytes(32).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+
+const parseEnv = (text) =>
+  text.split(/\r?\n/).map((line, i) => {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+    return m ? { name: m[1], value: m[2].trim(), line: i + 1 } : null;
+  }).filter(Boolean);
+
+function checkEnvExample() {
+  const example = readText(path.join(root, 'django', '.env.example'));
+  if (example === null) return;
+  for (const { name, value, line } of parseEnv(example)) {
+    if (isSecret(name) && looksReal(value)) {
+      report('django/.env.example', line, 'E02', 'error', `${name} looks like a real secret: leave it empty or write a placeholder (e.g. change-me). Copied to a server, the site would start with a public key; check-production generates its own test value.`);
+    }
+  }
+}
+
 /** The keys of .env.example with their fake values, plus the ones that must look like production. */
 function fakeEnv(example) {
   const values = {};
-  for (const line of example.split(/\r?\n/)) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
-    if (m) values[m[1]] = m[2].trim();
-  }
-  // Long and random, or Django warns (security.W009); DB_ENGINE empty: no database driver needed,
-  // the deploy checks do not connect.
-  Object.assign(values, { SECRET_KEY: randomBytes(48).toString('base64url'), DEBUG: 'False', DB_ENGINE: '' });
+  for (const { name, value } of parseEnv(example)) values[name] = isSecret(name) ? fakeSecret(name) : value;
+  // SECRET_KEY always (security.W009); DB_ENGINE empty: no database driver needed, the deploy checks
+  // do not connect.
+  Object.assign(values, { SECRET_KEY: fakeSecret('SECRET_KEY'), DEBUG: 'False', DB_ENGINE: '' });
   return Object.entries(values);
 }
 
@@ -281,6 +323,7 @@ checkRevisionLabel();
 checkNoLatest();
 checkFrontendCopy();
 checkCspBuild();
+checkEnvExample();
 checkDeploy();
 
 const errors = findings.filter((f) => f.level === 'error').length;
