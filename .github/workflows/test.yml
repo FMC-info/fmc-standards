@@ -27,8 +27,9 @@ jobs:
           python-version: '3.12'
       # Same ruff version as the projects' requirements-dev.txt, so the templates format the same way.
       # Django, DRF and python-decouple: run-rule-tests.py and the rule tests run on a small project.
+      # psycopg: migration-roundtrip.mjs on a real PostgreSQL in Docker (Linux runner only).
       - name: Install ruff, Pillow and Django
-        run: python -m pip install ruff==0.14.5 pillow django djangorestframework python-decouple
+        run: python -m pip install ruff==0.14.5 pillow django djangorestframework python-decouple "psycopg[binary]"
       - name: Syntax check
         shell: bash
         run: |

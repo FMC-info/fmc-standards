@@ -5,9 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const scripts = path.resolve(import.meta.dirname, '..', 'scripts');
 const isWindows = process.platform === 'win32';
@@ -2799,4 +2800,135 @@ test('status shows rules version, std/ branches, verification, CI and holds (C23
   assert.match(report.ci.status, /^success \(CI, abcdef1/);
   assert.deepEqual(report.holds, ['2026-12-16 non unire su main: prova a mano']);
   assert.match(runScript('status.mjs', ['--no-ci'], root).stdout, /closed  std\/1-sicurezza/);
+});
+
+// --- 0.21.4: agents log, fmc:migrator (X43, T18) ---------------------------------------------
+
+test('agents log records calls with the agent file model and effort, stops with duration, resumes and failures (X43)', () => {
+  const root = makeProject({});
+  // agents-log.mjs reads its mode from argv: run it like hooks.json does.
+  const runLog = (mode, payload) => spawnSync(process.execPath, [path.join(scripts, 'agents-log.mjs'), mode], { input: JSON.stringify({ cwd: root, ...payload }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+  const call = runLog('call', {
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'fmc:reviewer', description: 'review', prompt: '...' },
+    tool_response: { agentId: 'a1', totalDurationMs: 42000, totalToolUseCount: 17, usage: { input_tokens: 1000, output_tokens: 200 } },
+  });
+  assert.equal(call.status, 0, call.stderr);
+  runLog('call', { tool_name: 'Agent', tool_input: { subagent_type: 'fmc:reviewer', effort: 'high' }, tool_response: { agentId: 'a2', totalDurationMs: 60000, totalToolUseCount: 30 } });
+  runLog('failed', { tool_name: 'Agent', tool_input: { subagent_type: 'fmc:backend' }, error: 'Agent stopped: usage limit\nmore' });
+  runLog('resume', { tool_name: 'SendMessage', tool_input: { to: 'a2', message: 'fix the test' } });
+  const track = (mode, payload) => spawnSync(process.execPath, [path.join(scripts, 'agents-tracker.mjs'), mode], { input: JSON.stringify({ cwd: root, session_id: 's1', ...payload }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+  track('start', { agent_id: 'bg1', agent_type: 'fmc:migrator' });
+  track('stop', { agent_id: 'bg1', agent_type: 'fmc:migrator', last_assistant_message: '\nMigrazione crm 0007: PASS avanti e indietro\naltro' });
+
+  const lines = readFileSync(path.join(root, '.claude', 'agents-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const events = lines.map((l) => l.event);
+  assert.deepEqual(events, ['call', 'call', 'failed', 'resume', 'stop']);
+  assert.equal(lines[1].model, 'sonnet'); // from agents/reviewer.md
+  assert.equal(lines[1].effort, 'high'); // passed at launch, wins over the file
+  assert.equal(lines[0].effort, 'medium');
+  assert.equal(lines[2].error, 'Agent stopped: usage limit');
+  assert.equal(lines[4].agentType, 'fmc:migrator');
+  assert.equal(typeof lines[4].durationMs, 'number');
+  assert.equal(lines[4].last, 'Migrazione crm 0007: PASS avanti e indietro');
+
+  const report = JSON.parse(runScript('agents-report.mjs', ['--json'], root).stdout);
+  const byAgent = Object.fromEntries(report.agents.map((a) => [a.agent, a]));
+  assert.equal(byAgent['fmc:reviewer'].runs, 2);
+  assert.equal(byAgent['fmc:reviewer'].resumes, 1);
+  assert.equal(byAgent['fmc:reviewer'].avgSeconds, 51);
+  assert.equal(byAgent['fmc:reviewer'].avgToolUses, 24);
+  assert.equal(byAgent['fmc:backend'].failures, 1);
+  assert.equal(byAgent['fmc:migrator'].runs, 1);
+  assert.match(runScript('agents-report.mjs', [], root).stdout, /Tokens are not totals/);
+
+  // Projects not under fmc-standards: no log at all.
+  const plain = makeProject({}, { standardized: false });
+  spawnSync(process.execPath, [path.join(scripts, 'agents-log.mjs'), 'call'], { input: JSON.stringify({ cwd: plain, tool_input: { subagent_type: 'x' } }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: plain } });
+  assert.equal(existsSync(path.join(plain, '.claude', 'agents-log.jsonl')), false);
+  assert.equal(runScript('agents-report.mjs', [], plain).status, 1);
+});
+
+test('migration-roundtrip finds the migration before the one to test and refuses wrong arguments (T18)', async () => {
+  const { previousMigration } = await import(pathToFileURL(path.join(scripts, 'migration-roundtrip.mjs')).href);
+  const root = makeProject({
+    'django/manage.py': '',
+    'django/apps/crm/migrations/__init__.py': '',
+    'django/apps/crm/migrations/0001_initial.py': '',
+    'django/apps/crm/migrations/0002_year.py': '',
+    'django/apps/crm/migrations/0003_split_codes.py': '',
+  });
+  const dir = path.join(root, 'django', 'apps', 'crm', 'migrations');
+  assert.deepEqual(previousMigration(dir, '0003'), { migration: '0003_split_codes', previous: '0002_year' });
+  assert.deepEqual(previousMigration(dir, '0002_year'), { migration: '0002_year', previous: '0001_initial' });
+  assert.deepEqual(previousMigration(dir, '0001_initial.py'), { migration: '0001_initial', previous: 'zero' });
+  assert.equal(previousMigration(dir, '0009'), null);
+  assert.equal(runScript('migration-roundtrip.mjs', [], root).status, 2);
+  assert.match(runScript('migration-roundtrip.mjs', ['crm', '0009'], root).stdout, /migration 0009 not found/);
+  // No config/settings/test.py: PostgreSQL is not available, and the script says the test did not run.
+  const skipped = runScript('migration-roundtrip.mjs', ['crm', '0003'], root);
+  assert.equal(skipped.status, 3);
+  assert.match(skipped.stdout, /NOT run/);
+});
+
+/** Docker that answers and a Python with Django and psycopg: only then the real round trip runs. */
+const roundtripPython = (() => {
+  if (isWindows || !djangoPython) return '';
+  if (spawnSync('docker', ['info'], { encoding: 'utf8' }).status !== 0) return '';
+  return spawnSync(djangoPython, ['-c', 'import psycopg'], { encoding: 'utf8' }).status === 0 ? djangoPython : '';
+})();
+
+test('migration-roundtrip migrates forward, back and forward again on a real PostgreSQL (T18)', { skip: roundtripPython ? false : 'needs Linux, Docker and a Python with Django and psycopg' }, () => {
+  const testSettings = [
+    'import os',
+    'SECRET_KEY = "test-not-a-secret"',
+    'INSTALLED_APPS = ["django.contrib.contenttypes", "apps.crm"]',
+    'DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"',
+    'if os.environ.get("DB_ENGINE") == "postgres":',
+    '    DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": os.environ["DB_NAME"], "USER": os.environ["DB_USER"], "PASSWORD": os.environ["DB_PASSWORD"], "HOST": os.environ["DB_HOST"], "PORT": os.environ["DB_PORT"]}}',
+    'else:',
+    '    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}',
+    '',
+  ].join('\n');
+  const migration = (reverse) => [
+    'from django.db import migrations, models',
+    '',
+    '',
+    'def forwards(apps, schema_editor):',
+    '    Invoice = apps.get_model("crm", "Invoice")',
+    '    for invoice in Invoice.objects.all():',
+    '        invoice.year = int(invoice.code[:4])',
+    '        invoice.save()',
+    '',
+    '',
+    'class Migration(migrations.Migration):',
+    '    dependencies = [("crm", "0001_initial")]',
+    `    operations = [migrations.AddField("invoice", "year", models.IntegerField(null=True)), migrations.RunPython(forwards${reverse ? ', migrations.RunPython.noop' : ''})]`,
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'django/manage.py': 'import os, sys\nos.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")\nfrom django.core.management import execute_from_command_line\nexecute_from_command_line(sys.argv)\n',
+    'django/config/__init__.py': '',
+    'django/config/settings/__init__.py': '',
+    'django/config/settings/test.py': testSettings,
+    'django/apps/__init__.py': '',
+    'django/apps/crm/__init__.py': '',
+    'django/apps/crm/apps.py': 'from django.apps import AppConfig\n\n\nclass CrmConfig(AppConfig):\n    name = "apps.crm"\n    label = "crm"\n',
+    'django/apps/crm/models.py': 'from django.db import models\n\n\nclass Invoice(models.Model):\n    code = models.CharField(max_length=20)\n    year = models.IntegerField(null=True)\n',
+    'django/apps/crm/migrations/__init__.py': '',
+    'django/apps/crm/migrations/0001_initial.py': 'from django.db import migrations, models\n\n\nclass Migration(migrations.Migration):\n    initial = True\n    dependencies = []\n    operations = [migrations.CreateModel(name="Invoice", fields=[("id", models.BigAutoField(primary_key=True)), ("code", models.CharField(max_length=20))])]\n',
+    'django/apps/crm/migrations/0002_year.py': migration(true),
+  });
+  // The script uses the project's virtualenv, or python3 without one. When the test Python is in a
+  // virtualenv (FMC_TEST_PYTHON locally), point django/.venv at it; in the CI python3 is the one.
+  const prefixes = spawnSync(roundtripPython, ['-c', 'import sys; print(sys.prefix); print(sys.base_prefix)'], { encoding: 'utf8' }).stdout.split(/\r?\n/);
+  if (prefixes[0] && prefixes[0] !== prefixes[1]) symlinkSync(prefixes[0], path.join(root, 'django', '.venv'));
+  const ok = runScript('migration-roundtrip.mjs', ['crm', '0002', '--json'], root);
+  assert.equal(ok.status, 0, ok.stdout);
+  assert.deepEqual(JSON.parse(ok.stdout).steps.map((s) => s.ok), [true, true, true]);
+
+  write(root, 'django/apps/crm/migrations/0002_year.py', migration(false));
+  const irreversible = runScript('migration-roundtrip.mjs', ['crm', '0002'], root);
+  assert.equal(irreversible.status, 1);
+  assert.match(irreversible.stdout, /FAIL backward: crm to 0001_initial[\s\S]*IrreversibleError/);
 });

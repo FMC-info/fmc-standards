@@ -1,0 +1,49 @@
+// A throwaway PostgreSQL in Docker for checks that must run on the production database engine:
+// fmc-check --postgres (X23, the Django tests) and migration-roundtrip.mjs (fmc:migrator).
+// The version is the one written in PROGETTO.md ("- PostgreSQL in produzione: 17"), 17 otherwise.
+// The project's config/settings/test.py reads DB_ENGINE and the DB_* values (D55): the real .env
+// and the development database are never involved.
+
+import path from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { run } from './lib.mjs';
+
+export const PG = { user: 'fmc', password: 'fmc-check-not-a-real-password', db: 'fmc' };
+
+/** PostgreSQL major version used in production, from PROGETTO.md (17 when it is not written). */
+export function postgresVersion(root) {
+  const file = path.join(root, 'PROGETTO.md');
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  return text.match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || '17';
+}
+
+/**
+ * Start the container and wait until it accepts connections (the image restarts once after init).
+ * Returns { id, image, port } or { skip: reason }.
+ */
+export function startTempPostgres(root) {
+  if (!existsSync(path.join(root, 'django', 'config', 'settings', 'test.py'))) {
+    return { skip: 'no config/settings/test.py: the test settings choose PostgreSQL from DB_ENGINE (D55)' };
+  }
+  const image = `postgres:${postgresVersion(root)}`;
+  const started = run('docker', ['run', '-d', '--rm', '-e', `POSTGRES_USER=${PG.user}`, '-e', `POSTGRES_PASSWORD=${PG.password}`, '-e', `POSTGRES_DB=${PG.db}`, '-p', '127.0.0.1::5432', image]);
+  if (started.missing) return { skip: 'docker not found' };
+  if (!started.ok) return { skip: `docker could not start ${image}: ${started.output.split(/\r?\n/).at(-1)}` };
+  const id = started.stdout.trim();
+  const port = run('docker', ['port', id, '5432/tcp']).stdout.trim().split(/\r?\n/)[0]?.split(':').pop();
+  for (let i = 0; i < 90; i++) {
+    if (run('docker', ['exec', id, 'psql', '-h', '127.0.0.1', '-U', PG.user, '-d', PG.db, '-c', 'select 1']).ok) return { id, image, port };
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  }
+  run('docker', ['stop', id]);
+  return { skip: `${image} did not accept connections within 90 seconds` };
+}
+
+export function stopTempPostgres(postgres) {
+  if (postgres?.id) run('docker', ['stop', postgres.id]);
+}
+
+/** Environment that points config/settings/test.py at the container. */
+export function postgresEnv(postgres) {
+  return { DB_ENGINE: 'postgres', DB_NAME: PG.db, DB_USER: PG.user, DB_PASSWORD: PG.password, DB_HOST: '127.0.0.1', DB_PORT: postgres.port };
+}
