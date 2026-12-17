@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.5 (2026-12-17)
+
+Punto 4 della lista del 16/12: la manutenzione di un progetto già standardizzato va avanti da sola e si ferma solo per i problemi gravi.
+
+- **Regole `allow` nel modello delle impostazioni** (Q49): script del plugin, `manage.py test`, `makemigrations`, `migrate`, `check`, `showmigrations`, ruff, `npm run`, `git add` e `git commit` (anche con `-C`), `gh run list` e `view`, per Bash e PowerShell. Il `*` copre il Python del virtualenv con qualsiasi percorso, su Windows e su Linux. `sync-standards.mjs` aggiunge ai progetti le regole che mancano, senza toccare le loro. I controlli del plugin che chiedono conferma (commit su `main`, push, tag, D29) restano: arrivano a fine fila.
+- **Esecuzioni senza nessuno davanti** (Q49), nella guida: `claude --permission-mode acceptEdits` e `denyInsteadOfPrompting` nelle impostazioni dell'utente, perché Claude Code non la legge da quelle del progetto. Mai `bypassPermissions`.
+- **«Allow» dall'hook** (Q50): non serve. Le regole coprono anche il Python del virtualenv, l'unico caso che si pensava di dare all'hook, quindi `shell-guard.mjs` non risponde «allow». `permission-probe.mjs` lo prova una volta sul PC: quattro `claude -p` su un progetto finto (regola del modello, hook di plugin in modo normale e in modo auto, controllo).
+- **Profilo manutenzione** (C24) in `/fmc:aggiorna-standard` e in una nuova `/fmc:standardizza`: i default diventano decisioni (`skipRules` con la fase che sistema la regola, correzione subito fino a 5 file), modo autonomo della fila come normale, riepilogo unico.
+- **Fermate chiuse** (Q57): ogni fermata è `- Fermata <CODICE>: <motivo>` in `HANDOFF.md`. Nel profilo manutenzione valgono solo `TEST`, `MIGRAZIONE`, `D29`, `SICUREZZA`, `INVARIANTE` e `CI`; nella prima standardizzazione anche `DOMANDA` e `DEROGA`. `stop-check.mjs` rifiuta gli altri codici, e il coordinatore decide quella fermata con la proposta prudente.
+- **Regole all'ultima versione a fine standardizzazione**: l'ultima fase dell'ultima macro-parte fa `sync-standards --apply` e `check-rules --all`, mai a metà di una macro-parte.
+
 ## 0.21.4 (2026-12-17)
 
 Punto 5 della lista del 16/12: agenti misurati, assenze verificate, un agente per le migrazioni.

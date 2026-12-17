@@ -2932,3 +2932,53 @@ test('migration-roundtrip migrates forward, back and forward again on a real Pos
   assert.equal(irreversible.status, 1);
   assert.match(irreversible.stdout, /FAIL backward: crm to 0001_initial[\s\S]*IrreversibleError/);
 });
+
+// --- 0.21.5: permissions (X44, Q50) -------------------------------------------------------------
+
+test('permission-probe runs the four probes and reads the marker files (Q50)', { skip: isWindows ? 'fake claude is a shell script' : false }, () => {
+  // A fake claude that always runs the command it is asked to run (as if everything were allowed).
+  const bin = mkdtempSync(path.join(tmpdir(), 'fmc-fake-claude-'));
+  writeFileSync(
+    path.join(bin, 'claude'),
+    `#!${process.execPath}\nconst { execSync } = require('node:child_process');\nconst a = process.argv.slice(2);\nif (a[0] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0); }\nconst prompt = a[a.indexOf('-p') + 1];\nexecSync(prompt.split('DONE: ')[1]);\nconsole.log('{"result":"DONE"}');\n`,
+    { mode: 0o755 },
+  );
+  const result = spawnSync(process.execPath, [path.join(scripts, 'permission-probe.mjs'), '--json'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.results.map((r) => [r.id, r.ran]), [['A', true], ['B', true], ['C', true], ['D', true]]);
+  const text = spawnSync(process.execPath, [path.join(scripts, 'permission-probe.mjs')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } }).stdout;
+  assert.match(text, /C RAN +control: no rule, no hook {2}<- unexpected/);
+});
+
+test('sync-standards adds the missing allow rules of the workflow and keeps the project ones (X44)', () => {
+  const root = makeProject({ '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(make docs)'], deny: [] } }) });
+  const report = JSON.parse(runScript('sync-standards.mjs', ['--json'], root).stdout);
+  assert.ok(report.missingAllow.includes('Bash(*python* *manage.py test*)'));
+  runScript('sync-standards.mjs', ['--apply'], root);
+  const settings = JSON.parse(readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  assert.equal(settings.permissions.allow[0], 'Bash(make docs)');
+  assert.ok(settings.permissions.allow.includes('PowerShell(git commit *)'));
+  assert.ok(settings.permissions.deny.includes('Read(**/.env)'));
+  assert.equal(JSON.parse(runScript('sync-standards.mjs', ['--json'], root).stdout).missingAllow.length, 0);
+});
+
+test('stop-check allows only the serious stops in the maintenance profile (Q57)', () => {
+  const root = makeProject({
+    'HANDOFF.md': [
+      '# Stato del lavoro',
+      '## In corso',
+      '- Fermata TEST: test_invoices rosso dopo 3 tentativi, fase 2b',
+      '- Fermata DOMANDA: nome del menu Contratti o Accordi',
+      '- Fermata: manca il permesso',
+      '',
+    ].join('\n'),
+  });
+  const first = JSON.parse(runScript('stop-check.mjs', ['--json'], root).stdout);
+  assert.deepEqual(first.stops.map((s) => [s.code, s.allowed]), [['TEST', true], ['DOMANDA', true], ['', false]]);
+  const maintenance = runScript('stop-check.mjs', ['--profile', 'manutenzione'], root);
+  assert.equal(maintenance.status, 1);
+  assert.match(maintenance.stdout, /REFUSED HANDOFF\.md:4 DOMANDA/);
+  assert.match(maintenance.stdout, /1 allowed, 2 refused \(maintenance profile/);
+  assert.equal(runScript('stop-check.mjs', [], makeProject({ 'HANDOFF.md': '## In corso\n' })).status, 0);
+});
