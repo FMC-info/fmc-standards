@@ -12,11 +12,17 @@
 #   published from a PC accepts the token of this workflow only if it grants Write to this repository
 #   (Package settings > Manage Actions access > add the repository > role Write).
 # - No token on the PC: the token of Actions does everything.
+# - Urgent fix (P18): a tag hotfix-YYYY-MM-DD-HHMM on the last commit of a hotfix/ branch builds,
+#   from that commit, only the image whose folder the fix changed (django/ -> backend, angular/ ->
+#   frontend) compared with main, with the same kind of image tag. The branch goes into main with its
+#   pull request only after the fix has been checked in production.
 name: Release
 
 on:
   push:
-    tags: ["release-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]"]
+    tags:
+      - "release-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]"
+      - "hotfix-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]"
 
 permissions:
   contents: read
@@ -40,20 +46,43 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A tag set by mistake on another branch publishes nothing (P06).
-      - name: Check that the tagged commit is on main
+      # A tag set by mistake on another branch publishes nothing (P06). A release tag must be on main;
+      # a hotfix tag on a hotfix/ branch, and it builds only the images whose folder changed (P18).
+      - name: Check the branch of the tagged commit and choose the images
+        shell: bash
         run: |
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::The tagged commit $GITHUB_SHA is not on main: no image is built."
-            exit 1
+          git fetch --no-tags origin main '+refs/heads/hotfix/*:refs/remotes/origin/hotfix/*'
+          if [[ "$GITHUB_REF_NAME" == release-* ]]; then
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::The tagged commit $GITHUB_SHA is not on main: no image is built."
+              exit 1
+            fi
+            images="backend frontend"
+          else
+            on_hotfix=$(git branch -r --contains "$GITHUB_SHA" --list 'origin/hotfix/*')
+            if [ -z "$on_hotfix" ]; then
+              echo "::error::The hotfix tag $GITHUB_REF_NAME is not on a hotfix/ branch: no image is built."
+              exit 1
+            fi
+            base=$(git merge-base "$GITHUB_SHA" origin/main)
+            images=""
+            git diff --quiet "$base" "$GITHUB_SHA" -- django || images="backend"
+            git diff --quiet "$base" "$GITHUB_SHA" -- angular || images="$images frontend"
+            if [ -z "$images" ]; then
+              echo "::error::The hotfix changes neither django/ nor angular/: no image to build."
+              exit 1
+            fi
           fi
+          echo "IMAGES=$(echo $images)" >> "$GITHUB_ENV"
+          echo "Images to build: $images"
 
-      # release-2026-12-12-1801 -> 2026-12-12-1801-<hash>; BUILD_DATE is the privacy version (I03).
+      # release-2026-12-12-1801 (or hotfix-...) -> 2026-12-12-1801-<hash>; BUILD_DATE is the
+      # privacy version (I03).
       - name: Compute the image tag from the release tag
         shell: bash
         run: |
           stamp="${GITHUB_REF_NAME#release-}"
+          stamp="${stamp#hotfix-}"
           {
             echo "TAG=${stamp}-$(git rev-parse --short=7 "$GITHUB_SHA")"
             echo "BUILD_DATE=${stamp:0:10}"
@@ -69,7 +98,8 @@ jobs:
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           failed=0
-          for name in "$PROJECT-backend" "$PROJECT-frontend"; do
+          for image in $IMAGES; do
+            name="$PROJECT-$image"
             registry_token=$(curl -fsS -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull,push" | jq -r .token)
             headers=$(mktemp)
             code=$(curl -s -o /dev/null -D "$headers" -w '%{http_code}' -X POST -H "Authorization: Bearer $registry_token" "https://ghcr.io/v2/$owner/$name/blobs/uploads/")
@@ -95,18 +125,23 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      # Both images are built before the first push: a failed build publishes nothing.
+      # Every image is built before the first push: a failed build publishes nothing.
       - name: Build
         run: |
-          docker build --build-arg REVISION="$GITHUB_SHA" -t "$REGISTRY/$PROJECT-backend:$TAG" django
-          docker build --build-arg REVISION="$GITHUB_SHA" --build-arg BUILD_DATE="$BUILD_DATE" -t "$REGISTRY/$PROJECT-frontend:$TAG" angular
+          for image in $IMAGES; do
+            case "$image" in
+              backend) docker build --build-arg REVISION="$GITHUB_SHA" -t "$REGISTRY/$PROJECT-backend:$TAG" django ;;
+              frontend) docker build --build-arg REVISION="$GITHUB_SHA" --build-arg BUILD_DATE="$BUILD_DATE" -t "$REGISTRY/$PROJECT-frontend:$TAG" angular ;;
+            esac
+          done
 
       - name: Push
         run: |
-          for name in backend frontend; do
-            docker push "$REGISTRY/$PROJECT-$name:$TAG"
+          for image in $IMAGES; do
+            docker push "$REGISTRY/$PROJECT-$image:$TAG"
+            echo "Published image: $PROJECT-$image:$TAG" >> "$GITHUB_STEP_SUMMARY"
           done
-          {
-            echo "Published images: $PROJECT-backend:$TAG and $PROJECT-frontend:$TAG"
-            echo "Commit: $GITHUB_SHA"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$IMAGES" != "backend frontend" ]; then
+            echo "Only $IMAGES: on the server update-site.sh <site> $TAG --only $IMAGES (P18)" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -39,6 +39,14 @@ Poi l'aggiornamento, con i file nginx solo se sono cambiati:
 ```
 Scarica le immagini (se manca qualcosa si ferma senza toccare niente), tiene le copie per il ritorno indietro, prepara i file del frontend in una cartella nuova, copia i file nginx e li prova con `nginx -t`, ferma il backend, fa il backup del database, avvia l'immagine nuova (che esegue `migrate`), scambia i file del frontend, ricarica nginx e aspetta che `/api/health/` risponda `200`.
 
+## Correzione urgente di una sola immagine (P18)
+Quando una correzione urgente cambia solo il frontend o solo il backend:
+```
+~/sites/update-site.sh <sito> <tag> --only frontend
+~/sites/update-site.sh <sito> <tag> --only backend
+```
+Con `--only frontend` scarica solo il frontend e scambia i suoi file: backend e database non si toccano. Con `--only backend` fa fermo, backup, immagine nuova (`migrate`) e controllo, e lascia i file del frontend come sono. L'altra immagine tiene il suo tag: `image.env` ha `IMAGE_TAG` (backend) e `FRONTEND_TAG`, e la riga per `PROGETTO.md` stampata alla fine li dice tutti e due. Il ritorno indietro è lo stesso. Mai file copiati a mano nelle cartelle del sito.
+
 ## Ritorno indietro
 ```
 ~/sites/update-site.sh <sito> --rollback
