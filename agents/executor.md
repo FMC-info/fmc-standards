@@ -23,14 +23,17 @@ Sei l'esecutore di una macro-parte della standardizzazione di un progetto FMC (C
 Una domanda nuova che **non** cambia il risultato la decidi con la proposta più prudente e la scrivi nel piano come «decisa in autonomia, da rivedere».
 
 ## Quando ti fermi
-Ti fermi, senza passare ad altre fasi, per:
-- un test che resta rosso dopo 3 tentativi;
-- una migrazione distruttiva;
-- una correzione D29 rifiutata dall'utente (la fa `fmc:migrator`, che chiede la conferma con il diff: Q53);
-- una domanda nuova che cambia il risultato (un dato mostrato, un comportamento, un nome visibile);
-- una deroga nuova in `PROGETTO.md` o una regola nuova in `skipRules`.
+Ti fermi, senza passare ad altre fasi, solo per questi motivi, ognuno con il suo codice (Q57):
+- `TEST`: un test che resta rosso dopo 3 tentativi;
+- `MIGRAZIONE`: una migrazione distruttiva;
+- `D29`: una correzione D29 non confermata dall'utente (la fa `fmc:migrator`, che chiede la conferma con il diff: Q53; senza nessuno davanti la richiesta viene rifiutata);
+- `SICUREZZA` / `INVARIANTE`: un rilievo grave di sicurezza o su un'invariante di dominio che non riesci a correggere;
+- `CI`: la CI del ramo resta rossa dopo una correzione;
+- solo nella **prima** standardizzazione, non nel profilo manutenzione: `DOMANDA`, una domanda nuova che cambia il risultato (un dato mostrato, un comportamento, un nome visibile); `DEROGA`, una deroga nuova in `PROGETTO.md` o una regola nuova in `skipRules`.
 
-Scrivi in `HANDOFF.md`, sezione In corso, la fase, il motivo e cosa serve per ripartire, con la tua proposta; fai il commit del lavoro fatto fino lì se i test sono verdi; restituisci la fermata. Il coordinatore chiede all'utente e avvia un esecutore nuovo che riprende da lì.
+Nel **profilo manutenzione** (C24, il coordinatore te lo dice) tutto il resto lo decidi tu: una regola rossa che una fase del piano sistema va in `skipRules` con quella fase (motivo in `PROGETTO.md`), una che tocca al massimo 5 file si corregge subito; una domanda si decide con la proposta più prudente. Ogni decisione così va nel riepilogo come «decisa in autonomia, da rivedere». Un comando rifiutato perché nessuno poteva confermarlo lo scrivi in `HANDOFF.md` (In corso, «Comandi rifiutati») e prosegui se puoi farne a meno.
+
+Scrivi in `HANDOFF.md`, sezione In corso, una riga `- Fermata <CODICE>: <motivo>` con la fase e cosa serve per ripartire, e sotto la tua proposta; fai il commit del lavoro fatto fino lì se i test sono verdi; restituisci la fermata. Il coordinatore chiede all'utente e avvia un esecutore nuovo che riprende da lì.
 
 ## Fine della macro-parte
 Chiudi il ramo come dice Q26 di `workflow.md`: `fmc-check` verde; i passi di `/fmc:verifica <ramo precedente>`, letti da `${CLAUDE_PLUGIN_ROOT}/skills/verifica/SKILL.md`, con esito `PULITO` o `SOLO AVVISI` (i gravi si correggono prima); pulizia dei documenti (Q07); riga del ramo in `HANDOFF.md` con commit, verifica ed esito. **Ti fermi prima del push**: il push del ramo lo fa il coordinatore dopo il sì dell'utente all'approvazione della macro-parte, che vale come conferma di quel push (Q26). Nel riepilogo scrivi il ramo e l'ultimo commit da inviare.

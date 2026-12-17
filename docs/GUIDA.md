@@ -145,8 +145,27 @@ I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero t
 - `node <plugin>/scripts/release-facts.mjs`: cosa andrebbe in produzione rispetto a ciò che gira adesso (riga `In produzione:` di `PROGETTO.md`);
 - `node <plugin>/scripts/rehearsal.mjs --old <tag in produzione> --new <tag nuovo>`: prova generale del rilascio con Docker e dati finti (migrazioni, `NGINX.CONF` vero, stato del sito, manutenzione, immagine precedente sullo schema nuovo); `--plan` dice cosa userebbe senza avviare niente;
 - `node <plugin>/scripts/sync-standards.mjs`: quali regole del progetto sono vecchie rispetto al plugin.
+- `node <plugin>/scripts/status.mjs` (`/fmc:stato`), `dev-servers.mjs` (`/fmc:avvia-server`), `env-check.mjs`, `commit-prep.mjs`, `update-report.mjs`, `wait-ci.mjs <ramo>`, `branch-close-check.mjs`, `stop-check.mjs`, `migration-roundtrip.mjs <app> <migrazione>`, `agents-report.mjs`: li usano i comandi; ognuno dice in testa cosa fa e come si lancia.
 
 `<plugin>` è la cartella del plugin installato; dentro una sessione Claude la conosce già.
+
+## 6c. Lavoro senza nessuno davanti (manutenzione)
+Su un progetto già standardizzato, `/fmc:aggiorna-standard` e una nuova `/fmc:standardizza` vanno avanti da sole (profilo manutenzione) e si fermano solo per i problemi gravi: test rosso dopo 3 tentativi, migrazione distruttiva, correzione D29, rilievo grave di sicurezza o di un'invariante, CI rossa dopo una correzione. Alla fine c'è un riepilogo unico.
+
+Perché nessun comando resti in attesa di una conferma:
+1. Il progetto ha già, in `.claude/settings.json`, le regole `allow` per i comandi del flusso (script del plugin, `manage.py test`, `makemigrations`, `migrate`, ruff, `npm run`, `git add` e `git commit`, `gh run list` e `view`); `/fmc:aggiorna-standard` aggiunge quelle che mancano. Un commit su `main`, i push, i tag e la correzione D29 chiedono comunque la tua conferma: arrivano alla fine della fila.
+2. Sul PC che fa la manutenzione, nelle **tue** impostazioni (non in quelle del progetto, dove Claude Code non la legge), metti `denyInsteadOfPrompting`: un comando non previsto viene rifiutato invece di aspettare, e l'esecutore lo scrive in `HANDOFF.md`. Il file è `%USERPROFILE%\.claude\settings.json` su Windows e `~/.claude/settings.json` su Linux; dentro, insieme a ciò che c'è già:
+   ```json
+   { "permissions": { "denyInsteadOfPrompting": true } }
+   ```
+   Toglilo quando lavori con Claude davanti: con questa impostazione non ti chiede più niente, rifiuta.
+3. Avvia Claude Code accettando da solo le modifiche ai file. Il comando è lo stesso su Windows (PowerShell) e su Linux:
+   ```
+   claude --permission-mode acceptEdits
+   ```
+   Mai `--dangerously-skip-permissions` (`bypassPermissions`): è solo per macchine isolate.
+
+**Prova dei permessi** (una volta, prima di contarci): dalla cartella del plugin clonato lancia `node scripts/permission-probe.mjs`, uguale su Windows e su Linux. Fa quattro richieste brevi a Claude Code su un progetto finto in una cartella temporanea e dice quali comandi sono partiti senza conferma: la regola del modello, l'«allow» da un hook di plugin in modo normale e in modo auto, e un controllo che deve restare fermo. Manda la tabella alla chat delle regole.
 
 ## 7. Cambiare modello o impegno per un lavoro
 
