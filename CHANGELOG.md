@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.8 (non pubblicata)
+
+Tre punti dalla correzione urgente in produzione di bartolomeo (grave 5, perdita di dati nel form dei clienti).
+
+- **Correzioni urgenti solo con le immagini (nuova P18)**: in produzione arrivano solo le immagini Docker, mai file copiati a mano sul server (archivi da scompattare in `/var/www/…`, `docker cp`). Immagini costruite dal ramo `hotfix/`, solo quella che cambia, con un tag proprio; sul server l'aggiornamento abituale, lanciato dall'utente; nel rapporto il tag in produzione prima della correzione, per tornare indietro.
+  - `update-site.sh` del modello: nuova opzione `--only frontend|backend`. `image.env` tiene i due tag (`IMAGE_TAG`, `FRONTEND_TAG`), la riga `In produzione:` li dice tutti e due quando sono diversi (P05); il ritorno indietro rimette ciò che c'era.
+  - `release.yml` del modello: nuovo tag `hotfix-AAAA-MM-GG-HHMM` sul commit di un ramo `hotfix/`, che costruisce solo le immagini delle cartelle cambiate rispetto a `main`.
+  - `/fmc:rilascio` ha la sezione per il ramo `hotfix/`.
+- **Q26 esteso alle perdite di dati**: l'eccezione `hotfix/` vale per le correzioni urgenti di sicurezza **o di perdita di dati**. Senza CI su `main` (standardizzazione in corso) test e build si fanno in locale e si dichiarano nel rapporto e nella pull request; la pull request si unisce solo dopo la prova in produzione.
+- **Nome delle immagini fissato (P01)**: nella riga `- Immagini:` di `PROGETTO.md` e in `PROJECT` del workflow, mai ricavato dalla cartella. Una build con uno script vecchio (es. `create_docker.cmd`) si fa da una cartella con lo stesso nome del progetto, oppure con `/fmc:rilascio immagini` dove c'è il workflow. `/fmc:standardizza` sostituisce gli script di build con il workflow del modello.
+
 ## 0.21.7 (2026-12-17)
 
 Quattro punti dalle parti 3 e 4 di bartolomeo (`docs/problemi-regole.md`).

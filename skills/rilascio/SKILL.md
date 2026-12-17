@@ -25,6 +25,19 @@ Ogni modo ha la sua chiusura dei documenti (passi I7 e S7).
   Il commit viene dall'etichetta `revision` o, senza etichetta, dall'hash nel tag dell'immagine (P05). Se nemmeno il tag lo dice (`latest` di una build fatta sul PC), cerca il commit più recente le cui migrazioni coincidono con quelle applicate e mostralo come ipotesi da confermare. Con il sì dell'utente scrivi la riga in `PROGETTO.md`. Una migrazione applicata in produzione che il codice non ha più, o una del codice già applicata ma diversa, ferma il rilascio.
 - **File del server** (solo per i server già esistenti, la prima volta): chiedi all'utente di incollare `update-site.sh` e il `compose.yml` del sito e confrontali con i modelli `${CLAUDE_PLUGIN_ROOT}/templates/server/`: tag con l'hash (P05), niente `latest`, niente `command:` né `entrypoint:` nel compose (P02), copie per il ritorno indietro, attesa durante `migrate`, controllo della salute che regge un 404 (P10, P11). Le differenze vanno in `docs/prossimo-rilascio.md`. Un server nuovo nasce dai modelli e non serve confronto.
 
+## Correzione urgente dal ramo `hotfix/` (P18, Q26)
+Se il ramo è `hotfix/<nome>` (sicurezza o perdita di dati), il rilascio cambia così; il resto dei passi vale com'è.
+- **Solo immagini.** Mai file copiati a mano sul server (archivi da scompattare in `/var/www/…`, `docker cp`, file modificati nel container): non proporlo nemmeno come strada più veloce.
+- **Quale immagine**: `git diff --stat origin/main...HEAD -- django angular`. Solo `angular/` → solo il frontend; solo `django/` → solo il backend; tutte e due → tutte e due.
+- **Prima di tutto il rapporto della correzione**, che l'utente approva: tag in produzione **prima** della correzione (riga `In produzione:`; se manca, `docker inspect` come nel punto di partenza), immagine che cambia, commit della correzione, comando per tornare indietro (`update-site.sh <sito> --rollback`).
+- **Verifica**: `/fmc:verifica main` sul ramo (I2), `fmc-check` con `--postgres` quando `PROGETTO.md` dice `PostgreSQL in produzione`. Se il progetto non ha la CI su `main` (standardizzazione in corso), test e build dell'immagine si fanno in locale e i comandi con il loro esito vanno nel rapporto e nella pull request.
+- **Pull request** verso `main` aperta subito (I3), con la CI del ramo verde dove c'è; **si unisce solo dopo la prova in produzione**, quando l'utente lo conferma.
+- **Immagini**, senza aspettare l'unione:
+  - con il workflow del modello (`.github/workflows/release.yml` con il trigger `hotfix-*`): tag `hotfix-AAAA-MM-GG-HHMM` sul commit del ramo (stesso schema di I5, con il sì dell'utente), poi `wait-ci.mjs <tag> --commit <commit>`; il workflow pubblica solo le immagini delle cartelle cambiate. Se il workflow del progetto non ha ancora il trigger `hotfix-*`, proponi di aggiornarlo dal modello nello stesso ramo;
+  - senza il workflow (script di build sul PC, es. `create_docker.cmd`): la build la lancia l'utente da una cartella con **lo stesso nome del progetto**, mai da un clone o un worktree con un altro nome (lo script ricava il nome dell'immagine dalla cartella). Prima della pubblicazione controlla con lui che il nome sia `<progetto>-backend` o `<progetto>-frontend` di `PROGETTO.md` e che il tag sia `AAAA-MM-GG-HHMM-<hash>` del commit della correzione.
+- **Server** (modo `server`, passo dell'aggiornamento): il comando è `update-site.sh <sito> <tag> --only frontend` (o `--only backend`) se cambia una sola immagine. Lo lancia l'utente. Dopo l'aggiornamento riuscito la riga `In produzione:` prende la forma con due tag che `update-site.sh` stampa (P05).
+- **Dopo la conferma dell'utente** che in produzione funziona: unione della pull request, poi la correzione si porta nel ramo di standardizzazione in corso (Q26), se c'è.
+
 ## Modo `immagini`
 
 ### I1. Ramo e standardizzazione
