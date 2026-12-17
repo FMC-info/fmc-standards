@@ -14,7 +14,7 @@ Fai vedere all'utente alternative concrete **prima** di scrivere codice Angular.
 ## 1. Capire il punto
 - Apri il componente coinvolto (`.ts`, `.html`, `.css`) e guarda com'è oggi: `fmc:ui-check` sulla rotta, con il ruolo e la larghezza giusti.
 - Scrivi in una frase **cosa deve capire o fare l'utente** in quel punto: le varianti si giudicano su questo, non sul gusto.
-- Controlla i vincoli prima di inventare: le invarianti di dominio di `PROGETTO.md` (Q29: per esempio dati che un ruolo non deve vedere) e le regole di `ui.md` e `styles.md`.
+- Controlla i vincoli prima di inventare: le invarianti di dominio (Q29: `docs/invarianti.md`, o la sezione di `PROGETTO.md` se quel file non c'è; per esempio dati che un ruolo non deve vedere) e le regole di `ui.md` e `styles.md`.
 
 ## 2. Il CSS vero del sito
 La cartella di lavoro è `.claude/ux-varianti/<slug>/` nella radice del progetto, fuori da Git (aggiungi `.claude/ux-varianti/` a `.gitignore` se manca).

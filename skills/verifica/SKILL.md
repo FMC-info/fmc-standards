@@ -27,7 +27,7 @@ I revisori partono **quando i controlli del punto 1 sono finiti**, non insieme. 
 
 Un'area senza modifiche non si lancia.
 
-Insieme ai revisori per area, se `PROGETTO.md` ha righe nella sezione «Invarianti di dominio» e il diff tocca almeno un file elencato accanto a una di esse (o cambia ciò che una di esse protegge: dati in una risposta, un'azione su un record), lancia anche **`fmc:domain-reviewer`** con il comando del diff e l'elenco dei file (Q29). I suoi rilievi certi su un'invariante contano come **gravi**.
+Insieme ai revisori per area, se il progetto ha invarianti di dominio scritte (`docs/invarianti.md`, o la sezione «Invarianti di dominio» di `PROGETTO.md` se quel file non c'è) e il diff tocca almeno un file elencato accanto a una di esse (o cambia ciò che una di esse protegge: dati in una risposta, un'azione su un record), lancia anche **`fmc:domain-reviewer`** con il comando del diff e l'elenco dei file (Q29). I suoi rilievi certi su un'invariante contano come **gravi**.
 
 | Area | File | Regole da passare |
 |---|---|---|

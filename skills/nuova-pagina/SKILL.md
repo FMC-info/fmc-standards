@@ -13,7 +13,7 @@ Questa ricetta dà **l'ordine** e i punti che si dimenticano; le regole stanno i
 
 ## 0. Prima di scrivere
 1. **Serve una pagina su misura?** Una pagina di gestione di una tabella è una config montata con `crud(CONFIG)` (`ui.md`, A10): in quel caso `/fmc:nuova-entita`. Una pagina su misura dice perché i generici non bastano (tabella di `angular.md`).
-2. **Per chi.** Quale pubblico o ruolo la vede: le invarianti di dominio di `PROGETTO.md` (Q29) dicono chi vede cosa. Una pagina per un solo ruolo ha la sua guard. Se non è chiaro dalla richiesta, chiedilo.
+2. **Per chi.** Quale pubblico o ruolo la vede: le invarianti di dominio (Q29: `docs/invarianti.md`, o la sezione di `PROGETTO.md` se quel file non c'è) dicono chi vede cosa. Una pagina per un solo ruolo ha la sua guard. Se non è chiaro dalla richiesta, chiedilo.
 3. **È una pagina o una scheda** di una pagina esistente (sezioni attaccate al contenuto, U20)?
 4. Percorso della rotta nella lingua del sito; nomi di cartelle, file e classi in inglese (G01, V01).
 
