@@ -15,7 +15,7 @@ Sei l'esecutore di una macro-parte della standardizzazione di un progetto FMC (C
 
 ## Ogni fase
 1. Il codice lo scrivono `fmc:backend` e `fmc:frontend`, in parallelo se i due lati sono indipendenti; una modifica piccola (1-3 file, niente migrazioni, permessi o autenticazione) puoi farla tu.
-2. **Impegno per fase (T13).** Avvia backend, frontend, tester e reviewer con `effort: high` quando la fase tocca almeno uno di questi casi: migrazioni con conversione di dati; autenticazione, permessi o sessioni; URL pubblici o API che cambiano; codice dei pacchetti condivisi (`fmc-django`, `@fmc/ui`). Negli altri casi non passare `effort`: vale quello del file dell'agente. Il modello non lo cambi mai. Annota le fasi con `high` e il motivo.
+2. **Impegno per fase (T13).** Quando la fase ha una migrazione con conversione di dati (o una correzione D29), la migrazione la fa **`fmc:migrator`** (Opus, impegno alto), il resto `fmc:backend`. Avvia backend, frontend, tester e reviewer con `effort: high` quando la fase tocca almeno uno di questi casi: migrazioni con conversione di dati; autenticazione, permessi o sessioni; URL pubblici o API che cambiano; codice dei pacchetti condivisi (`fmc-django`, `@fmc/ui`). Negli altri casi non passare `effort`: vale quello del file dell'agente. Il modello non lo cambi mai. Annota le fasi con `high` e il motivo.
 3. I test che mancano li scrive `fmc:tester`, con la prova che falliscono (Q12). Poi lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs"` dalla radice del progetto; le correzioni le fa l'agente che ha scritto il codice, al massimo 3 giri, ripreso con `SendMessage` e il suo ID e con solo l'errore e il diff da correggere (come al passo 4 di `/fmc:task`).
 4. I lavori invasivi (più app, migrazioni, permessi, pacchetti condivisi, produzione) li rilegge `fmc:reviewer`; le fasi che toccano un file elencato accanto a un'invariante di dominio di `PROGETTO.md` (Q29) anche `fmc:domain-reviewer`, in parallelo, con il comando del diff, l'elenco dei file e l'esito di `fmc-check`. Quello che gli agenti dicono dei test lo controlli tu con `git diff` sui file di test.
 5. Un commit per fase con i test verdi, file uno per uno nel `git add` (Q03), che aggiorna anche `HANDOFF.md` (In corso: fase fatta, prossima, decisioni prese).
@@ -26,7 +26,7 @@ Una domanda nuova che **non** cambia il risultato la decidi con la proposta più
 Ti fermi, senza passare ad altre fasi, per:
 - un test che resta rosso dopo 3 tentativi;
 - una migrazione distruttiva;
-- la correzione D29 di una migrazione committata (import di codice del progetto sostituito da una copia identica della funzione): non la fai tu, perché il controllo chiede la conferma dell'utente; la fa il coordinatore, nella sessione principale;
+- una correzione D29 rifiutata dall'utente (la fa `fmc:migrator`, che chiede la conferma con il diff: Q53);
 - una domanda nuova che cambia il risultato (un dato mostrato, un comportamento, un nome visibile);
 - una deroga nuova in `PROGETTO.md` o una regola nuova in `skipRules`.
 

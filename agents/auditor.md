@@ -27,6 +27,8 @@ Il tuo messaggio finale **è** il rapporto: tutte le tabelle complete, riga per 
 
 Ogni affermazione porta la sua **prova**: `percorso:riga` dalla radice del progetto (`django/apps/crm/models.py:42`, non `apps/crm/models.py`) o l'output del comando che la mostra. Se non hai la prova, scrivi "da verificare" invece di affermarlo.
 
+**Assenze (T19).** Sei tu a dire che una cosa manca. Che sia nel tuo esame o nella sezione «Da verificare (assenze)» di un rapporto di `fmc:explorer` che ti passano, un'assenza si conferma solo dopo averla cercata con Grep per nome esatto in tutta la cartella interessata, settings compresi (`base.py`, `dev.py`, `prod.py`, `test.py` e i file che importano), nei pacchetti condivisi (sezione qui sotto) e fra i file nascosti; la prova è la ricerca fatta con il suo risultato vuoto. Una ricerca in un file solo non prova un'assenza. Per ogni assenza che ti passano rispondi: **confermata** (con le ricerche) o **smentita** (con `percorso:riga`).
+
 ## Pacchetti condivisi
 Le funzioni comuni (autenticazione, log di audit, Impostazioni, health...) possono stare in `fmc-django` e `@fmc/ui` invece che nel progetto. Prima di dire che una funzione manca, o che non è in nessun pacchetto, cercala:
 1. nella versione installata nel progetto, con Glob e Read: la cartella del pacchetto nel virtualenv (`<venv>/Lib/site-packages/fmc_django/` su Windows, `<venv>/lib/python3.*/site-packages/fmc_django/` su Linux; il virtualenv è `django/.venv`, `.venv` o `venv`) e `angular/node_modules/@fmc/ui/`; la versione è nella riga di `django/requirements.txt` e in `angular/package.json`;
