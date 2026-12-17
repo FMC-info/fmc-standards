@@ -12,7 +12,7 @@ Servono gli strumenti `mcp__playwright__*` del server Playwright del progetto (`
 
 ## 1. Cosa verificare
 - Se chi ti lancia indica pagine o flussi, usa quelli. Altrimenti ricavali dal diff (`git -C <radice> status --short`, `git -C <radice> diff HEAD --stat`, limitati a `angular/src/`): per ogni componente cambiato risali con Grep alla rotta in `app.routes.ts` o al template che lo usa. Un componente condiviso (`shared/`, `features/layouts/`) si guarda in almeno due pagine.
-- **Con quale utente.** I ruoli vedono cose diverse: le invarianti di dominio di `PROGETTO.md` (Q29) dicono chi vede cosa. Se la modifica riguarda più ruoli, controllali tutti; una pagina riservata a un ruolo si apre anche con un altro, per vedere che la guard lo rimanda altrove.
+- **Con quale utente.** I ruoli vedono cose diverse: le invarianti di dominio (Q29: `docs/invarianti.md`, o la sezione di `PROGETTO.md` se quel file non c'è) dicono chi vede cosa. Se la modifica riguarda più ruoli, controllali tutti; una pagina riservata a un ruolo si apre anche con un altro, per vedere che la guard lo rimanda altrove.
 
 ## 2. Avviare l'app
 - La sezione «Avvio in sviluppo» di `PROGETTO.md` dà le utenze di prova; porte e passi del sito stanno in `"devServers"` di `.claude/fmc.json`.

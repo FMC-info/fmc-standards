@@ -12,7 +12,7 @@ Endpoint richiesto: $ARGUMENTS
 Questa ricetta dà **l'ordine** e i punti dove si sbaglia; le regole stanno in `.claude/standards/` e si citano per codice. Per una tabella nuova (modello, API, pagina di gestione) usa `/fmc:nuova-entita`.
 
 ## 0. Prima di scrivere
-1. **Chi lo chiama e cosa vede.** Quale pubblico (anonimo, cliente, staff: D14, B03), con quale filtro sui dati (la propria società, B03), e se la risposta porta dati di altre persone. Rileggi le **invarianti di dominio** di `PROGETTO.md` (Q29) che riguardano quei dati: se una dice che quel pubblico non li vede, l'endpoint non li espone. Nel dubbio, **chiedi all'utente prima di scrivere codice** (Q09).
+1. **Chi lo chiama e cosa vede.** Quale pubblico (anonimo, cliente, staff: D14, B03), con quale filtro sui dati (la propria società, B03), e se la risposta porta dati di altre persone. Rileggi le **invarianti di dominio** (Q29: `docs/invarianti.md`, o la sezione di `PROGETTO.md` se quel file non c'è) che riguardano quei dati: se una dice che quel pubblico non li vede, l'endpoint non li espone. Nel dubbio, **chiedi all'utente prima di scrivere codice** (Q09).
 2. **Esiste già?** Con `fmc:explorer`: una vista vicina da estendere con un'azione (`@action`), un metodo del `QuerySet`, un aiuto in `common/` o nei pacchetti (K10). Un'azione anonima (login, contatti, registrazione) segue la sua regola (D14, D22).
 3. Se tocca dati con date o turni, transazioni o numeri progressivi: D07, D39, D40.
 
@@ -25,7 +25,7 @@ Questa ricetta dà **l'ordine** e i punti dove si sbaglia; le regole stanno in `
 6. Stringhe per l'utente in `_()` (G02).
 
 ## 2. Test, nello stesso commit (Q28)
-In `apps/<app>/tests/test_api.py` (o nel file del tema): caso riuscito; anonimo `401`/`403`; altro ruolo o altra società `403`/`404`; dati invalidi `400`; se espone dati di persone, un test che chi non ha il diritto non li riceve. Date nel 2099 o calcolate da oggi (Q27). Se l'endpoint tocca un'invariante, aggiungi o aggiorna il suo **test di guardia** e la riga di `PROGETTO.md`.
+In `apps/<app>/tests/test_api.py` (o nel file del tema): caso riuscito; anonimo `401`/`403`; altro ruolo o altra società `403`/`404`; dati invalidi `400`; se espone dati di persone, un test che chi non ha il diritto non li riceve. Date nel 2099 o calcolate da oggi (Q27). Se l'endpoint tocca un'invariante, aggiungi o aggiorna il suo **test di guardia** e la sua riga (`docs/invarianti.md` o `PROGETTO.md`).
 
 ## 3. Frontend (con `fmc:frontend`), se lo chiama una pagina
 - Modello TypeScript e servizio nella feature (in `core/<tema>/` solo se condivisi; tabella di `angular.md`), URL relativi (A14), metodi che restituiscono `Observable`.

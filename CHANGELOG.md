@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.9 (non pubblicata)
+
+- **C09, OFL-1.1 ammessa per i font** (es. Inter in pharmastaff): si usano e si incorporano nel sito, non si vendono da soli.
+- **Q29, invarianti di dominio in `docs/invarianti.md`**: quando sono tante e `PROGETTO.md` supererebbe i 20 KB (Q07), la tabella va in `docs/invarianti.md` (nuovo modello `templates/docs/invarianti.md`) e in `PROGETTO.md` resta solo il rimando, mai due copie. `fmc:domain-reviewer`, `fmc:tester`, `fmc:reviewer`, `fmc:ui-check`, l'esecutore e i comandi (`/fmc:task`, `/fmc:verifica`, `/fmc:nuovo-endpoint`, `/fmc:nuova-pagina`, `/fmc:ux-varianti`, `/fmc:ux-feedback`, `/fmc:standardizza`) leggono `docs/invarianti.md` quando c'è. All'apertura della sessione, con `PROGETTO.md` oltre il limite e invarianti dentro, il plugin propone lo spostamento.
+- **`/fmc:avvia-server lan`**: server su `0.0.0.0` (`runserver 0.0.0.0:<porta>`, `npm start -- --host 0.0.0.0`), indirizzi del PC in rete stampati, avviso su `DJANGO_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` del `.env` (li cambia l'utente) e sulle porte del firewall; un server già acceso solo su `127.0.0.1` va fermato prima. Il comando legge anche «Avvio in sviluppo» di `PROGETTO.md` e segnala ciò che manca in `"devServers"` di `.claude/fmc.json`. Segnaposto `{host}` nei comandi su misura.
+
 ## 0.21.8 (2026-12-17)
 
 Tre punti dalla correzione urgente in produzione di bartolomeo (grave 5, perdita di dati nel form dei clienti).

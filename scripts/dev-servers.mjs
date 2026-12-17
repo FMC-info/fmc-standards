@@ -5,6 +5,9 @@
 //
 // Usage (from the project root):
 //   node dev-servers.mjs            start what is off
+//   node dev-servers.mjs --lan      start what is off, reachable from the local network (a phone
+//                                   on the same Wi-Fi): Django on 0.0.0.0, ng serve with --host
+//                                   0.0.0.0; prints the addresses of this PC on the network
 //   node dev-servers.mjs --status   which servers answer
 //   node dev-servers.mjs --stop     stop the servers this script started (on Windows the whole
 //                                   process tree, otherwise ng serve stays alive)
@@ -19,19 +22,23 @@
 //     "requires": [{ "name": "Photon tunnel", "port": 2322, "hint": "ssh -N -L 2322:127.0.0.1:2322 <server>" }]
 //   }
 // "before" commands run in django/ before the backend starts ("python" is the virtualenv's);
-// "command" replaces the default command of a server (same "python" rule; "{port}" is the port).
+// "command" replaces the default command of a server (same "python" rule; "{port}" is the port,
+// "{host}" 127.0.0.1, or 0.0.0.0 with --lan).
 // "requires" are services the site needs but this script never starts (an SSH tunnel to a
 // server): it only checks their port and prints the hint (Q54).
 // Exit codes: 0 done, 1 a server did not start or a check failed, 2 configuration problem.
 
 import path from 'node:path';
 import net from 'node:net';
+import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { isWindows, projectSettings, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
+const lan = args.includes('--lan');
+const host = lan ? '0.0.0.0' : '127.0.0.1';
 const root = process.cwd();
 const stateDir = path.join(root, '.claude', 'dev-servers');
 const stateFile = path.join(stateDir, 'state.json');
@@ -50,10 +57,17 @@ function finish() {
   process.exitCode = code;
 }
 
-/** True when something accepts TCP connections on 127.0.0.1:port. */
-function answers(port, timeoutMs = 700) {
+/** IPv4 addresses of this PC on the local network (not loopback, not link-local). */
+const lanAddresses = () =>
+  Object.values(os.networkInterfaces())
+    .flat()
+    .filter((a) => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
+    .map((a) => a.address);
+
+/** True when something accepts TCP connections on address:port (127.0.0.1 by default). */
+function answers(port, timeoutMs = 700, address = '127.0.0.1') {
   return new Promise((resolve) => {
-    const socket = net.connect({ host: '127.0.0.1', port });
+    const socket = net.connect({ host: address, port });
     const done = (ok) => {
       socket.destroy();
       resolve(ok);
@@ -90,7 +104,11 @@ const hasFrontend = existsSync(path.join(root, 'angular', 'package.json'));
 const python = venvExecutable(root, 'python');
 
 /** A configured command with "python" replaced by the virtualenv's and {port} by the port. */
-const expand = (command, port) => command.map((part, i) => (i === 0 && part === 'python' ? python : String(part).replace('{port}', String(port))));
+const expand = (command, port) =>
+  command.map((part, i) => (i === 0 && part === 'python' ? python : String(part).replace('{port}', String(port)).replace('{host}', host)));
+
+/** The addresses to print for a port: always 127.0.0.1, with --lan also the network ones. */
+const urls = (port) => [`http://127.0.0.1:${port}/`, ...(lan ? lanAddresses().map((a) => `http://${a}:${port}/`) : [])].join(' ');
 
 function stop(pid) {
   if (!pid) return false;
@@ -122,7 +140,7 @@ if (args.includes('--stop')) {
     if (!present) continue;
     const on = await answers(cfg.port);
     report.servers.push({ name, port: cfg.port, on });
-    say(`${on ? 'on ' : 'off'} ${name}: http://127.0.0.1:${cfg.port}/`);
+    say(`${on ? 'on ' : 'off'} ${name}: ${urls(cfg.port)}`);
   }
   for (const req of requires) {
     const on = await answers(req.port);
@@ -159,17 +177,25 @@ if (args.includes('--stop')) {
     if (hasBackend) {
       const command = backendCfg.command
         ? expand(backendCfg.command, backendCfg.port)
-        : [python, 'manage.py', 'runserver', `127.0.0.1:${backendCfg.port}`, `--settings=${backendCfg.settings}`];
+        : [python, 'manage.py', 'runserver', `${host}:${backendCfg.port}`, `--settings=${backendCfg.settings}`];
       plan.push({ name: 'backend', port: backendCfg.port, cwd: path.join(root, 'django'), command, wait: 90 });
     }
     if (hasFrontend) {
-      const command = frontendCfg.command ? expand(frontendCfg.command, frontendCfg.port) : [isWindows ? 'npm.cmd' : 'npm', 'start'];
+      const command = frontendCfg.command
+        ? expand(frontendCfg.command, frontendCfg.port)
+        : [isWindows ? 'npm.cmd' : 'npm', 'start', ...(lan ? ['--', '--host', '0.0.0.0'] : [])];
       plan.push({ name: 'frontend', port: frontendCfg.port, cwd: path.join(root, 'angular'), command, wait: 240 });
     }
     for (const server of plan) {
       if (await answers(server.port)) {
-        report.servers.push({ name: server.name, port: server.port, started: false, on: true });
-        say(`on  ${server.name}: http://127.0.0.1:${server.port}/ (already running)`);
+        // With --lan a server already running only on 127.0.0.1 is not reachable from the network.
+        const address = lanAddresses()[0];
+        const local = lan && address && !(await answers(server.port, 700, address));
+        report.servers.push({ name: server.name, port: server.port, started: false, on: true, ...(local ? { lan: false } : {}) });
+        if (local) {
+          say(`warn ${server.name} is already running, but only on 127.0.0.1: stop it (/fmc:avvia-server stop) and start again with lan.`);
+          code = 1;
+        } else say(`on  ${server.name}: ${urls(server.port)} (already running)`);
         continue;
       }
       if (server.name === 'backend') {
@@ -197,10 +223,19 @@ if (args.includes('--stop')) {
       writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`);
       const on = await waitFor(server.port, Number(process.env.FMC_DEV_WAIT || server.wait));
       report.servers.push({ name: server.name, port: server.port, started: true, on, log: path.relative(root, log) });
-      if (on) say(`on  ${server.name}: http://127.0.0.1:${server.port}/ (started, log in ${path.relative(root, log)})`);
+      if (on) say(`on  ${server.name}: ${urls(server.port)} (started, log in ${path.relative(root, log)})`);
       else {
         say(`FAIL ${server.name} does not answer on port ${server.port}: see ${path.relative(root, log)}`);
         code = 1;
+      }
+    }
+    if (lan) {
+      const addresses = lanAddresses();
+      if (!addresses.length) say('warn no network address found on this PC: is it connected to the Wi-Fi or the cable?');
+      else {
+        say(`lan  open from a device on the same network: ${addresses.map((a) => `http://${a}:${frontendCfg.port}/`).join(' ')}`);
+        say(`lan  Django answers a network address only if DJANGO_ALLOWED_HOSTS (and CSRF_TRUSTED_ORIGINS) in django/.env have it: ${addresses.join(', ')}. Change .env yourself; Claude never does.`);
+        say(`lan  if the device cannot connect, open ports ${frontendCfg.port} and ${backendCfg.port} in the firewall of this PC (see "Avvio in sviluppo" in PROGETTO.md).`);
       }
     }
     finish();
