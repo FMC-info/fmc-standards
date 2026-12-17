@@ -7,6 +7,11 @@
 #       pull both images, keep copies for the rollback, stop the backend, back up the database,
 #       start the new backend (its entrypoint runs migrate), swap the frontend files, copy the
 #       nginx files (nginx -t) and reload nginx together with the update, check /api/health/.
+#   update-site.sh <site> <image-tag> --only backend|frontend [--nginx <site.conf>] [--snippet <file>]...
+#       an urgent fix (P18): only the image that changed. --only frontend pulls and swaps only the
+#       frontend files (backend, database and migrations untouched); --only backend pulls only the
+#       backend and does stop, backup, start (migrate) and check, the frontend files stay as they are.
+#       The other image keeps its tag (image.env: IMAGE_TAG for the backend, FRONTEND_TAG).
 #   update-site.sh <site> <image-tag> --test-migrations
 #       P08: copy the database of the site into a temporary one, run migrate there with the new
 #       backend image, report the time, drop the copy. Production is not touched.
@@ -40,6 +45,7 @@ MODE=update
 TAG=""
 NGINX_FILE=""
 SNIPPETS=()
+ONLY=""
 if [ "$1" = "--rollback" ]; then
   MODE=rollback; shift
 else
@@ -50,10 +56,16 @@ while [ "$#" -gt 0 ]; do
     --nginx) NGINX_FILE="$2"; shift 2 ;;
     --snippet) SNIPPETS+=("$2"); shift 2 ;;
     --test-migrations) MODE=test-migrations; shift ;;
+    --only) ONLY="${2:-}"; shift 2 || die "--only needs backend or frontend" ;;
     *) die "unknown option $1" ;;
   esac
 done
 
+case "$ONLY" in
+  ""|backend|frontend) ;;
+  *) die "--only takes backend or frontend, not $ONLY" ;;
+esac
+[ -z "$ONLY" ] || [ "$MODE" = update ] || die "--only is for an update, not with --rollback or --test-migrations"
 SITE_DIR="$SITES_DIR/$SITE"
 WWW="$SITE_DIR/www"
 PREV="$SITE_DIR/prev"
@@ -76,8 +88,17 @@ fi
 BACKEND="$REGISTRY/$SITE-backend"
 FRONTEND="$REGISTRY/$SITE-frontend"
 compose() { docker compose --project-directory "$SITE_DIR" -f "$SITE_DIR/compose.yml" --env-file "$SITE_DIR/image.env" "$@"; }
-write_image_env() { printf 'SITE=%s\nREGISTRY=%s\nIMAGE_TAG=%s\n' "$SITE" "$REGISTRY" "$1" > "$SITE_DIR/image.env"; }
+# image.env: IMAGE_TAG is the backend (compose.yml uses it), FRONTEND_TAG the frontend files; an
+# image.env written before P18 has only IMAGE_TAG, which then holds for both.
+write_image_env() { printf 'SITE=%s\nREGISTRY=%s\nIMAGE_TAG=%s\nFRONTEND_TAG=%s\n' "$SITE" "$REGISTRY" "$1" "$2" > "$SITE_DIR/image.env"; }
+read_tags() { (IMAGE_TAG=""; FRONTEND_TAG=""; . "$1"; echo "$IMAGE_TAG ${FRONTEND_TAG:-$IMAGE_TAG}"); }
 revision() { docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$1" 2>/dev/null || true; }
+# The line for PROGETTO.md (P05): one tag when both images have it, else the backend first.
+production_line() {
+  local line="In produzione: $1 ($(revision "$BACKEND:$1" | cut -c1-7)), $(date +%F)"
+  [ "$1" = "$2" ] || line="$line; frontend $2 ($(revision "$FRONTEND:$2" | cut -c1-7))"
+  echo "$line"
+}
 
 # --- P08: migrations on a copy of the database ---------------------------------------------------
 if [ "$MODE" = test-migrations ]; then
@@ -130,9 +151,8 @@ reload_nginx() {
 # --- P11: rollback --------------------------------------------------------------------------------
 if [ "$MODE" = rollback ]; then
   [ -f "$PREV/image.env" ] || die "no $PREV/image.env: no update to roll back."
-  # shellcheck disable=SC1091
-  previous=$(. "$PREV/image.env"; echo "$IMAGE_TAG")
-  say "rolling back to $previous (database untouched)"
+  read -r previous previous_frontend < <(read_tags "$PREV/image.env")
+  say "rolling back to $previous${previous_frontend:+, frontend $previous_frontend} (database untouched)"
   [ -f "$PREV/compose.yml" ] && cp "$PREV/compose.yml" "$SITE_DIR/compose.yml"
   cp "$PREV/image.env" "$SITE_DIR/image.env"
   if [ -d "$PREV/nginx" ]; then cp -a "$PREV/nginx/." "$NGINX_CONF_DIR/"; fi
@@ -144,14 +164,29 @@ if [ "$MODE" = rollback ]; then
   compose up -d backend
   reload_nginx
   wait_for_site || die "the site does not answer after the rollback: restore the backup only as the last resort ($SITE_DIR/backups/)."
-  echo "$(date -Is) rollback to $previous ok" >> "$SITE_DIR/releases.log"
-  say "rollback done. Tell Claude: In produzione: $previous ($(revision "$BACKEND:$previous" | cut -c1-7)), $(date +%F)"
+  frontend_note=""; [ "$previous_frontend" = "$previous" ] || frontend_note=" (frontend $previous_frontend)"
+  echo "$(date -Is) rollback to $previous ok$frontend_note" >> "$SITE_DIR/releases.log"
+  say "rollback done. Tell Claude: $(production_line "$previous" "$previous_frontend")"
   exit 0
 fi
 
 # --- Update ---------------------------------------------------------------------------------------
+# What runs now, and what runs after this update (--only keeps the other image, P18).
+if [ -f "$SITE_DIR/image.env" ]; then
+  read -r current_backend current_frontend < <(read_tags "$SITE_DIR/image.env")
+else
+  [ -z "$ONLY" ] || die "--only needs a site already running (no $SITE_DIR/image.env): update both images first."
+  current_backend=""; current_frontend=""
+fi
+new_backend=$TAG; new_frontend=$TAG
+images=("$BACKEND:$TAG" "$FRONTEND:$TAG")
+case "$ONLY" in
+  frontend) new_backend=$current_backend; images=("$FRONTEND:$TAG"); say "only the frontend: backend $current_backend and the database stay as they are" ;;
+  backend) new_frontend=$current_frontend; images=("$BACKEND:$TAG"); say "only the backend: the frontend files ($current_frontend) stay as they are" ;;
+esac
+
 # 1. Pull first: nothing is touched if an image is missing or the registry refuses.
-for image in "$BACKEND:$TAG" "$FRONTEND:$TAG"; do
+for image in "${images[@]}"; do
   say "pulling $image"
   docker pull -q "$image" >/dev/null || die "cannot pull $image: nothing touched."
 done
@@ -171,10 +206,16 @@ for file in "${SNIPPETS[@]}"; do
 done
 
 # 3. Frontend files into a new folder (P03): swapped in step 6, the current ones stay until then.
-rm -rf "$WWW/frontend.new"
-mkdir -p "$WWW/frontend.new"
-docker run --rm -v "$WWW/frontend.new:/output" "$FRONTEND:$TAG" >/dev/null
-[ -n "$(ls -A "$WWW/frontend.new")" ] || die "the frontend image copied no files: nothing touched."
+#    With --only backend there are none: an old frontend.prev goes, so a rollback cannot swap back
+#    frontend files of an earlier update.
+if [ "$ONLY" = backend ]; then
+  rm -rf "$WWW/frontend.prev"
+else
+  rm -rf "$WWW/frontend.new"
+  mkdir -p "$WWW/frontend.new"
+  docker run --rm -v "$WWW/frontend.new:/output" "$FRONTEND:$TAG" >/dev/null
+  [ -n "$(ls -A "$WWW/frontend.new")" ] || die "the frontend image copied no files: nothing touched."
+fi
 
 # 4. nginx files right before the update (P09): checked now, active only with the reload of step 6.
 if [ -n "$NGINX_FILE" ] || [ "${#SNIPPETS[@]}" -gt 0 ]; then
@@ -187,29 +228,37 @@ if [ -n "$NGINX_FILE" ] || [ "${#SNIPPETS[@]}" -gt 0 ]; then
 fi
 
 # 5. Backend stopped, backup of its last state, new image (its entrypoint runs migrate, P02).
-if [ -f "$SITE_DIR/image.env" ]; then
-  say "stopping $SITE-backend"
-  compose stop backend
+#    With --only frontend the backend and the database are not touched.
+backup="none (frontend only)"
+if [ "$ONLY" != frontend ]; then
+  if [ -f "$SITE_DIR/image.env" ]; then
+    say "stopping $SITE-backend"
+    compose stop backend
+  fi
+  backup="$SITE_DIR/backups/$DB_NAME-$(date +%Y%m%d-%H%M%S)-before-$TAG.dump"
+  say "backup of $DB_NAME into $backup"
+  docker exec "$POSTGRES_CONTAINER" pg_dump -U "$PG_ADMIN" -Fc "$DB_NAME" > "$backup"
+  [ -s "$backup" ] || die "the backup is empty: the old backend is stopped, start it again with: docker compose -f $SITE_DIR/compose.yml --env-file $SITE_DIR/image.env start backend"
 fi
-backup="$SITE_DIR/backups/$DB_NAME-$(date +%Y%m%d-%H%M%S)-before-$TAG.dump"
-say "backup of $DB_NAME into $backup"
-docker exec "$POSTGRES_CONTAINER" pg_dump -U "$PG_ADMIN" -Fc "$DB_NAME" > "$backup"
-[ -s "$backup" ] || die "the backup is empty: the old backend is stopped, start it again with: docker compose -f $SITE_DIR/compose.yml --env-file $SITE_DIR/image.env start backend"
-write_image_env "$TAG"
-say "starting $BACKEND:$TAG (migrate runs now)"
-compose up -d backend
+write_image_env "$new_backend" "$new_frontend"
+if [ "$ONLY" != frontend ]; then
+  say "starting $BACKEND:$TAG (migrate runs now)"
+  compose up -d backend
+fi
 
 # 6. Frontend and nginx together with the backend.
-rm -rf "$WWW/frontend.prev"
-[ -d "$WWW/frontend" ] && mv "$WWW/frontend" "$WWW/frontend.prev"
-mv "$WWW/frontend.new" "$WWW/frontend"
+if [ "$ONLY" != backend ]; then
+  rm -rf "$WWW/frontend.prev"
+  [ -d "$WWW/frontend" ] && mv "$WWW/frontend" "$WWW/frontend.prev"
+  mv "$WWW/frontend.new" "$WWW/frontend"
+fi
 reload_nginx
 
 # 7. Check (P10).
 if wait_for_site; then
-  echo "$(date -Is) update to $TAG ok (backup $backup)" >> "$SITE_DIR/releases.log"
-  say "update done. Tell Claude: In produzione: $TAG ($(revision "$BACKEND:$TAG" | cut -c1-7)), $(date +%F)"
+  echo "$(date -Is) update to $TAG${ONLY:+ (only $ONLY)} ok (backup $backup)" >> "$SITE_DIR/releases.log"
+  say "update done. Tell Claude: $(production_line "$new_backend" "$new_frontend")"
 else
-  echo "$(date -Is) update to $TAG FAILED (backup $backup)" >> "$SITE_DIR/releases.log"
+  echo "$(date -Is) update to $TAG${ONLY:+ (only $ONLY)} FAILED (backup $backup)" >> "$SITE_DIR/releases.log"
   die "the update FAILED. Roll back with: update-site.sh $SITE --rollback"
 fi

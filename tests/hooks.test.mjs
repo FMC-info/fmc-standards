@@ -2167,7 +2167,7 @@ test('update-site.sh updates in order, keeps the copies, and rolls back (P09, P1
   const order = [/^pull .*demo-backend/, /^run --rm -v .*frontend\.new:\/output/, /^exec shared-nginx nginx -t/, /compose .* stop backend/, /pg_dump/, /compose .* up -d backend/, /nginx -s reload/];
   const positions = order.map(at);
   assert.ok(positions.every((p, i) => p >= 0 && (i === 0 || p > positions[i - 1])), positions.join(','));
-  assert.equal(readFileSync(path.join(server.site, 'image.env'), 'utf8'), 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-12-12-1801-01f270f\n');
+  assert.equal(readFileSync(path.join(server.site, 'image.env'), 'utf8'), 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-12-12-1801-01f270f\nFRONTEND_TAG=2026-12-12-1801-01f270f\n');
   assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'new\n');
   assert.equal(readFileSync(path.join(server.site, 'www', 'frontend.prev', 'index.html'), 'utf8'), 'old\n');
   assert.equal(readFileSync(path.join(server.site, 'prev', 'nginx', 'demo.conf'), 'utf8'), 'old conf\n');
@@ -2180,6 +2180,51 @@ test('update-site.sh updates in order, keeps the copies, and rolls back (P09, P1
   assert.match(back.stdout, /In produzione: 2026-12-12-1801-01f270f/);
   assert.match(readFileSync(path.join(server.site, 'image.env'), 'utf8'), /IMAGE_TAG=2026-12-12-1801-01f270f/);
   assert.match(readFileSync(path.join(server.site, 'releases.log'), 'utf8'), /rollback to 2026-12-12-1801-01f270f ok/);
+});
+
+test('update-site.sh --only frontend swaps only the frontend files, --only backend leaves them, and the rollback undoes each (P18)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer();
+  // An image.env written before P18: IMAGE_TAG holds for both images.
+  write(server.site, 'image.env', 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-12-12-1801-01f270f\n');
+  const tags = () => readFileSync(path.join(server.site, 'image.env'), 'utf8');
+  const res = server.run(['demo', '2026-12-17-0900-aaaaaaa', '--only', 'frontend']);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const calls = server.calls();
+  assert.match(calls, /pull -q ghcr.io\/fmc-info\/demo-frontend:2026-12-17-0900-aaaaaaa/);
+  assert.doesNotMatch(calls, /demo-backend:2026-12-17|stop backend|up -d backend|pg_dump/);
+  assert.match(tags(), /IMAGE_TAG=2026-12-12-1801-01f270f\nFRONTEND_TAG=2026-12-17-0900-aaaaaaa/);
+  assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'new\n');
+  assert.match(res.stdout, /In produzione: 2026-12-12-1801-01f270f \(abcdef1\), \S+; frontend 2026-12-17-0900-aaaaaaa \(abcdef1\)/);
+  assert.match(readFileSync(path.join(server.site, 'releases.log'), 'utf8'), /update to 2026-12-17-0900-aaaaaaa \(only frontend\) ok/);
+
+  // Rollback: the old frontend files and tags come back.
+  const back = server.run(['demo', '--rollback']);
+  assert.equal(back.status, 0, back.stdout + back.stderr);
+  assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'old\n');
+  assert.match(back.stdout, /In produzione: 2026-12-12-1801-01f270f \(abcdef1\), [0-9-]+$/m);
+
+  // --only backend: backup and new backend, frontend files and their tag untouched, no stale
+  // frontend.prev left for a rollback to swap in.
+  write(server.site, 'www/frontend.prev/index.html', 'older\n');
+  const be = server.run(['demo', '2026-12-17-1000-bbbbbbb', '--only', 'backend']);
+  assert.equal(be.status, 0, be.stdout + be.stderr);
+  assert.doesNotMatch(server.calls(), /demo-frontend:2026-12-17-1000/);
+  assert.match(server.calls(), /pg_dump/);
+  assert.match(tags(), /IMAGE_TAG=2026-12-17-1000-bbbbbbb\nFRONTEND_TAG=2026-12-12-1801-01f270f/);
+  assert.equal(existsSync(path.join(server.site, 'www', 'frontend.prev')), false);
+  assert.equal(server.run(['demo', '--rollback']).status, 0);
+  assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'old\n');
+  assert.match(tags(), /IMAGE_TAG=2026-12-12-1801-01f270f/);
+});
+
+test('update-site.sh --only refuses a wrong value, a site with nothing running and the other modes (P18)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer();
+  for (const args of [['demo', '2026-12-17-0900-aaaaaaa', '--only', 'db'], ['demo', '2026-12-17-0900-aaaaaaa', '--only', 'frontend'], ['demo', '2026-12-17-0900-aaaaaaa', '--only', 'backend', '--test-migrations']]) {
+    const res = server.run(args);
+    assert.equal(res.status, 1, args.join(' '));
+    assert.match(res.stderr, /--only/);
+  }
+  assert.doesNotMatch(server.calls(), /pull/);
 });
 
 test('update-site.sh puts the nginx files back when nginx -t fails, before stopping anything (P09)', { skip: isWindows && 'server script: bash on Linux' }, () => {
