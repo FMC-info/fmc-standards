@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -2800,6 +2801,51 @@ test('dev-servers starts only the servers that are off, reports them and stops t
   await new Promise((r) => setTimeout(r, 1500));
   const after = JSON.parse(runScript('dev-servers.mjs', ['--status', '--json'], root).stdout);
   assert.deepEqual(after.servers.map((s) => s.on), [false, false]);
+});
+
+test('dev-servers --lan starts the servers on 0.0.0.0, prints the network addresses and warns about ALLOWED_HOSTS (C22)', async () => {
+  const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-srv-'));
+  const server = path.join(fakeDir, 'server.mjs');
+  // Listens on the host the script passes: {host} is 0.0.0.0 with --lan.
+  writeFileSync(server, "import http from 'node:http';\nhttp.createServer((q, s) => s.end('ok')).listen(Number(process.argv[2]), process.argv[3]);\n");
+  const base = 20000 + Math.floor(Math.random() * 20000);
+  const devServers = {
+    backend: { port: base, command: [process.execPath, server, '{port}', '{host}'] },
+    frontend: { port: base + 1, command: [process.execPath, server, '{port}', '{host}'] },
+  };
+  const root = makeProject({ 'django/manage.py': '', 'django/.env': 'DEBUG=1\n', 'angular/package.json': '{}', '.claude/fmc.json': JSON.stringify({ devServers }) });
+  const addresses = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'));
+  try {
+    const start = runScript('dev-servers.mjs', ['--lan'], root, { FMC_DEV_WAIT: '20' });
+    assert.equal(start.status, 0, start.stdout + start.stderr);
+    if (addresses.length) {
+      const ip = addresses[0].address;
+      assert.match(start.stdout, new RegExp(`lan  open from a device on the same network: http://${ip.replace(/\./g, '\\.')}:${base + 1}/`));
+      assert.match(start.stdout, /DJANGO_ALLOWED_HOSTS .*Claude never does/);
+      // Reachable on the network address, not only on 127.0.0.1.
+      const reachable = await new Promise((resolve) => {
+        const socket = net.connect({ host: ip, port: base + 1 }, () => { socket.destroy(); resolve(true); });
+        socket.on('error', () => resolve(false));
+      });
+      assert.equal(reachable, true);
+    } else {
+      assert.match(start.stdout, /no network address found/);
+    }
+  } finally {
+    runScript('dev-servers.mjs', ['--stop'], root);
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+});
+
+test('session-start suggests docs/invarianti.md when PROGETTO.md is too long because of the invariants (Q29)', () => {
+  const rows = Array.from({ length: 40 }, (_, i) => `| INV${String(i + 1).padStart(2, '0')} | ${'x'.repeat(500)} | D1 | a.py | test_a |`).join('\n');
+  const project = `# demo\n\n## Fatti\n\n## Invarianti di dominio\n\n| ID | Invariante | Perché | Dove | Test |\n|---|---|---|---|---|\n${rows}\n\n## Avvio in sviluppo\n`;
+  const root = makeProject({ '.claude/standards/VERSION': '0.0.0\n', 'PROGETTO.md': project });
+  const out = runHook('session-start.mjs', {}, root).stdout;
+  assert.match(out, /PROGETTO\.md holds 40 domain invariants: suggest moving the table to docs\/invarianti\.md/);
+  // Already moved: no suggestion.
+  write(root, 'docs/invarianti.md', '# Invarianti di dominio\n');
+  assert.doesNotMatch(runHook('session-start.mjs', {}, root).stdout, /domain invariants/);
 });
 
 test('dev-servers stops before starting anything without django/.env or with a migrate step (C22)', () => {

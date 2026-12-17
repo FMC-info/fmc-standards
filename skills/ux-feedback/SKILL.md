@@ -30,7 +30,7 @@ Mostra all'utente una tabella, una riga per nota:
 Tipo:
 - **chiara**: la correzione è una sola e ovvia (un testo ambiguo, un'icona mancante, un pulsante che va a capo a 390 px, un contrasto basso);
 - **da scegliere**: più soluzioni ragionevoli (riorganizzare un flusso, cambiare gerarchia o disposizione, rinominare una sezione): va a `/fmc:ux-varianti`;
-- **di prodotto**: la nota chiede qualcosa che tocca un'invariante di dominio di `PROGETTO.md` (Q29) o una voce di `docs/decisioni.md`: non è un ritocco grafico, va decisa dall'utente.
+- **di prodotto**: la nota chiede qualcosa che tocca un'invariante di dominio (Q29: `docs/invarianti.md`, o la sezione di `PROGETTO.md` se quel file non c'è) o una voce di `docs/decisioni.md`: non è un ritocco grafico, va decisa dall'utente.
 
 Un token cambiato nel foglio globale cambia **tutto** il sito: proponilo solo se l'utente lo voleva globale; altrimenti la correzione resta nel componente, con un token che esiste (S04).
 

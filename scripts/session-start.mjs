@@ -56,6 +56,16 @@ if (existsSync(path.join(root, '.claude', 'standards'))) {
     .map(([file, limit]) => `${file.split(path.sep).join('/')} ${Math.round(statSync(path.join(root, file)).size / 1000)} KB (limit ${limit / 1000} KB)`);
   if (big.length) {
     messages.push(`fmc: documents read in every task are too long: ${big.join(', ')}. Suggest the cleanup of rule Q07 to the user (history to docs/HISTORY.md, diff before the commit).`);
+    // Many domain invariants make PROGETTO.md long: they can move to docs/invarianti.md (Q29).
+    const projectFile = path.join(root, 'PROGETTO.md');
+    const invariantRows = existsSync(projectFile)
+      ? (readFileSync(projectFile, 'utf8').split(/^## /m).find((part) => part.startsWith('Invarianti di dominio')) || '')
+          .split('\n')
+          .filter((line) => /^\|\s*[A-Z]{1,4}-?\d+/.test(line)).length
+      : 0;
+    if (statSync(projectFile, { throwIfNoEntry: false })?.size > LIMITS['PROGETTO.md'] && invariantRows && !existsSync(path.join(root, 'docs', 'invarianti.md'))) {
+      messages.push(`fmc: PROGETTO.md holds ${invariantRows} domain invariants: suggest moving the table to docs/invarianti.md (rule Q29, template in the plugin), leaving only the reference in PROGETTO.md.`);
+    }
   }
 }
 

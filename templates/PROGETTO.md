@@ -13,7 +13,7 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - Domini e sottosistemi del log:
 
 ## Invarianti di dominio
-Le regole di prodotto che nessuna modifica, backend o frontend, deve rompere (regola Q29 di `quality.md`): chi vede cosa, cosa non succede mai da solo, i lock che servono. Solo regole del dominio di questo progetto: quelle comuni stanno in `.claude/standards/`. Ognuna ha il suo **test di guardia**, che fallisce se l'invariante si rompe; `fmc:domain-reviewer` le rilegge sui diff che toccano i file elencati. Chi cambia un'invariante di proposito aggiorna nello stesso commit la riga, il test e la voce di `docs/decisioni.md`.
+Le regole di prodotto che nessuna modifica, backend o frontend, deve rompere (regola Q29 di `quality.md`): chi vede cosa, cosa non succede mai da solo, i lock che servono. Solo regole del dominio di questo progetto: quelle comuni stanno in `.claude/standards/`. Ognuna ha il suo **test di guardia**, che fallisce se l'invariante si rompe; `fmc:domain-reviewer` le rilegge sui diff che toccano i file elencati. Quando sono tante e questo file supererebbe i 20 KB (Q07), la tabella va in `docs/invarianti.md` (modello del plugin) e qui resta solo la riga «In `docs/invarianti.md`»: mai in tutti e due i posti. Chi cambia un'invariante di proposito aggiorna nello stesso commit la riga, il test e la voce di `docs/decisioni.md`.
 
 | ID | Invariante | Perché (voce di `docs/decisioni.md`) | Dove vive (file e funzioni) | Test di guardia |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Le regole di prodotto che nessuna modifica, backend o frontend, deve rompere (re
 ## Avvio in sviluppo
 Come si avvia il progetto sul PC, per chi lo prova e per gli agenti che lo aprono nel browser. Comandi per Windows e per Linux; se sono uguali, dirlo.
 - I server si avviano con `/fmc:avvia-server` (uguale su Windows e su Linux). Porte, comandi da lanciare prima del backend e servizi da controllare (per esempio un tunnel) stanno in `"devServers"` di `.claude/fmc.json`; qui solo cosa serve sapere in più (mai i valori dei segreti)
-- Prova da telefono in rete locale: comandi e porte da aprire nel firewall, se servono
+- Prova da telefono in rete locale: `/fmc:avvia-server lan` (server su `0.0.0.0`, indirizzi del PC in rete); qui l'indirizzo da mettere in `DJANGO_ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS` del `.env` e le porte da aprire nel firewall, se servono
 - Utenze di prova: email per ogni ruolo e il comando che le crea; la password **non** si scrive qui, sta fuori da Git (es. `extra/credenziali_demo.md`)
 - Comandi periodici in sviluppo: chi li lancia e come
 
