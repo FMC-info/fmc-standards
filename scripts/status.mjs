@@ -19,6 +19,9 @@ const args = process.argv.slice(2);
 const json = args.includes('--json');
 const root = process.cwd();
 const pluginRoot = path.resolve(import.meta.dirname, '..');
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** True when the line is the row of the branch in HANDOFF.md: "- `std/2-backend`: ..." or "- std/2-backend: ...". */
+const branchRow = (line, name) => new RegExp(`^\\s*[-*]\\s*\`?${escape(name)}\`?\\s*:`).test(line);
 const read = (file) => (existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), 'utf8') : '');
 const git = (...a) => run('git', a, { cwd: root });
 
@@ -51,7 +54,10 @@ const branches = refs
   .map(({ number, ...b }) => ({
     ...b,
     current: b.name === current,
-    closed: handoff.split(/\r?\n/).some((l) => l.includes(b.name) && /\b(chius[oa]|PULITO|SOLO AVVISI)\b/i.test(l)),
+    // Closed: HANDOFF.md has the branch row, a line that starts with the branch name and a colon
+    // ("- `std/2-backend`: a1b2c3d, verifica su std/1-..., SOLO AVVISI"). A sentence that only
+    // mentions the branch does not count.
+    closed: handoff.split(/\r?\n/).some((l) => branchRow(l, b.name) && /\b(chius[oa]|PULITO|SOLO AVVISI)\b/i.test(l)),
   }));
 report.standardization = { state, current, branches };
 
@@ -76,13 +82,14 @@ else {
   report.ci = { branch: ciBranch, status };
 }
 
-// Holds: the lines of "## In attesa" after its description line.
+// Holds: the lines of "## In attesa" after its description line ("nessuno" is not a hold).
 const holdSection = (handoff.split(/^##\s+In attesa\s*$/m)[1] || '').split(/^##\s/m)[0];
 report.holds = holdSection
   .split(/\r?\n/)
   .map((l) => l.trim())
   .filter((l) => /^[-*]\s+/.test(l))
-  .map((l) => l.replace(/^[-*]\s+/, ''));
+  .map((l) => l.replace(/^[-*]\s+/, ''))
+  .filter((l) => !/^(nessuno|nessuna|niente|-)\.?$/i.test(l));
 
 if (json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 else {
