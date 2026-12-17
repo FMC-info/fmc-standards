@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21.7 (non pubblicata)
+## 0.21.7 (2026-12-17)
 
 Quattro punti dalle parti 3 e 4 di bartolomeo (`docs/problemi-regole.md`).
 
@@ -9,7 +9,7 @@ Quattro punti dalle parti 3 e 4 di bartolomeo (`docs/problemi-regole.md`).
 - **B-20, @fmc/ui 0.6.0 pubblicata** (K10): `addressSearch`, `autocomplete`, `enableWhen` (I07, UI62, UI63), tabella e form dei metadati (UI64-UI66) e azione disabilitata con il motivo (UI65) passano a «@fmc/ui 0.6.0» in `shared-code.md`, `ui.md` e `integrations.md`; nuova riga per le durate del frontend (`formatDuration`, `formatHours`, `parseDuration`), citate anche in D48. UI64 (campo mese) c'era già dalla 0.5.0, come modo `year-month` di `fmc-date-field`. Restano «versione con bartolomeo»: scelta singola, interruttore, intervallo di date (S10), registrazione (AU01, AU11), modalità revisione (D60), orari di apertura (U24).
 - **B-21, licenze** (C09): i pacchetti di FMC-info (`fmc-django`, `@fmc/ui`, K04), codice proprietario, sono esclusi dall'elenco delle licenze, senza riga in `PROGETTO.md`; le loro dipendenze seguono C09.
 
-## 0.21.6 (non pubblicata)
+## 0.21.6 (2026-12-17)
 
 Punto 1 della lista del 16/12: ogni regola dice da dove viene, e le scelte fmc contrarie alla documentazione ufficiale sono state ridiscusse.
 
@@ -20,7 +20,7 @@ Punto 1 della lista del 16/12: ogni regola dice da dove viene, e le scelte fmc c
 - Nessuna scelta fmc nuova contraria alla documentazione: nessuna domanda nuova.
 - **Correzione di `status.mjs`** (0.21.3), trovata nella prova su bartolomeo: un ramo `std/` è chiuso solo se `HANDOFF.md` ha la sua riga (`- <ramo>: ...` con l'esito), non una frase che lo cita; «nessuno» non è un fermo.
 
-## 0.21.5 (non pubblicata)
+## 0.21.5 (2026-12-17)
 
 Punto 4 della lista del 16/12: la manutenzione di un progetto già standardizzato va avanti da sola e si ferma solo per i problemi gravi.
 
@@ -31,7 +31,7 @@ Punto 4 della lista del 16/12: la manutenzione di un progetto già standardizzat
 - **Fermate chiuse** (Q57): ogni fermata è `- Fermata <CODICE>: <motivo>` in `HANDOFF.md`. Nel profilo manutenzione valgono solo `TEST`, `MIGRAZIONE`, `D29`, `SICUREZZA`, `INVARIANTE` e `CI`; nella prima standardizzazione anche `DOMANDA` e `DEROGA`. `stop-check.mjs` rifiuta gli altri codici, e il coordinatore decide quella fermata con la proposta prudente.
 - **Regole all'ultima versione a fine standardizzazione**: l'ultima fase dell'ultima macro-parte fa `sync-standards --apply` e `check-rules --all`, mai a metà di una macro-parte.
 
-## 0.21.4 (non pubblicata)
+## 0.21.4 (2026-12-17)
 
 Punto 5 della lista del 16/12: agenti misurati, assenze verificate, un agente per le migrazioni.
 
@@ -41,7 +41,7 @@ Punto 5 della lista del 16/12: agenti misurati, assenze verificate, un agente pe
 - **`migration-roundtrip.mjs <app> <migrazione>`**: PostgreSQL temporaneo della versione di produzione, migra tutto, torna alla migrazione prima, rimigra; esce con `3` se Docker non c'è, senza dire che la prova è passata. Il PostgreSQL temporaneo è in `postgres-temp.mjs`, lo stesso di `fmc-check --postgres`.
 - La CI del plugin installa `psycopg`, così la prova vera su PostgreSQL gira su Linux.
 
-## 0.21.3 (non pubblicata)
+## 0.21.3 (2026-12-17)
 
 Punto 3 della lista del 16/12: due comandi nuovi, tutti e due script.
 
@@ -49,7 +49,7 @@ Punto 3 della lista del 16/12: due comandi nuovi, tutti e due script.
 - `fmc:ui-check` e `fmc:stylist` avviano i server con lo script; la sezione «Avvio in sviluppo» di `PROGETTO.md` rimanda a `devServers`; `.claude/dev-servers/` entra nel `.gitignore` dei progetti.
 - **`/fmc:stato`** con `status.mjs`: versione delle regole rispetto al plugin, rami `std/` in ordine con quelli chiusi, ultima verifica, CI dell'ultimo ramo, fermi di «In attesa».
 
-## 0.21.2 (non pubblicata)
+## 0.21.2 (2026-12-17)
 
 Punto 2 della lista del 16/12: quello che ha una sola risposta giusta lo fa uno script, il modello solo dove serve un giudizio. Tutti in inglese, provati su Linux e su Windows.
 
@@ -60,7 +60,7 @@ Punto 2 della lista del 16/12: quello che ha una sola risposta giusta lo fa uno 
 - **`update-report.mjs`** (passi 0-3 di `/fmc:aggiorna-standard`): versione del plugin, versioni delle regole e avanzamento, cosa copierebbe la sincronizzazione, test delle regole, errori di check-rules per regola, in un rapporto senza modifiche.
 - **`env-check.mjs`** (passo 0c di `/fmc:task`): git, virtualenv con python e ruff, node, `node_modules`, docker e gh nel PATH. All'apertura della sessione `session-start.mjs` segnala solo quello che manca e serve a ogni lavoro.
 
-## 0.21.1 (non pubblicata)
+## 0.21.1 (2026-12-17)
 
 Punto 6 della lista del 16/12: `/fmc:task` consuma meno, con la stessa efficacia.
 
@@ -70,7 +70,7 @@ Punto 6 della lista del 16/12: `/fmc:task` consuma meno, con la stessa efficacia
 - **`fmc:ui-check` solo per comportamento e permessi**: per i cambi solo di stile bastano le schermate di `visual-check.mjs --site`, senza agente.
 - I primi tre passi di `/fmc:task` sono numerati 0a, 0b, 0c.
 
-## 0.21.0 (non pubblicata)
+## 0.21.0 (2026-12-17)
 
 Inizio della serie 0.21.x, che si pubblica in fila quando sono finite le standardizzazioni di bartolomeo e pharmastaff, per il secondo giro.
 
