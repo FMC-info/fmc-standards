@@ -8,13 +8,32 @@ import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { run } from './lib.mjs';
 
+/**
+ * Where fmc-check writes the outcome of its last run, read by branch-close-check.mjs: inside the
+ * git folder (.git/fmc-check-last.json), so git never shows it as a change and no .gitignore
+ * entry is needed. null outside a git repository.
+ */
+export function fmcCheckRecordPath(root) {
+  const result = run('git', ['rev-parse', '--git-path', 'fmc-check-last.json'], { cwd: root });
+  return result.ok ? path.resolve(root, result.output.trim()) : null;
+}
+
 export const PG = { user: 'fmc', password: 'fmc-check-not-a-real-password', db: 'fmc' };
+
+/**
+ * PostgreSQL major version written in PROGETTO.md ("- PostgreSQL in produzione: 17"), or null when
+ * the project does not declare PostgreSQL in production. Then closing a branch needs
+ * fmc-check --postgres green (Q26): SQLite in memory does not catch every database error.
+ */
+export function postgresInProduction(root) {
+  const file = path.join(root, 'PROGETTO.md');
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  return text.match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || null;
+}
 
 /** PostgreSQL major version used in production, from PROGETTO.md (17 when it is not written). */
 export function postgresVersion(root) {
-  const file = path.join(root, 'PROGETTO.md');
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  return text.match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || '17';
+  return postgresInProduction(root) || '17';
 }
 
 /**
