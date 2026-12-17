@@ -1,12 +1,14 @@
 // SessionStart (rule H04):
 // - once a day, updates the official Angular skills in the background;
 // - tells Claude when the project's rules are older than the installed plugin;
-// - tells Claude when HANDOFF.md, PROGETTO.md or docs/standardizzazione.md grew too long (Q07).
+// - tells Claude when HANDOFF.md, PROGETTO.md or docs/standardizzazione.md grew too long (Q07);
+// - tells Claude what is missing in the environment: virtualenv, ruff, node, node_modules (X42).
 // Whatever this script prints is added to Claude's context.
 
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { environment, missingSummary } from './env-check.mjs';
 import { dataDir, isWindows, projectDir, readJson, readPayload } from './lib.mjs';
 
 const payload = readPayload();
@@ -55,6 +57,13 @@ if (existsSync(path.join(root, '.claude', 'standards'))) {
   if (big.length) {
     messages.push(`fmc: documents read in every task are too long: ${big.join(', ')}. Suggest the cleanup of rule Q07 to the user (history to docs/HISTORY.md, diff before the commit).`);
   }
+}
+
+// 4. Environment (X42): only what every task needs and is missing, so the first task does not
+//    find it halfway. docker and gh are checked by /fmc:task when the work needs them.
+if (existsSync(path.join(root, '.claude', 'standards'))) {
+  const missing = missingSummary(environment(root), { neededOnly: true });
+  if (missing) messages.push(`fmc: missing in this environment: ${missing}. Tell the user before starting work that needs it.`);
 }
 
 if (messages.length) process.stdout.write(`${messages.join('\n')}\n`);
