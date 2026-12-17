@@ -18,7 +18,7 @@ Cosa si controlla: $ARGUMENTS
 
 ## 1. Controlli veloci (senza agenti, in parallelo fra loro)
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-rules.mjs"` (con `--since <tag>` per il rilascio): nomi italiani, colori scritti a mano, classi senza `fmc-`, `__all__`, `os.environ`, `../`, `any`, pulsanti senza `type`, script esterni. Le eccezioni del progetto stanno in `.claude/fmc.json` (`checkRules`).
-- `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs" --no-rules` dalla radice del progetto: ruff, formattazione, migrazioni mancanti, test Django, lint, Prettier, test Angular, build, audit delle dipendenze e configurazione di produzione (check-production), con una riga per controllo e solo le righe essenziali degli errori. Non serve un agente.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/fmc-check.mjs" --no-rules` dalla radice del progetto, con `--postgres` se `PROGETTO.md` dice `PostgreSQL in produzione` (Q26, X23): ruff, formattazione, migrazioni mancanti, test Django, lint, Prettier, test Angular, build, audit delle dipendenze e configurazione di produzione (check-production), con una riga per controllo e solo le righe essenziali degli errori. Non serve un agente.
 
 ## 2. Revisori per area (dopo gli script, in parallelo, solo le aree toccate)
 I revisori partono **quando i controlli del punto 1 sono finiti**, non insieme. Usa l'elenco di `diff-areas` (la tabella qui sotto è la stessa che usa lo script). Per ogni area con almeno un file lancia un `fmc:reviewer` con impegno (effort) `medium`, passandogli:

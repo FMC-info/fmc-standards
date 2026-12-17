@@ -18,6 +18,7 @@
   | `FilterMapMixin`, 400 sui filtri errati | D16, D41 | fmc-django 0.5.0 |
   | lookup `ilike` | D47 | fmc-django 0.5.0 |
   | durate `HH:MM` | D48 | fmc-django 0.5.0 |
+  | durate `HH:MM` nel frontend: `formatDuration` (ore sempre a due cifre), `formatHours`, `parseDuration` | D48 | @fmc/ui 0.6.0 |
   | `log_codes` | L26 | fmc-django 0.5.0 |
   | validatori italiani, importi e date, province | D49 | fmc-django 0.6.0 |
   | esportazioni xlsx e PDF a tabella | D44 | fmc-django 0.6.0 |
@@ -28,12 +29,12 @@
   | registrazione con più tipi di account aperti al pubblico, campi per tipo, prima configurazione | AU11 | fmc-django e @fmc/ui, versione con bartolomeo |
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
-  | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui, versione con bartolomeo |
+  | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
-  | tabella e form dei metadati | UI64-UI66 | @fmc/ui, versione con bartolomeo |
-  | tabella: azione disabilitata con il motivo in un contenitore con suggerimento | UI65 | @fmc/ui, versione dopo la 0.5.0 |
+  | tabella e form dei metadati: `@fmc/ui/table`, `@fmc/ui/meta-form`, `@fmc/ui/crud` con `embedded`; il campo mese (UI64) c'è dalla 0.5.0 come modo `year-month` di `fmc-date-field` (due select, non `input type=month`), e il form dei metadati lo salva come primo giorno del mese | UI64-UI66 | @fmc/ui 0.6.0 |
+  | tabella: azione disabilitata con il motivo in un contenitore con suggerimento | UI65 | @fmc/ui 0.6.0 |
   | gestore delle eccezioni: 4xx anonimi in console, salvo quelli prodotti dal metodo di una vista con limite, dopo il conteggio | L12 | fmc-django 0.6.0 |
 
-  Oggi: l'ultima release di fmc-django è la 0.6.0 (16/12/2026), con le funzioni segnate «fmc-django 0.5.0» e «fmc-django 0.6.0»; @fmc/ui 0.5.0 non ha ancora nessuna funzione di questo elenco. Le righe «versione dopo la 0.5.0» e «versione con bartolomeo» non sono in nessuna versione pubblicata. [fmc: stato dei pacchetti in un posto] (K10)
+  Oggi: l'ultima release di fmc-django è la 0.6.0 (16/12/2026), con le funzioni segnate «fmc-django 0.5.0» e «fmc-django 0.6.0»; l'ultima di @fmc/ui è la 0.6.0 (16/12/2026), con le funzioni segnate «@fmc/ui 0.6.0». Le righe «versione dopo la 0.6.0» e «versione con bartolomeo» non sono in nessuna versione pubblicata. [fmc: stato dei pacchetti in un posto] (K10)
 - Ciò che serve a un solo progetto è configurazione o estensione locale (es. domini e sottosistemi del log nei settings del progetto), mai una modifica del pacchetto. [fmc: niente codice di un solo progetto nei pacchetti] (K06)
 - Quando esce una versione nuova, `/fmc:aggiorna-standard` aggiorna un progetto alla volta, lancia i test e mostra il diff prima del commit. [fmc: aggiornamenti un progetto alla volta] (K07)

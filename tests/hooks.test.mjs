@@ -2987,3 +2987,126 @@ test('status does not count "nessuno" as a hold (C23)', () => {
   const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In attesa\nFermi decisi dall\'utente.\n- nessuno\n\n## In corso\n' });
   assert.deepEqual(JSON.parse(runScript('status.mjs', ['--no-ci', '--json'], root).stdout).holds, []);
 });
+
+// --- 0.21.7: points B-18, B-19 of bartolomeo ------------------------------------------------------
+
+test('check-rules L30: bulk_operation in a with header on several lines, as ruff format writes it (B-19)', () => {
+  const services = [
+    'from django.db import transaction',
+    '',
+    '',
+    'def copy_orders(rows):',
+    '    with (',
+    '        transaction.atomic(),',
+    '        bulk_operation("SH") as counts,',
+    '    ):',
+    '        Order.objects.bulk_create(rows)',
+    '',
+    '',
+    'def copy_customers(',
+    '    rows,',
+    ') -> None:',
+    '    Customer.objects.bulk_create(rows)',
+    '',
+    '',
+    'def copy_more(rows):',
+    '    with (',
+    '        transaction.atomic(),',
+    '    ):',
+    '        Order.objects.bulk_create(rows)',
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'django/apps/shop/signals.py': 'track_model(DOMAIN, Order)\ntrack_model(DOMAIN, Customer)\n',
+    'django/apps/shop/services.py': services,
+  });
+  const { report } = checkRules(root, ['--all']);
+  const l30 = report.findings.filter((f) => f.rule === 'L30').map((f) => `${f.level}:${f.line}`).sort();
+  // The multi-line header with bulk_operation is fine; a def signature on several lines is not a
+  // with header, and a with header without bulk_operation still counts.
+  assert.deepEqual(l30, ['error:15', 'error:22']);
+});
+
+test('check-rules D07: a datetime from localtime() or a declared helper is local, and a line comment switches a rule off (B-19)', () => {
+  const selectors = [
+    'from django.utils import timezone',
+    '',
+    'from common.utils.dates import local',
+    '',
+    '',
+    'def month_of(order):',
+    '    start_at = local(order.start_at)',
+    '    return start_at.month',
+    '',
+    '',
+    'def day_of(order):',
+    '    end_at = timezone.localtime(order.end_at)',
+    '    return end_at.day',
+    '',
+    '',
+    'def year_of(order):',
+    '    return order.created_at.year',
+    '',
+    '',
+    'def hour_of(order):',
+    '    return order.paid_at.hour  # check-rules: ignore D07',
+    '',
+    '',
+    'def other_rule(order):',
+    '    return order.sent_at.hour  # check-rules: ignore L30',
+    '',
+  ].join('\n');
+  const files = { 'django/apps/shop/selectors.py': selectors };
+  const d07 = (root) => checkRules(root, ['--all']).report.findings.filter((f) => f.rule === 'D07').map((f) => f.line).sort((a, b) => a - b);
+  // Without the helper declared, local() is not known.
+  assert.deepEqual(d07(makeProject(files)), [8, 17, 25]);
+  const declared = makeProject({ ...files, '.claude/fmc.json': JSON.stringify({ checkRules: { localtimeHelpers: ['common.utils.dates.local'] } }) });
+  assert.deepEqual(d07(declared), [17, 25]);
+});
+
+test('branch-close-check needs fmc-check --postgres green on the branch when PROGETTO.md declares PostgreSQL (B-18)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In corso\n', 'PROGETTO.md': '# Progetto\n\n- PostgreSQL in produzione: 17\n' });
+  const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  gitIn(root, 'checkout', '-q', '-b', 'std/3-dati');
+  write(root, 'django/a.py', 'a = 1\n');
+  gitIn(root, 'add', 'django/a.py');
+  gitIn(root, 'commit', '-q', '-m', 'phase');
+  const phase = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In corso\n- Ultima verifica: ${base} ${phase} 2026-12-17 PULITO\n- \`std/3-dati\`: \`${phase.slice(0, 7)}\`, verifica PULITO\n`);
+  gitIn(root, 'add', 'HANDOFF.md');
+  gitIn(root, 'commit', '-q', '-m', 'close');
+  // fmc-check writes its record inside the git folder, where git never sees it.
+  const recordFile = path.join(root, '.git', 'fmc-check-last.json');
+  const record = (fields) => writeFileSync(recordFile, JSON.stringify({ commit: phase, dirty: false, failed: [], postgres: 'PASS', ...fields }));
+  const check = () => runScript('branch-close-check.mjs', [base, 'std/3-dati', '--json'], root);
+  const pg = (result) => JSON.parse(result.stdout).checks.find((c) => c.what === 'fmc-check --postgres green on the branch');
+
+  assert.match(pg(check()).detail, /no fmc-check record/);
+  record({ postgres: 'NOT RUN' });
+  assert.equal(check().status, 1);
+  assert.match(pg(check()).detail, /without PostgreSQL \(NOT RUN\)/);
+  record({ failed: ['Django tests (PostgreSQL)'], postgres: 'FAIL' });
+  assert.match(pg(check()).detail, /failed: Django tests \(PostgreSQL\)/);
+  record({ commit: '0000000000000000000000000000000000000000' });
+  assert.match(pg(check()).detail, /not on std\/3-dati/);
+  record({});
+  const ok = check();
+  assert.equal(ok.status, 0, ok.stdout);
+  assert.equal(pg(ok).ok, true);
+  // Without PostgreSQL in production the check is not asked.
+  write(root, 'PROGETTO.md', '# Progetto\n');
+  gitIn(root, 'commit', '-q', '-am', 'sqlite only');
+  rmSync(recordFile);
+  assert.equal(pg(check()), undefined);
+});
+
+test('fmc-check records its outcome and reminds --postgres when PROGETTO.md declares PostgreSQL (B-18)', () => {
+  const root = makeProject({ 'django/manage.py': '', 'PROGETTO.md': '- PostgreSQL in produzione: 17\n' });
+  const result = spawnSync(process.execPath, [path.join(scripts, 'fmc-check.mjs'), '--only', 'backend', '--no-rules', '--no-audit', '--no-production', '--serial'], { cwd: root, encoding: 'utf8' });
+  assert.match(result.stdout, /NOTE PostgreSQL in production \(PROGETTO\.md\) but --postgres not given/);
+  const record = JSON.parse(readFileSync(path.join(root, '.git', 'fmc-check-last.json'), 'utf8'));
+  assert.equal(record.postgres, 'NOT RUN');
+  // Never a change for git.
+  assert.equal(gitIn(root, 'status', '--porcelain').stdout, '');
+  assert.equal(record.commit, gitIn(root, 'rev-parse', 'HEAD').stdout.trim());
+});

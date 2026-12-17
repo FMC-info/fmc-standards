@@ -3,14 +3,18 @@
 //   - the commits the executor reported exist on the branch (<base>..<branch>);
 //   - the working tree is clean;
 //   - HANDOFF.md has the branch row (branch name and one of its commits) and an
-//     "Ultima verifica:" line on <base> whose commit is on the branch, not DA CORREGGERE (Q26).
+//     "Ultima verifica:" line on <base> whose commit is on the branch, not DA CORREGGERE (Q26);
+//   - with PostgreSQL in production (PROGETTO.md), the last fmc-check (.git/fmc-check-last.json)
+//     ran on a commit of the branch with --postgres green and nothing failed (Q26, B-18 of bartolomeo:
+//     SQLite in memory let through 5 tests that failed only on PostgreSQL in the CI).
 //
 // Usage (from the project root): node branch-close-check.mjs <base> <branch> [--commits a1b2c3d,e4f5a6b] [--json]
 // Exit codes: 0 everything in place, 1 something missing (listed), 2 usage error or unknown branch.
 
 import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
-import { run } from './lib.mjs';
+import { readJson, run } from './lib.mjs';
+import { fmcCheckRecordPath, postgresInProduction } from './postgres-temp.mjs';
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
@@ -74,6 +78,23 @@ if (!base || !branch) {
     }
   }
   checks.push({ what: 'verification of the branch', ok, detail });
+
+  if (postgresInProduction(root)) {
+    const recordPath = fmcCheckRecordPath(root);
+    const last = recordPath ? readJson(recordPath, null) : null;
+    let pgDetail = 'no fmc-check record (.git/fmc-check-last.json): run fmc-check --postgres';
+    let pgOk = false;
+    if (last) {
+      if (!last.commit || !onBranch(last.commit)) pgDetail = `last fmc-check ran on ${String(last.commit || 'no commit').slice(0, 7)}, not on ${branch}`;
+      else if (last.failed?.length) pgDetail = `last fmc-check failed: ${last.failed.join(', ')}`;
+      else if (last.postgres !== 'PASS') pgDetail = `last fmc-check without PostgreSQL (${last.postgres}): run fmc-check --postgres`;
+      else {
+        pgOk = true;
+        pgDetail = `${last.commit.slice(0, 7)}${last.dirty ? ', with uncommitted changes' : ''}`;
+      }
+    }
+    checks.push({ what: 'fmc-check --postgres green on the branch', ok: pgOk, detail: pgDetail });
+  }
 
   const allOk = checks.every((c) => c.ok);
   finish({ ok: allOk, base, branch, checks }, allOk ? 0 : 1);

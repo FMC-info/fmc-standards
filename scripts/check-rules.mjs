@@ -12,6 +12,10 @@
 // Project exceptions in .claude/fmc.json:
 //   { "checkRules": { "allowWords": ["storico"], "ignore": ["django/legacy/"], "skipRules": ["S04"] } }
 // skipRules is for rules a project will fix in a later phase: write the reason in PROGETTO.md.
+// localtimeHelpers: the project's functions that return a datetime already in the site's time zone,
+// like timezone.localtime() (e.g. ["local"] for common.utils.dates.local): D07 does not warn on
+// a variable assigned from them. A comment "check-rules: ignore D07" (# or //) on the line switches
+// off that rule on that line only, for the cases the script cannot follow; any rule code works.
 
 import path from 'node:path';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -48,6 +52,7 @@ const settings = (() => {
 const allowWords = new Set((settings.allowWords || []).map((w) => w.toLowerCase()));
 const ignorePrefixes = settings.ignore || [];
 const skipRules = new Set(settings.skipRules || []);
+const localtimeHelpers = (settings.localtimeHelpers || []).map((name) => String(name).split('.').pop()).filter((name) => /^\w+$/.test(name));
 
 // --- Which files ---------------------------------------------------------------------------
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.angular', '.venv', 'venv', '__pycache__', 'coverage', 'staticfiles', 'media', 'locale', '.git', '.claude', 'design', 'docs']);
@@ -104,8 +109,21 @@ files = files.filter(
 
 // --- Helpers -------------------------------------------------------------------------------
 const findings = [];
+const fileLines = new Map();
+/** True when the line carries "check-rules: ignore <RULE>" for this rule. */
+function ignoredOnLine(file, line, rule) {
+  if (!fileLines.has(file)) {
+    try {
+      fileLines.set(file, readFileSync(path.join(root, file), 'utf8').split(/\r?\n/));
+    } catch {
+      fileLines.set(file, []);
+    }
+  }
+  const match = (fileLines.get(file)[line - 1] || '').match(/check-rules:\s*ignore\s+([A-Z]{1,3}\d{2}(?:\s*,\s*[A-Z]{1,3}\d{2})*)/);
+  return Boolean(match && match[1].split(/\s*,\s*/).includes(rule));
+}
 const report = (file, line, rule, level, message) => {
-  if (!skipRules.has(rule)) findings.push({ file, line, rule, level, message });
+  if (!skipRules.has(rule) && !ignoredOnLine(file, line, rule)) findings.push({ file, line, rule, level, message });
 };
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 
@@ -198,6 +216,22 @@ function insideBulkOperation(code, index) {
     const lineIndent = line.match(/^\s*/)[0].length;
     if (lineIndent < indent) {
       if (/^\s*(async\s+)?with\b[^\n]*\bbulk_operation\(/.test(line)) return true;
+      // A with header on several lines, as ruff format writes it:
+      //   with (
+      //       transaction.atomic(),
+      //       bulk_operation("crm") as counts,
+      //   ):
+      // the closing line is the first one met going up: read the header up to its "with".
+      if (/^\s*\)[^\n]*:\s*$/.test(line)) {
+        // The header starts at the first line above at the same (or lower) indent: a "with" or
+        // something else (a def signature, a call), and then this is not a with header.
+        let j = i - 1;
+        while (j >= 0 && (!lines[j].trim() || lines[j].match(/^\s*/)[0].length > lineIndent)) j--;
+        if (j >= 0 && /^\s*(async\s+)?with\b/.test(lines[j])) {
+          if (/\bbulk_operation\(/.test(lines.slice(j, i + 1).join('\n'))) return true;
+          i = j;
+        }
+      }
       if (/^\s*(def|class)\b/.test(line)) return false;
       indent = lineIndent;
     }
@@ -287,7 +321,14 @@ function checkPython(file, text) {
       report(file, lineOf(code, m.index), 'G08', 'warning', 'print() left in the code: use the logger.');
     }
     // Datetimes read from the database are in UTC: year, month, day and formatting need localtime() first.
-    for (const m of code.matchAll(/\b\w+_at\.(strftime\(|year\b|month\b|day\b|hour\b|date\(\))/g)) {
+    const localFrom = ['localtime', ...localtimeHelpers].join('|');
+    for (const m of code.matchAll(/\b(\w+_at)\.(strftime\(|year\b|month\b|day\b|hour\b|date\(\))/g)) {
+      // A variable whose last assignment before this line comes from localtime() or a declared
+      // helper already holds the local time (B-19 of bartolomeo).
+      const before = code.slice(0, m.index);
+      const assignments = [...before.matchAll(new RegExp(`(?:^|[^\\w])${m[1]}\\s*=(?!=)\\s*([^\\n]*)`, 'g'))];
+      const last = assignments.at(-1);
+      if (last && new RegExp(`^(?:[\\w.]+\\.)?(?:${localFrom})\\(`).test(last[1].trim())) continue;
       report(file, lineOf(code, m.index), 'D07', 'warning', 'Datetime read in UTC: wrap it in timezone.localtime() before .year/.month/.day/.hour/.date()/.strftime().');
     }
   }
