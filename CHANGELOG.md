@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 (2026-12-18)
+
+Versione media che riunisce le funzioni nuove uscite come correzioni nella 0.21.9 e nella 0.21.10: dovevano alzare la minor (regola di pubblicazione). Il codice è quello della 0.21.10, niente di nuovo da installare per chi l'ha già.
+
+- Invarianti di dominio in `docs/invarianti.md` (Q29) e `/fmc:avvia-server lan` (0.21.9).
+- OFL-1.1 ammessa per i font (C09, 0.21.9).
+- `check-production` genera i segreti di prova; nessun segreto valido in `.env.example` (E02, 0.21.10).
+
 ## 0.21.10 (2026-12-17)
 
 Da bartolomeo, parte 6.
