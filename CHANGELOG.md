@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.21.1 (2026-12-17)
+
+Punto 6 della lista del 16/12: `/fmc:task` consuma meno, con la stessa efficacia.
+
+- **Giri di correzione con lo stesso agente**: `/fmc:task` e `fmc:executor` riprendono l'agente che ha scritto il codice con `SendMessage` e il suo ID, che ha ancora il contesto della fase, e gli passano solo l'errore di `fmc-check` e il diff da correggere; un agente nuovo solo se non si può riprendere, e allora con l'errore, il diff e i file, non tutta la fase.
+- **`fmc:reviewer` con T13**: impegno `medium` nel file dell'agente, `high` solo nei casi a rischio di T13 (migrazioni con dati, autenticazione e permessi, URL e API che cambiano, pacchetti condivisi). Era il costo fisso più alto di ogni fase.
+- **`fmc:explorer` solo quando serve**: si salta se la richiesta nomina i file o è la fase di un piano con `percorso:riga`.
+- **`fmc:ui-check` solo per comportamento e permessi**: per i cambi solo di stile bastano le schermate di `visual-check.mjs --site`, senza agente.
+- I primi tre passi di `/fmc:task` sono numerati 0a, 0b, 0c.
+
+## 0.21.0 (2026-12-17)
+
+Inizio della serie 0.21.x, che si pubblica in fila quando sono finite le standardizzazioni di bartolomeo e pharmastaff, per il secondo giro.
+
+- Punto 7 della lista del 16/12: `/fmc:commit` senza push con standardizzazione in corso (Q26). Già uscito da solo nella 0.20.1, qui per completezza della serie.
+
 ## 0.20.1 (2026-12-16)
 
 - **Correzione**: `/fmc:commit` non fa più push quando `docs/standardizzazione.md` dice `Stato: in corso`: il ramo `std/N` lo invia solo il coordinatore a fine macro-parte (Q26). Prima un `/fmc:task` su un ramo `std/` lo inviava fase per fase.
