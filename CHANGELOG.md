@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.22.0 (non pubblicata)
+## 0.22.0 (2026-12-18)
 
 Versione media che riunisce le funzioni nuove uscite come correzioni nella 0.21.9 e nella 0.21.10: dovevano alzare la minor (regola di pubblicazione). Il codice è quello della 0.21.10, niente di nuovo da installare per chi l'ha già.
 
