@@ -77,7 +77,7 @@ Da qui fai solo il **coordinatore**: non leggi il codice e non scrivi file del p
 - Mentre l'esecutore lavora, se le impostazioni dei permessi di Claude Code chiedono conferma per un suo comando, la richiesta arriva all'utente nella conversazione principale, con il nome dell'agente. L'esecutore non fa push: il ramo lo invia il coordinatore dopo l'approvazione (passo 6).
 
 ## 6. Fine di ogni macro-parte
-1. L'esecutore chiude il ramo come dice Q26 (`fmc-check`, `/fmc:verifica <ramo precedente>`, pulizia, riga in `HANDOFF.md`), **si ferma prima del push** e restituisce il riepilogo con il ramo e l'ultimo commit.
+1. L'esecutore chiude il ramo come dice Q26 (`fmc-check`, con `--postgres` se `PROGETTO.md` dice `PostgreSQL in produzione`, `/fmc:verifica <ramo precedente>`, pulizia, riga in `HANDOFF.md`), **si ferma prima del push** e restituisce il riepilogo con il ramo e l'ultimo commit.
 2. **Controllo del coordinatore**, senza leggere il codice: lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/branch-close-check.mjs" <ramo precedente> <ramo> --commits <commit dichiarati, separati da virgola>`, che risponde sì o no e dice cosa manca. Controlla:
    - i commit dichiarati dall'esecutore esistono sul ramo (`git log --oneline <ramo precedente>..<ramo>`) e l'albero è pulito (`git status --short` vuoto);
    - `HANDOFF.md` è aggiornato: In corso dice che la macro-parte è chiusa e c'è la riga del ramo con commit e verifica.

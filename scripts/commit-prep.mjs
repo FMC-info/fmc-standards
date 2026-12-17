@@ -54,7 +54,7 @@ const LEAVE_OUT = [
   [/(^|\/)\.playwright-mcp\//, 'Playwright output'],
   [/(^|\/)\.claude\/(visual-check|ux-varianti|dev-servers)\//, 'temporary Claude Code folder'],
   [/(^|\/)docs\/ux-review\//, 'UI review notes'],
-  [/(^|\/)\.claude\/agents-log\.jsonl$/, 'agents log'],
+  [/(^|\/)\.claude\/agents-log\.jsonl(\.1)?$/, 'agents log'],
   [/^[^/]+\.(csv|xlsx|xls|json|sql|dump)$/i, 'data export in the project root'],
 ];
 

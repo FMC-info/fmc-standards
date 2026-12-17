@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.7 (2026-12-17)
+
+Quattro punti dalle parti 3 e 4 di bartolomeo (`docs/problemi-regole.md`).
+
+- **B-18, chiusura del ramo con PostgreSQL** (Q26): quando `PROGETTO.md` dice `PostgreSQL in produzione`, un ramo si chiude solo con `fmc-check --postgres` verde (in bartolomeo 5 test dei download erano verdi su SQLite in memoria e rossi solo nella CI). `fmc-check` salva l'esito di ogni giro in `.git/fmc-check-last.json` (commit, PostgreSQL sì o no, passi falliti), dove git non lo vede mai; `branch-close-check.mjs` risponde NO senza un giro con PostgreSQL verde su un commit del ramo. Senza `--postgres` `fmc-check` lo ricorda con una riga `NOTE`. L'esecutore, `/fmc:standardizza` e `/fmc:verifica` lo usano.
+- **B-19, due falsi positivi di check-rules**: L30 riconosce `bulk_operation(` dentro un `with ( … )` su più righe, come lo scrive `ruff format` (e non scambia la firma di una funzione su più righe per un `with`); D07 non avvisa su una variabile assegnata da `timezone.localtime()` o da una funzione del progetto dichiarata in `"checkRules": {"localtimeHelpers": [...]}` di `.claude/fmc.json`. Nuovo commento `check-rules: ignore <codice>` sulla riga, per qualsiasi regola, con il motivo nello stesso commento.
+- **B-20, @fmc/ui 0.6.0 pubblicata** (K10): `addressSearch`, `autocomplete`, `enableWhen` (I07, UI62, UI63), tabella e form dei metadati (UI64-UI66) e azione disabilitata con il motivo (UI65) passano a «@fmc/ui 0.6.0» in `shared-code.md`, `ui.md` e `integrations.md`; nuova riga per le durate del frontend (`formatDuration`, `formatHours`, `parseDuration`), citate anche in D48. UI64 (campo mese) c'era già dalla 0.5.0, come modo `year-month` di `fmc-date-field`. Restano «versione con bartolomeo»: scelta singola, interruttore, intervallo di date (S10), registrazione (AU01, AU11), modalità revisione (D60), orari di apertura (U24).
+- **B-21, licenze** (C09): i pacchetti di FMC-info (`fmc-django`, `@fmc/ui`, K04), codice proprietario, sono esclusi dall'elenco delle licenze, senza riga in `PROGETTO.md`; le loro dipendenze seguono C09.
+
 ## 0.21.6 (2026-12-17)
 
 Punto 1 della lista del 16/12: ogni regola dice da dove viene, e le scelte fmc contrarie alla documentazione ufficiale sono state ridiscusse.

@@ -14,9 +14,9 @@
 //   node fmc-check.mjs [--only backend|frontend] [--postgres] [--no-build] [--no-rules] [--no-production] [--no-audit] [--serial] [--json]
 // Exit codes: 0 everything passed, 1 something failed, 2 nothing could run (no django/ nor angular/).
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { postgresEnv, startTempPostgres, stopTempPostgres } from './postgres-temp.mjs';
+import { fmcCheckRecordPath, postgresEnv, postgresInProduction, startTempPostgres, stopTempPostgres } from './postgres-temp.mjs';
 import { djangoTestRun, findPython, flushStdout, NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE, isWindows, projectSettings, readJson, run, runAsync, tail, venvExecutable } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -224,12 +224,36 @@ const results = (await Promise.all(lanes.map(runLane))).flat().sort((a, b) => or
 
 stopPostgres();
 const failed = results.filter((r) => r.status === 'FAIL');
+
+// Q26: a project with PostgreSQL in production closes a branch only with the Django tests green on
+// PostgreSQL too. The outcome of this run goes in .git/fmc-check-last.json (never a change), where
+// branch-close-check.mjs reads it; without --postgres a note says what is missing.
+const postgresStepResult = results.find((r) => r.name === 'Django tests (PostgreSQL)');
+const postgresState = postgresStepResult ? postgresStepResult.status : 'NOT RUN';
+const postgresNote =
+  !postgresStepResult && only !== 'frontend' && existsSync(path.join(django, 'manage.py')) && postgresInProduction(root)
+    ? 'PostgreSQL in production (PROGETTO.md) but --postgres not given: closing a branch needs fmc-check --postgres green (Q26).'
+    : '';
+const recordPath = fmcCheckRecordPath(root);
+if (recordPath) {
+  const head = run('git', ['rev-parse', 'HEAD'], { cwd: root });
+  const dirty = run('git', ['status', '--porcelain'], { cwd: root }).stdout.split(/\r?\n/).some(Boolean);
+  try {
+    writeFileSync(
+      recordPath,
+      `${JSON.stringify({ time: new Date().toISOString(), commit: head.ok ? head.output.trim() : null, dirty, only: only || 'all', postgres: postgresState, failed: failed.map((r) => r.name) }, null, 2)}\n`,
+    );
+  } catch {
+    // the record is a convenience for branch-close-check: never fail the check for it
+  }
+}
 if (json) {
-  process.stdout.write(JSON.stringify({ passed: !failed.length, results }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ passed: !failed.length, postgres: postgresState, note: postgresNote || undefined, results }, null, 2) + '\n');
 } else {
   for (const r of results) process.stdout.write(`${r.status.padEnd(4)} ${r.name}: ${r.summary}${r.seconds !== undefined ? ` (${r.seconds}s)` : ''}\n`);
   for (const r of failed) process.stdout.write(`\n--- ${r.name} ---\n${tail(r.details, 30)}\n`);
   process.stdout.write(`\nfmc-check: ${results.length - failed.length - results.filter((r) => r.status === 'SKIP').length} passed, ${failed.length} failed, ${results.filter((r) => r.status === 'SKIP').length} skipped\n`);
+  if (postgresNote) process.stdout.write(`NOTE ${postgresNote}\n`);
 }
 await flushStdout();
 process.exit(failed.length ? 1 : 0);
