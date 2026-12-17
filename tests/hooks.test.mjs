@@ -2781,7 +2781,7 @@ test('status shows rules version, std/ branches, verification, CI and holds (C23
   const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
   gitIn(root, 'checkout', '-q', '-b', 'std/1-sicurezza');
   const head = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
-  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: chiuso, verifica SOLO AVVISI\n`);
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: chiuso, verifica SOLO AVVISI\n- Macro-parte 2 su \`std/2-backend\`, aperta dopo la verifica SOLO AVVISI di std/1\n`);
   gitIn(root, 'commit', '-q', '-am', 'close 1');
   gitIn(root, 'checkout', '-q', '-b', 'std/2-backend');
   const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-gh-'));
@@ -2981,4 +2981,9 @@ test('stop-check allows only the serious stops in the maintenance profile (Q57)'
   assert.match(maintenance.stdout, /REFUSED HANDOFF\.md:4 DOMANDA/);
   assert.match(maintenance.stdout, /1 allowed, 2 refused \(maintenance profile/);
   assert.equal(runScript('stop-check.mjs', [], makeProject({ 'HANDOFF.md': '## In corso\n' })).status, 0);
+});
+
+test('status does not count "nessuno" as a hold (C23)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In attesa\nFermi decisi dall\'utente.\n- nessuno\n\n## In corso\n' });
+  assert.deepEqual(JSON.parse(runScript('status.mjs', ['--no-ci', '--json'], root).stdout).holds, []);
 });
