@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21.8 (non pubblicata)
+## 0.21.8 (2026-12-17)
 
 Tre punti dalla correzione urgente in produzione di bartolomeo (grave 5, perdita di dati nel form dei clienti).
 
