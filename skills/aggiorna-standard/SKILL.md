@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # /fmc:aggiorna-standard
 
+Prima lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/update-report.mjs"` dalla radice del progetto: in un solo rapporto, senza modificare niente, ci sono i fatti dei passi 0-3 (plugin rispetto all'ultima versione pubblicata, versioni delle regole e riga di avanzamento in `HANDOFF.md`, cosa copierebbe `sync-standards`, test delle regole, errori di check-rules per regola con le regole nuove). Esce con `1` se c'è un plugin più nuovo: allora vale il passo 0. Nei passi qui sotto usa quei dati invece di rilanciare i singoli comandi; rilanci solo quelli che cambiano qualcosa (`sync-standards --apply`, copia dei test verdi).
+
 0. **Plugin all'ultima versione.** Lancia `node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-version.mjs"`, che confronta il plugin installato sul PC con l'ultima versione pubblicata su GitHub (`main`):
    - esce con `1` (c'è una versione nuova): **non toccare il progetto**. Di' all'utente quale versione ha e quale è uscita, poi aggiorna il plugin tu:
      - controlla che ci sia Claude Code da riga di comando con `claude --version`;

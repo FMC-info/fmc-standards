@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.2 (2026-12-17)
+
+Punto 2 della lista del 16/12: quello che ha una sola risposta giusta lo fa uno script, il modello solo dove serve un giudizio. Tutti in inglese, provati su Linux e su Windows.
+
+- **`commit-prep.mjs`** (passi 1-2 di `/fmc:commit`): file da includere raggruppati per area, file da lasciare fuori con quelli che `.gitignore` non copre ancora, file e righe bloccati (`.env`, chiavi, segreti con `secrets.mjs`, `node_modules`, `.pyc`, `db.sqlite3`, `media/`).
+- **`wait-ci.mjs <ramo>`** (`/fmc:standardizza`, `/fmc:rilascio`): aspetta la CI dell'ultimo commit e risponde verde, rosso con il workflow, il job e il passo falliti, nessuna esecuzione o tempo scaduto.
+- **`branch-close-check.mjs <ramo precedente> <ramo>`** (passo 6.2 di `/fmc:standardizza`): commit dichiarati presenti, albero pulito, riga del ramo e verifica in `HANDOFF.md`; sì o no e cosa manca.
+- **`verify-stamp.mjs <riferimento> <esito>`** (passo 3 di `/fmc:verifica`): scrive la riga `Ultima verifica:` con commit e data, nel formato che legge `shell-guard`; rifiuta se ci sono modifiche non committate.
+- **`update-report.mjs`** (passi 0-3 di `/fmc:aggiorna-standard`): versione del plugin, versioni delle regole e avanzamento, cosa copierebbe la sincronizzazione, test delle regole, errori di check-rules per regola, in un rapporto senza modifiche.
+- **`env-check.mjs`** (passo 0c di `/fmc:task`): git, virtualenv con python e ruff, node, `node_modules`, docker e gh nel PATH. All'apertura della sessione `session-start.mjs` segnala solo quello che manca e serve a ogni lavoro.
+
 ## 0.21.1 (2026-12-17)
 
 Punto 6 della lista del 16/12: `/fmc:task` consuma meno, con la stessa efficacia.

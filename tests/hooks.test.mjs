@@ -2548,3 +2548,169 @@ test('rule tests skip with the reason when the project declares it has no client
   const secrets = ruleTests(root, ['--only', 'test_secret_fields']);
   assert.match(secrets.stdout, /^PASS test_secret_fields\.py/m, secrets.stdout);
 });
+
+// --- 0.21.2: scripts in place of model steps (X37-X42) ---------------------------------------
+
+/** Run a plugin script from the project root, like the commands do. */
+function runScript(script, args, root, extraEnv = {}) {
+  return spawnSync(process.execPath, [path.join(scripts, script), ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, ...extraEnv },
+  });
+}
+const gitIn = (root, ...args) => spawnSync('git', ['-c', 'user.email=test@example.com', '-c', 'user.name=test', ...args], { cwd: root, encoding: 'utf8' });
+
+test('commit-prep groups the files by area, leaves out work files and blocks secrets (X37)', () => {
+  const root = makeProject({ 'django/apps/crm/models.py': 'x = 1\n', 'angular/src/app.ts': 'export {};\n' });
+  write(root, 'django/apps/crm/models.py', 'x = 2\n');
+  write(root, 'angular/src/app/home.ts', 'export const home = 1;\n');
+  write(root, 'screenshot.png', 'png');
+  write(root, '.playwright-mcp/page.yml', 'log');
+  write(root, '.env', 'SECRET_KEY=abc\n');
+  write(root, 'django/config/keys.py', 'API_KEY = "abcd1234efgh5678"\n');
+
+  const blocked = runScript('commit-prep.mjs', ['--json'], root);
+  assert.equal(blocked.status, 1, blocked.stderr);
+  const report = JSON.parse(blocked.stdout);
+  assert.deepEqual(report.blocked.map((b) => b.file).sort(), ['.env', 'django/config/keys.py']);
+  assert.deepEqual(report.leaveOut.map((b) => b.file).sort(), ['.playwright-mcp/page.yml', 'screenshot.png']);
+  assert.deepEqual(Object.keys(report.areas).sort(), ['backend', 'frontend']);
+  assert.ok(report.areas.backend.includes('django/apps/crm/models.py'));
+
+  rmSync(path.join(root, '.env'));
+  rmSync(path.join(root, 'django', 'config', 'keys.py'));
+  const clean = runScript('commit-prep.mjs', [], root);
+  assert.equal(clean.status, 0, clean.stdout);
+  assert.match(clean.stdout, /2 areas: check whether this is one piece of work or several commits/);
+  assert.match(clean.stdout, /Not in \.gitignore yet: \.playwright-mcp\/, screenshot\.png/);
+});
+
+test('verify-stamp writes the "Ultima verifica:" line that shell-guard reads, and refuses uncommitted work (X40)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In attesa\n\n## In corso\n- fase 3\n\n## Da fare\n' });
+  const head = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  const first = runScript('verify-stamp.mjs', ['main', 'PULITO'], root);
+  assert.equal(first.status, 0, first.stderr);
+  let handoff = readFileSync(path.join(root, 'HANDOFF.md'), 'utf8');
+  assert.match(handoff, new RegExp(`## In corso\\n- Ultima verifica: main ${head} \\d{4}-\\d{2}-\\d{2} PULITO\\n- fase 3`));
+  // The same regex as shell-guard.mjs.
+  assert.match(handoff, /Ultima verifica:\s*\S+\s+([0-9a-f]{7,40})\s+\S+\s+(PULITO|SOLO AVVISI|DA CORREGGERE)/);
+
+  // A second verification replaces the line; HANDOFF.md itself may be uncommitted.
+  assert.equal(runScript('verify-stamp.mjs', ['main', 'SOLO-AVVISI'], root).status, 0);
+  handoff = readFileSync(path.join(root, 'HANDOFF.md'), 'utf8');
+  assert.equal(handoff.match(/Ultima verifica:/g).length, 1);
+  assert.match(handoff, /SOLO AVVISI/);
+
+  write(root, 'django/x.py', 'x = 1\n');
+  const dirty = runScript('verify-stamp.mjs', ['main', 'PULITO'], root);
+  assert.equal(dirty.status, 1);
+  assert.match(dirty.stderr, /uncommitted changes in django\/x\.py/);
+  assert.equal(runScript('verify-stamp.mjs', ['main', 'BENE'], root).status, 2);
+});
+
+test('branch-close-check says yes only with the commits, a clean tree, the branch row and the verification (X39)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In corso\n' });
+  const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  gitIn(root, 'checkout', '-q', '-b', 'std/1-sicurezza');
+  write(root, 'django/a.py', 'a = 1\n');
+  gitIn(root, 'add', 'django/a.py');
+  gitIn(root, 'commit', '-q', '-m', 'phase 1');
+  const phase = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In corso\n- Ultima verifica: ${base} ${phase} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: chiuso, ultimo commit ${phase.slice(0, 7)}, verifica SOLO AVVISI\n`);
+  gitIn(root, 'add', 'HANDOFF.md');
+  gitIn(root, 'commit', '-q', '-m', 'close');
+
+  const ok = runScript('branch-close-check.mjs', [base, 'std/1-sicurezza', '--commits', phase.slice(0, 7)], root);
+  assert.equal(ok.status, 0, ok.stdout);
+  assert.match(ok.stdout, /YES/);
+
+  const unknown = runScript('branch-close-check.mjs', [base, 'std/1-sicurezza', '--commits', 'deadbee', '--json'], root);
+  assert.equal(unknown.status, 1);
+  assert.equal(JSON.parse(unknown.stdout).checks.find((c) => c.what === 'reported commits present').ok, false);
+
+  write(root, 'django/b.py', 'b = 1\n');
+  const dirty = runScript('branch-close-check.mjs', [base, 'std/1-sicurezza'], root);
+  assert.equal(dirty.status, 1);
+  assert.match(dirty.stdout, /MISS clean working tree: django\/b\.py/);
+  rmSync(path.join(root, 'django', 'b.py'));
+
+  // A verification that asks for fixes is not a closed branch.
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In corso\n- Ultima verifica: ${base} ${phase} 2026-12-16 DA CORREGGERE\n- std/1-sicurezza: ${phase.slice(0, 7)}\n`);
+  gitIn(root, 'commit', '-q', '-am', 'red verification');
+  const red = runScript('branch-close-check.mjs', [base, 'std/1-sicurezza'], root);
+  assert.equal(red.status, 1);
+  assert.match(red.stdout, /MISS verification of the branch: result DA CORREGGERE/);
+  assert.equal(runScript('branch-close-check.mjs', [base, 'no-such-branch'], root).status, 2);
+});
+
+test('wait-ci reports green, red with the failed job and step, and no run (X38)', () => {
+  const root = makeProject({ 'django/a.py': 'a = 1\n' });
+  const branch = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-gh-'));
+  const fake = path.join(fakeDir, 'gh.mjs');
+  writeFileSync(fake, [
+    "const mode = process.env.FAKE_GH_MODE;",
+    "const [cmd, sub] = process.argv.slice(2);",
+    "if (cmd === 'run' && sub === 'list') {",
+    "  const runs = mode === 'none' ? [] : [",
+    "    { databaseId: 1, status: 'completed', conclusion: 'success', workflowName: 'CI', url: 'https://example.test/1' },",
+    "    { databaseId: 2, status: 'completed', conclusion: mode === 'red' ? 'failure' : 'success', workflowName: 'Release', url: 'https://example.test/2' },",
+    "  ];",
+    "  process.stdout.write(JSON.stringify(runs));",
+    "} else if (cmd === 'run' && sub === 'view') {",
+    "  process.stdout.write(JSON.stringify({ jobs: [",
+    "    { name: 'backend', conclusion: 'success', steps: [] },",
+    "    { name: 'frontend', conclusion: 'failure', steps: [{ name: 'Install', conclusion: 'success' }, { name: 'Unit tests', conclusion: 'failure' }] },",
+    "  ] }));",
+    "}",
+  ].join('\n'));
+  const env = (mode) => ({ FMC_GH: fake, FAKE_GH_MODE: mode, FMC_CI_POLL_MS: '10', FMC_CI_NO_RUN_MS: '50' });
+
+  const green = runScript('wait-ci.mjs', [branch], root, env('green'));
+  assert.equal(green.status, 0, green.stdout + green.stderr);
+  assert.match(green.stdout, /wait-ci: GREEN/);
+
+  const red = runScript('wait-ci.mjs', [branch, '--json'], root, env('red'));
+  assert.equal(red.status, 1);
+  assert.deepEqual(JSON.parse(red.stdout).failures, [{ workflow: 'Release', job: 'frontend', step: 'Unit tests' }]);
+
+  const none = runScript('wait-ci.mjs', [branch], root, env('none'));
+  assert.equal(none.status, 3);
+  assert.match(none.stdout, /wait-ci: NONE/);
+  assert.equal(runScript('wait-ci.mjs', ['no-such-branch'], root, env('green')).status, 2);
+});
+
+test('env-check lists what is missing, and session start reports only what every task needs (X42)', () => {
+  const root = makeProject({ 'django/manage.py': '', 'angular/package.json': '{}' });
+  const result = runScript('env-check.mjs', ['--json'], root);
+  assert.equal(result.status, 1);
+  const items = Object.fromEntries(JSON.parse(result.stdout).map((i) => [i.name, i]));
+  assert.equal(items.python.ok, false);
+  assert.equal(items.node_modules.ok, false);
+  assert.equal(items.docker.needed, false);
+  assert.match(items.git.detail, /^branch \S+, clean$/);
+
+  const start = runHook('session-start.mjs', {}, root);
+  assert.match(start.stdout, /fmc: missing in this environment: python .*node_modules/);
+  assert.doesNotMatch(start.stdout, /docker|\bgh\b/);
+});
+
+test('update-report puts versions, sync and check-rules errors per rule in one report (X41)', () => {
+  const root = makeProject({
+    'django/manage.py': '',
+    'django/apps/crm/serializers.py': 'class S:\n    fields = "__all__"\n',
+    'HANDOFF.md': '## In corso\n- Aggiornamento standard 0.20.0: fatto fino al passo 2\n',
+  });
+  const result = runScript('update-report.mjs', ['--offline', '--skip-tests', '--json'], root);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.versions.project, '0.0.0');
+  assert.match(report.versions.progress, /fatto fino al passo 2/);
+  assert.ok(report.sync.files.length > 0, JSON.stringify(report.sync));
+  assert.equal(report.checkRules.errorsByRule.D13, 1);
+  assert.equal(report.ruleTests.skipped, 'not run (--skip-tests)');
+  const plain = runScript('update-report.mjs', ['--offline', '--skip-tests'], root);
+  assert.match(plain.stdout, /3b\. check-rules \(plugin [\d.]+\): \d+ errors/);
+  assert.equal(runScript('update-report.mjs', ['--offline'], makeProject({ 'README.md': '' })).status, 2);
+});
