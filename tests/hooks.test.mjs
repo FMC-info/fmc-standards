@@ -455,12 +455,14 @@ async function checkVersion(published) {
 
 test('plugin-version tells whether a newer plugin is on GitHub', async () => {
   const installed = JSON.parse(readFileSync(path.join(path.dirname(scripts), '.claude-plugin', 'plugin.json'), 'utf8')).version;
-  const [major, minor] = installed.split('.').map(Number);
+  const [major, minor, patch] = installed.split('.').map(Number);
   assert.equal((await checkVersion(installed)).status, 0);
   assert.equal((await checkVersion('0.0.1')).status, 0);
   assert.equal((await checkVersion(`${major + 1}.0.0`)).status, 1);
-  // Compared as numbers, not text: x.y.10 is newer than x.y.3 even though "10" < "3" as text.
-  assert.equal((await checkVersion(`${major}.${minor}.10`)).status, 1);
+  // Compared as numbers, not text: a patch one higher is newer even when it gains a digit
+  // (x.y.10 after x.y.9, though "10" < "9" as text).
+  assert.equal((await checkVersion(`${major}.${minor}.${patch + 1}`)).status, 1);
+  assert.equal((await checkVersion(`${major}.${minor}.${Math.max(patch + 1, 10) * 10}`)).status, 1);
   assert.equal((await checkVersion(null)).status, 2);
 });
 
@@ -797,6 +799,59 @@ test('check-production runs check --deploy with a fake .env from .env.example, n
   write(root, 'django/.env.example', 'SECRET_KEY=x\nEMAIL_HOST_USER=me@example.test\nSECURE_SSL_REDIRECT=True\n');
   const ok = checkProduction(root);
   assert.equal(ok.status, 0, JSON.stringify(ok.report));
+});
+
+test('check-production refuses real-looking secrets in .env.example and accepts placeholders (E02)', () => {
+  const root = makeProject({
+    'django/.env.example': [
+      'SECRET_KEY=cambia-questa-chiave-con-una-lunga-stringa-casuale',
+      'DB_PASSWORD=password_db',
+      'SETTINGS_ENCRYPTION_KEY=genera-una-chiave-fernet',
+      'RECAPTCHA_SITE_KEY=6LcAbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
+      'PASSWORD_MIN_LENGTH=12',
+      'FIELD_ENCRYPTION_KEY=Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=',
+      "EMAIL_HOST_PASSWORD='q7Xr2mPz9LkW4vNb8TcY'",
+      'STRIPE_WEBHOOK=whsec_9f8e7d6c5b4a3f2e1d0c9b8a',
+      '',
+    ].join('\n'),
+  });
+  const e02 = (r) => r.report.findings.filter((f) => f.rule === 'E02').map((f) => `${f.line}:${f.message.split(' ')[0]}`);
+  // Placeholders, a public site key and non-secret names pass; a Fernet key and a random password do not.
+  assert.deepEqual(e02(checkProduction(root, ['--no-deploy-check'])), ['6:FIELD_ENCRYPTION_KEY', '7:EMAIL_HOST_PASSWORD']);
+  // A secret with another name is declared in .claude/fmc.json.
+  write(root, '.claude/fmc.json', JSON.stringify({ checkProduction: { secretKeys: ['STRIPE_WEBHOOK'] } }));
+  assert.deepEqual(e02(checkProduction(root, ['--no-deploy-check'])), ['6:FIELD_ENCRYPTION_KEY', '7:EMAIL_HOST_PASSWORD', '8:STRIPE_WEBHOOK']);
+});
+
+test('check-production generates the secrets of the fake .env: a valid Fernet key from a placeholder (D08, E02)', () => {
+  const root = makeProject({
+    'django/decouple.py': [
+      'class RepositoryEnv:',
+      '    def __init__(self, path):',
+      '        self.data = dict(l.split("=", 1) for l in open(path).read().splitlines() if "=" in l)',
+      'class Config:',
+      '    def __init__(self, repository):',
+      '        self.repository = repository',
+      '    def __call__(self, key):',
+      '        return self.repository.data[key]',
+      'def config(key):',
+      '    raise SystemExit("real .env read")',
+      '',
+    ].join('\n'),
+    'django/manage.py': [
+      'import base64, decouple',
+      'cfg = decouple.config',
+      '# Like Fernet(key): 32 bytes in url-safe base64.',
+      'assert len(base64.urlsafe_b64decode(cfg("SETTINGS_ENCRYPTION_KEY"))) == 32, cfg("SETTINGS_ENCRYPTION_KEY")',
+      'assert cfg("DB_PASSWORD") != "password_db" and len(cfg("SECRET_KEY")) >= 50',
+      'assert cfg("SITE_NAME") == "Demo"',
+      'print("System check identified no issues (0 silenced).")',
+      '',
+    ].join('\n'),
+    'django/.env.example': 'SECRET_KEY=change-me\nSETTINGS_ENCRYPTION_KEY=genera-una-chiave-fernet\nDB_PASSWORD=password_db\nSITE_NAME=Demo\n',
+  });
+  const res = checkProduction(root);
+  assert.equal(res.status, 0, JSON.stringify(res.report));
 });
 
 test('fmc-check runs check-production only for projects with django/Dockerfile (X18)', () => {

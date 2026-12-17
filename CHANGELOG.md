@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.10 (2026-12-17)
+
+Da bartolomeo, parte 6.
+
+- **E02, nessun segreto valido in `.env.example`**: `check-production` costruiva il `.env` di prova copiando `.env.example`, quindi obbligava a scriverci segreti validi (in bartolomeo una `SETTINGS_ENCRYPTION_KEY` Fernet vera); copiato sul server, il sito sarebbe partito con una chiave pubblica. Ora `check-production` genera da sé i segreti del `.env` di prova (`SECRET_KEY` casuale, per gli altri segreti una chiave Fernet valida) e dà errore E02 per un segreto in `.env.example` che sembra vero. Segreti con nomi diversi dai soliti: `"checkProduction": {"secretKeys": [...]}` in `.claude/fmc.json`.
+
 ## 0.21.9 (2026-12-17)
 
 - **C09, OFL-1.1 ammessa per i font** (es. Inter in pharmastaff): si usano e si incorporano nel sito, non si vendono da soli.
