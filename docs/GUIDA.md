@@ -97,6 +97,8 @@ Tu intervieni solo per approvare il piano (se c'è) e il diff.
 | `/fmc:verifica [rilascio]` | Controllo delle regole: script veloce, test e un revisore per ogni area toccata; con `rilascio` tutto dall'ultimo rilascio |
 | `/fmc:rilascio [immagini\|server]` | Portare in produzione il lavoro. `immagini`: rapporto dei rischi (agente release-checker) da ciò che gira in produzione, chiusura della standardizzazione, unione su main, tag `release-...`, immagini nel registro. `server`: elenco unico delle operazioni in quattro sezioni, prova generale in locale con Docker, prova delle migrazioni sulla copia del database, comando `update-site.sh`, controllo finale, riga `In produzione:` in `PROGETTO.md`. Senza argomento fa i due di fila. Se la riga `In produzione:` manca, ti chiede l'output di due comandi sul server |
 | `/fmc:aggiorna-standard` | Quando Claude ti avvisa che le regole del progetto sono più vecchie del plugin |
+| `/fmc:avvia-server [stato\|stop]` | Avviare i server di sviluppo (Django e Angular), solo quelli spenti, con i log in `.claude/dev-servers/`; `stato` dice quali rispondono, `stop` li ferma. Porte e passi del sito in `"devServers"` di `.claude/fmc.json`. Non lancia `migrate` e non tocca `.env` |
+| `/fmc:stato` | Vedere dove sta il progetto: versione delle regole, rami `std/`, ultima verifica, CI, fermi |
 | `/fmc:nuovo-sito clienteX` | Iniziare un progetto nuovo già a regola, dai materiali in `design/` |
 | `/fmc:importa-stile` | Portare nel progetto la grafica dell'HTML che hai messo in `design/reference/` |
 

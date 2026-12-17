@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.3 (2026-12-17)
+
+Punto 3 della lista del 16/12: due comandi nuovi, tutti e due script.
+
+- **`/fmc:avvia-server [stato|stop]`** con `dev-servers.mjs`: trova il Python del virtualenv, avvia solo i server spenti (`runserver 127.0.0.1:8000` con `config.settings.dev`, `npm start` per A19), in background con i log in `.claude/dev-servers/`, aspetta che rispondano e stampa gli indirizzi. `stato` dice quali rispondono, `stop` li ferma (su Windows tutto l'albero con `taskkill /T`). Passi del sito in `"devServers"` di `.claude/fmc.json`: porte, comandi prima del backend, servizi da controllare. Un tunnel (Photon) non si apre da qui: lo script controlla la porta e stampa il comando (Q54). Mai `migrate`, mai `.env`: se manca `django/.env` lo dice e si ferma.
+- `fmc:ui-check` e `fmc:stylist` avviano i server con lo script; la sezione «Avvio in sviluppo» di `PROGETTO.md` rimanda a `devServers`; `.claude/dev-servers/` entra nel `.gitignore` dei progetti.
+- **`/fmc:stato`** con `status.mjs`: versione delle regole rispetto al plugin, rami `std/` in ordine con quelli chiusi, ultima verifica, CI dell'ultimo ramo, fermi di «In attesa».
+
 ## 0.21.2 (2026-12-17)
 
 Punto 2 della lista del 16/12: quello che ha una sola risposta giusta lo fa uno script, il modello solo dove serve un giudizio. Tutti in inglese, provati su Linux e su Windows.

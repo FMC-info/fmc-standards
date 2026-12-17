@@ -19,8 +19,7 @@ Le regole di prodotto che nessuna modifica, backend o frontend, deve rompere (re
 
 ## Avvio in sviluppo
 Come si avvia il progetto sul PC, per chi lo prova e per gli agenti che lo aprono nel browser. Comandi per Windows e per Linux; se sono uguali, dirlo.
-- Backend: comando, porta e variabili che servono senza `.env` (mai i valori dei segreti)
-- Frontend: comando e porta (`npm start`, A19)
+- I server si avviano con `/fmc:avvia-server` (uguale su Windows e su Linux). Porte, comandi da lanciare prima del backend e servizi da controllare (per esempio un tunnel) stanno in `"devServers"` di `.claude/fmc.json`; qui solo cosa serve sapere in più (mai i valori dei segreti)
 - Prova da telefono in rete locale: comandi e porte da aprire nel firewall, se servono
 - Utenze di prova: email per ogni ruolo e il comando che le crea; la password **non** si scrive qui, sta fuori da Git (es. `extra/credenziali_demo.md`)
 - Comandi periodici in sviluppo: chi li lancia e come

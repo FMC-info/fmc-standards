@@ -2714,3 +2714,89 @@ test('update-report puts versions, sync and check-rules errors per rule in one r
   assert.match(plain.stdout, /3b\. check-rules \(plugin [\d.]+\): \d+ errors/);
   assert.equal(runScript('update-report.mjs', ['--offline'], makeProject({ 'README.md': '' })).status, 2);
 });
+
+// --- 0.21.3: /fmc:avvia-server and /fmc:stato (C22, C23) -------------------------------------
+
+test('dev-servers starts only the servers that are off, reports them and stops the whole tree (C22)', async () => {
+  const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-srv-'));
+  const server = path.join(fakeDir, 'server.mjs');
+  writeFileSync(server, "import http from 'node:http';\nhttp.createServer((q, s) => s.end('ok')).listen(Number(process.argv[2]), '127.0.0.1');\n");
+  const base = 20000 + Math.floor(Math.random() * 20000);
+  const devServers = {
+    backend: { port: base, command: [process.execPath, server, '{port}'] },
+    frontend: { port: base + 1, command: [process.execPath, server, '{port}'] },
+    requires: [{ name: 'Photon tunnel', port: base + 2, hint: 'ssh -N -L 2322:127.0.0.1:2322 server' }],
+  };
+  const root = makeProject({
+    'django/manage.py': '',
+    'django/.env': 'DEBUG=1\n',
+    'angular/package.json': '{}',
+    '.claude/fmc.json': JSON.stringify({ devServers }),
+  });
+  const env = { FMC_DEV_WAIT: '20' };
+  try {
+    const start = runScript('dev-servers.mjs', ['--json'], root, env);
+    assert.equal(start.status, 0, start.stdout + start.stderr);
+    const started = JSON.parse(start.stdout);
+    assert.deepEqual(started.servers.map((s) => [s.name, s.started, s.on]), [['backend', true, true], ['frontend', true, true]]);
+    assert.ok(started.messages.some((m) => /warn Photon tunnel does not answer.*ssh -N -L/.test(m)));
+    assert.ok(existsSync(path.join(root, '.claude', 'dev-servers', 'backend.log')));
+
+    // Already running: nothing started a second time.
+    const again = JSON.parse(runScript('dev-servers.mjs', ['--json'], root, env).stdout);
+    assert.deepEqual(again.servers.map((s) => s.started), [false, false]);
+    const status = JSON.parse(runScript('dev-servers.mjs', ['--status', '--json'], root).stdout);
+    assert.deepEqual(status.servers.map((s) => s.on), [true, true]);
+  } finally {
+    const stop = runScript('dev-servers.mjs', ['--stop'], root);
+    assert.match(stop.stdout, /stopped backend/);
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  const after = JSON.parse(runScript('dev-servers.mjs', ['--status', '--json'], root).stdout);
+  assert.deepEqual(after.servers.map((s) => s.on), [false, false]);
+});
+
+test('dev-servers stops before starting anything without django/.env or with a migrate step (C22)', () => {
+  const noEnv = makeProject({ 'django/manage.py': '' });
+  const missing = runScript('dev-servers.mjs', [], noEnv);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stdout, /django\/\.env is missing.*Claude never writes \.env/);
+
+  const migrating = makeProject({
+    'django/manage.py': '',
+    'django/.env': 'DEBUG=1\n',
+    '.claude/fmc.json': JSON.stringify({ devServers: { backend: { before: [['python', 'manage.py', 'migrate']] } } }),
+  });
+  const refused = runScript('dev-servers.mjs', [], migrating);
+  assert.equal(refused.status, 2);
+  assert.match(refused.stdout, /never migrates or deletes data/);
+});
+
+test('status shows rules version, std/ branches, verification, CI and holds (C23)', () => {
+  const root = makeProject({
+    'docs/standardizzazione.md': '# Standardizzazione\n\nStato: in corso\n',
+    'HANDOFF.md': '# Stato del lavoro\n\n## In attesa\nFermi decisi dall\'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n',
+  });
+  const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  gitIn(root, 'checkout', '-q', '-b', 'std/1-sicurezza');
+  const head = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: chiuso, verifica SOLO AVVISI\n`);
+  gitIn(root, 'commit', '-q', '-am', 'close 1');
+  gitIn(root, 'checkout', '-q', '-b', 'std/2-backend');
+  const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-gh-'));
+  const fake = path.join(fakeDir, 'gh.mjs');
+  writeFileSync(fake, "process.stdout.write(JSON.stringify([{ status: 'completed', conclusion: 'success', workflowName: 'CI', headSha: 'abcdef1234', createdAt: '2026-12-16T10:00:00Z' }]));\n");
+
+  const result = runScript('status.mjs', ['--json'], root, { FMC_GH: fake });
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.rules.project, '0.0.0');
+  assert.equal(report.rules.upToDate, false);
+  assert.equal(report.standardization.state, 'in corso');
+  assert.deepEqual(report.standardization.branches.map((b) => [b.name, b.closed, b.current]), [['std/1-sicurezza', true, false], ['std/2-backend', false, true]]);
+  assert.equal(report.verification.result, 'SOLO AVVISI');
+  assert.equal(report.ci.branch, 'std/2-backend');
+  assert.match(report.ci.status, /^success \(CI, abcdef1/);
+  assert.deepEqual(report.holds, ['2026-12-16 non unire su main: prova a mano']);
+  assert.match(runScript('status.mjs', ['--no-ci'], root).stdout, /closed  std\/1-sicurezza/);
+});
