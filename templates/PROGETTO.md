@@ -13,12 +13,11 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - Domini e sottosistemi del log:
 
 ## Accessi
-Le sei risposte di AU12 (`auth.md`), chieste all'utente prima di scrivere codice di autenticazione.
-- Campo di accesso: email / nome utente
-- Email: per l'accesso / solo per il recupero della password / non usata; personale / aziendale
-- Gestione degli utenti: registrazione autonoma / solo lo staff (AU13)
+Le cinque risposte di AU12 (`auth.md`), chieste all'utente prima di scrivere codice di autenticazione.
+- Campo di accesso: email (default) / nome utente
+- Email: obbligatoria per tutti / può mancare (solo con l'accesso per nome utente; allora pannello dello staff con password provvisoria obbligatorio, AU13); personale / aziendale. Il reset dipende dal singolo utente: link via email per chi ce l'ha, password provvisoria dallo staff per chi non ce l'ha
+- Utenti: registrazione autonoma / creati solo dallo staff (AU13)
 - Permessi: ruoli o gruppi (quali) / chi è collegato può fare tutto
-- Email: obbligatoria per tutti / può mancare (solo con l'accesso per nome utente; allora pannello dello staff con password provvisoria obbligatorio, AU13). Il reset dipende dal singolo utente: link via email per chi ce l'ha, password provvisoria dallo staff per chi non ce l'ha
 - Doppia chiave: accesa / spenta / facoltativa, per gruppo (AU03)
 
 ## Invarianti di dominio
