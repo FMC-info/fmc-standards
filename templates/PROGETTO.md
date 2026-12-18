@@ -18,7 +18,7 @@ Le sei risposte di AU12 (`auth.md`), chieste all'utente prima di scrivere codice
 - Email: per l'accesso / solo per il recupero della password / non usata; personale / aziendale
 - Gestione degli utenti: registrazione autonoma / solo lo staff (AU13)
 - Permessi: ruoli o gruppi (quali) / chi è collegato può fare tutto
-- Reset della password: dall'utente per email / dallo staff con password provvisoria e cambio obbligato al primo accesso (AU13)
+- Email: obbligatoria per tutti / può mancare (solo con l'accesso per nome utente; allora pannello dello staff con password provvisoria obbligatorio, AU13). Il reset dipende dal singolo utente: link via email per chi ce l'ha, password provvisoria dallo staff per chi non ce l'ha
 - Doppia chiave: accesa / spenta / facoltativa, per gruppo (AU03)
 
 ## Invarianti di dominio
