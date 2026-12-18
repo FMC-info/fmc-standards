@@ -27,6 +27,7 @@
   | orari di apertura | U24 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione e verifica dell'email | AU01 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione con più tipi di account aperti al pubblico, campi per tipo, prima configurazione | AU11 | fmc-django e @fmc/ui, versione con bartolomeo |
+  | gestione degli utenti da parte dello staff: crea, disattiva, elimina senza tracce, password provvisoria mostrata una volta, cambio obbligato al primo accesso | AU13 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |

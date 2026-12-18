@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 (non pubblicata)
+
+Da bartolomeo.
+
+- **AU12, modello degli accessi deciso subito**: alla prima standardizzazione (questionario di `/fmc:standardizza`) e alla creazione di un sito (`/fmc:nuovo-sito`) sei domande fisse: campo di accesso, a cosa serve l'email (e se è personale o aziendale), chi gestisce gli utenti, permessi, reset della password, doppia chiave. Le risposte vanno nella nuova sezione «Accessi» di `PROGETTO.md` (modello aggiornato), prima di ogni codice di autenticazione.
+- **AU13, gestione degli utenti da parte dello staff**: pannello per creare, disattivare (eliminare solo senza tracce, altrimenti `409`) e reimpostare la password con una provvisoria casuale mostrata una volta, cambio obbligato al primo accesso, reset e disattivazione nel log senza la password, nessuno staff che reimposta o disattiva un superuser o sé stesso. Nei pacchetti da fmc-django 0.7.0 e @fmc/ui 0.7.0 (K10, `shared-code.md`).
+
 ## 0.22.0 (2026-12-18)
 
 Versione media che riunisce le funzioni nuove uscite come correzioni nella 0.21.9 e nella 0.21.10: dovevano alzare la minor (regola di pubblicazione). Il codice è quello della 0.21.10, niente di nuovo da installare per chi l'ha già.

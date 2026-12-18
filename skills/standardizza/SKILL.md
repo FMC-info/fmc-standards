@@ -38,6 +38,7 @@ Nessun file del progetto cambia in questo passo, salvo il rapporto.
 
 ## 3. Questionario unico
 - Nella sezione **Domande** di `docs/standardizzazione.md` raccogli **tutte** le domande aperte, numerate `DOM-1`, `DOM-2`… (mai `D1`, `D2`: si confondono con le regole D di `django.md`), ognuna con la tua proposta: scelte di grafica e di dati, deroghe da scrivere in `PROGETTO.md` (anche quelle nate dai vecchi `CLAUDE.md`), regole da mettere in `skipRules` fino alla fase che le corregge, servizi aggiuntivi (P12), tipo di login (AU08).
+- **Sempre, alla prima standardizzazione, anche se il codice sembra rispondere**: le sei domande del modello degli accessi (AU12 di `auth.md`), ognuna con la proposta letta dal codice: campo di accesso (email o nome utente); a cosa serve l'email (accesso, solo recupero della password, niente) e se è personale o aziendale; chi gestisce gli utenti (registrazione autonoma o solo lo staff); permessi (ruoli o gruppi, o chi è collegato può fare tutto); reset della password (dall'utente per email, o dallo staff con password provvisoria e cambio obbligato al primo accesso, AU13); doppia chiave (accesa, spenta, facoltativa). Le risposte vanno nella sezione «Accessi» di `PROGETTO.md` nella fase di preparazione, prima di ogni fase che tocca l'autenticazione.
 - Mostrale all'utente in una volta sola. Le domande le chiude l'utente, mai Claude né un agente (Q09).
 
 ## 4. Piano a macro-parti

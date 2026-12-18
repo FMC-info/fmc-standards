@@ -12,6 +12,15 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - In produzione: nessuna immagine (la riga la scrive `/fmc:rilascio server`: `<tag delle immagini> (<commit>), <data>`, P05)
 - Domini e sottosistemi del log:
 
+## Accessi
+Le sei risposte di AU12 (`auth.md`), chieste all'utente prima di scrivere codice di autenticazione.
+- Campo di accesso: email / nome utente
+- Email: per l'accesso / solo per il recupero della password / non usata; personale / aziendale
+- Gestione degli utenti: registrazione autonoma / solo lo staff (AU13)
+- Permessi: ruoli o gruppi (quali) / chi è collegato può fare tutto
+- Reset della password: dall'utente per email / dallo staff con password provvisoria e cambio obbligato al primo accesso (AU13)
+- Doppia chiave: accesa / spenta / facoltativa, per gruppo (AU03)
+
 ## Invarianti di dominio
 Le regole di prodotto che nessuna modifica, backend o frontend, deve rompere (regola Q29 di `quality.md`): chi vede cosa, cosa non succede mai da solo, i lock che servono. Solo regole del dominio di questo progetto: quelle comuni stanno in `.claude/standards/`. Ognuna ha il suo **test di guardia**, che fallisce se l'invariante si rompe; `fmc:domain-reviewer` le rilegge sui diff che toccano i file elencati. Quando sono tante e questo file supererebbe i 20 KB (Q07), la tabella va in `docs/invarianti.md` (modello del plugin) e qui resta solo la riga «In `docs/invarianti.md`»: mai in tutti e due i posti. Chi cambia un'invariante di proposito aggiorna nello stesso commit la riga, il test e la voce di `docs/decisioni.md`.
 
