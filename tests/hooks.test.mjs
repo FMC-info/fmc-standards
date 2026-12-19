@@ -16,6 +16,18 @@ const isWindows = process.platform === 'win32';
 const today = new Date().toISOString().slice(0, 10);
 
 /** Create a git repository with the given files and commit them. */
+const findBrowserForTest = () => {
+  const env = process.env;
+  return [
+    path.join(env.PROGRAMFILES ?? '', 'Google/Chrome/Application/chrome.exe'),
+    path.join(env['PROGRAMFILES(X86)'] ?? '', 'Google/Chrome/Application/chrome.exe'),
+    path.join(env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
+    path.join(env['PROGRAMFILES(X86)'] ?? '', 'Microsoft/Edge/Application/msedge.exe'),
+    path.join(env.PROGRAMFILES ?? '', 'Microsoft/Edge/Application/msedge.exe'),
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  ].find((p) => p && existsSync(p));
+};
+
 function makeProject(files = {}, { standardized = true } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'fmc-hooks-'));
   const all = { ...files };
@@ -3306,4 +3318,128 @@ test('fmc-check records its outcome and reminds --postgres when PROGETTO.md decl
   // Never a change for git.
   assert.equal(gitIn(root, 'status', '--porcelain').stdout, '');
   assert.equal(record.commit, gitIn(root, 'rev-parse', 'HEAD').stdout.trim());
+});
+
+// --- 0.23.0: long comments (X49) and the PDF of the code documentation (X48) ---------------------
+
+test('check-rules: long comments are a warning on the changed files, on all files only once declared standardized (G08, X49)', () => {
+  const py = [
+    '# SPDX-License-Identifier: MIT',
+    '# Copyright FMC-info',
+    '# Licensed to the client',
+    'import os  # noqa: F401',
+    '',
+    '',
+    'def total(rows):',
+    '    """Sum of the rows."""',
+    '    return sum(rows)',
+    '',
+    '',
+    'def explain(rows):',
+    '    """Explain the rows.',
+    '',
+    '    A long story about the rows.',
+    '    """',
+    '    # First line of a long explanation',
+    '    # second line of the explanation',
+    '    # third line of the explanation',
+    '    return rows',
+    '',
+    '',
+    'class Thing:',
+    "    # D29: copy of the function, the import broke the migration",
+    `    name = "x"  # ${'w'.repeat(130)}`,
+    '    # check-rules: ignore G08 kept on purpose',
+    "    text = '# not a comment, a string'",
+    '',
+  ].join('\n');
+  const ts = [
+    '/**',
+    ' * A component with a long story.',
+    ' * More story.',
+    ' */',
+    'export class X {',
+    '  // eslint-disable-next-line @typescript-eslint/no-explicit-any',
+    "  url = 'http://example.com'; // short",
+    '}',
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'django/apps/shop/services.py': py,
+    'django/apps/shop/migrations/0002_x.py': '# a\n# b\n# c\n',
+    'angular/src/app/x.ts': ts,
+  });
+  const g08 = (r) => r.report.findings.filter((f) => f.rule === 'G08' && !/phase numbers/.test(f.message)).map((f) => `${f.file.split('/').pop()}:${f.line}`).sort();
+  // Named files (as for the files changed in the branch): checked.
+  const named = checkRules(root, ['django/apps/shop/services.py', 'angular/src/app/x.ts', 'django/apps/shop/migrations/0002_x.py']);
+  assert.deepEqual(g08(named), ['services.py:13', 'services.py:17', 'services.py:25', 'x.ts:1']);
+  assert.ok(named.report.findings.filter((f) => f.rule === 'G08').every((f) => f.level === 'warning'));
+  // --all: not until the project declares the comments standardized.
+  assert.deepEqual(g08(checkRules(root, ['--all'])), []);
+  write(root, '.claude/fmc.json', JSON.stringify({ checkRules: { commentsStandardized: true } }));
+  assert.deepEqual(g08(checkRules(root, ['--all'])), ['services.py:13', 'services.py:17', 'services.py:25', 'x.ts:1']);
+});
+
+const fakeManagePy = (tables) =>
+  `import json\nprint("12 objects imported automatically")\nprint("FMC-TABLES-JSON " + json.dumps(${JSON.stringify(JSON.stringify(tables))} and json.loads(${JSON.stringify(JSON.stringify(tables))})))\n`;
+
+test('code-docs builds the documentation from docs/codice/ and the db comments, never inside the project (G16, X48)', () => {
+  const tables = [
+    { app: 'shop', table: 'shop_customer', comment: 'Customers of the shop', fields: [
+      { name: 'id', column: 'id', type: 'BigAutoField', null: false, comment: '', auto: true, related: '' },
+      { name: 'name', column: 'name', type: 'CharField', null: false, comment: 'Name on the invoices', auto: false, related: '' },
+      { name: 'vat', column: 'vat', type: 'CharField', null: true, comment: '', auto: false, related: '' },
+    ] },
+    { app: 'shop', table: 'shop_order', comment: '', fields: [
+      { name: 'customer', column: 'customer_id', type: 'ForeignKey', null: false, comment: 'Who ordered', auto: false, related: 'shop_customer' },
+    ] },
+  ];
+  const root = makeProject({
+    'PROGETTO.md': '# Shop demo: fatti e deroghe\n',
+    'docs/codice/02-clienti.md': '# Clienti\n\n1. primo\n2. secondo\n',
+    'docs/codice/01-architettura.md': '# Architettura\n\nIl backend usa **D15** e `common/viewsets.py`.\n\n## Viste\n\n- basi\n  - pubblica\n- permessi\n\n| Base | Permesso |\n|---|---|\n| pubblica | `PublicReadOnly` |\n\n```\nclass X: <pass>\n```\n',
+    'django/manage.py': fakeManagePy(tables),
+  });
+  const outDir = mkdtempSync(path.join(tmpdir(), 'fmc-docs-out-'));
+  const html = path.join(outDir, 'docs.html');
+  const res = runScript('code-docs.mjs', ['--html', html, '--json', '--tag', 'release-2026-12-19-1400'], root, { FMC_TEST_PYTHON: '' });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const report = JSON.parse(res.stdout);
+  assert.deepEqual(report.chapters, ['docs/codice/01-architettura.md', 'docs/codice/02-clienti.md']);
+  assert.equal(report.tables, 2);
+  // The automatic primary key needs no description.
+  assert.deepEqual(report.missingComments, ['shop_customer.vat', 'shop_order']);
+  const page = readFileSync(html, 'utf8');
+  assert.match(page, /<h1>Shop demo<\/h1>/);
+  assert.match(page, /Rilascio release-2026-12-19-1400/);
+  assert.ok(page.indexOf('id="c1-architettura"') < page.indexOf('id="c2-clienti"'), 'chapters in file-name order');
+  assert.match(page, /<li class="l2"><a href="#c1-viste">Viste<\/a><\/li>/);
+  assert.match(page, /<strong>D15<\/strong>/);
+  assert.match(page, /<ul><li>basi<ul><li>pubblica<\/li><\/ul><\/li><li>permessi<\/li><\/ul>/);
+  assert.match(page, /<ol><li>primo<\/li><li>secondo<\/li><\/ol>/);
+  assert.match(page, /<td><code>PublicReadOnly<\/code><\/td>/);
+  assert.match(page, /class X: &lt;pass&gt;/);
+  assert.match(page, /ForeignKey → <code>shop_customer<\/code>/);
+  assert.match(page, /Chiave primaria automatica/);
+
+  // Never inside the project; nothing to print without docs/codice/.
+  const inside = runScript('code-docs.mjs', ['--html', path.join(root, 'docs', 'x.html')], root);
+  assert.equal(inside.status, 2);
+  assert.match(inside.stderr, /inside the project folder/);
+  assert.equal(runScript('code-docs.mjs', ['--out', path.join(root, 'x.pdf')], root).status, 2);
+  const empty = makeProject({});
+  const none = runScript('code-docs.mjs', ['--html', html], empty);
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /no chapter in docs\/codice/);
+});
+
+test('code-docs prints the PDF with Chrome or Edge, with the tables left out when the models cannot be read (X48)', { skip: (() => { try { return !findBrowserForTest(); } catch { return true; } })() && 'no Chrome or Edge on this machine' }, () => {
+  const root = makeProject({ 'docs/codice/01-architettura.md': '# Architettura\n\nTesto.\n', 'django/manage.py': 'raise SystemExit("no Django here")\n' });
+  const out = path.join(mkdtempSync(path.join(tmpdir(), 'fmc-docs-pdf-')), 'docs.pdf');
+  const res = runScript('code-docs.mjs', ['--out', out, '--json'], root);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.pdf, out);
+  assert.equal(readFileSync(out).subarray(0, 5).toString(), '%PDF-');
+  assert.match(report.warnings.join(' '), /chapter of the tables left out/);
 });
