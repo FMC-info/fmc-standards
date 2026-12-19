@@ -28,6 +28,7 @@
   | registrazione e verifica dell'email | AU01 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione con più tipi di account aperti al pubblico, campi per tipo, prima configurazione | AU11 | fmc-django e @fmc/ui, versione con bartolomeo |
   | barra dei filtri: ricerca senza etichetta visibile con nome accessibile, pulsante «Reset»; campo data con selettore e formato del sito | U27, U28, U31 | @fmc/ui 0.7.0 |
+  | guard `CanDeactivate` per le modifiche non salvate, con la finestra di conferma dell'app e `beforeunload` alla chiusura della scheda | U29 | @fmc/ui 0.7.0 |
   | accesso per nome utente con l'email facoltativa (base del modello Utente, vincolo sulle sole email presenti) | AU07, AU08 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | gestione degli utenti da parte dello staff: crea, disattiva, elimina senza tracce, password provvisoria mostrata una volta, cambio obbligato al primo accesso | AU13, U25, U26 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
