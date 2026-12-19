@@ -28,6 +28,7 @@
   | registrazione e verifica dell'email | AU01 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione con più tipi di account aperti al pubblico, campi per tipo, prima configurazione | AU11 | fmc-django e @fmc/ui, versione con bartolomeo |
   | pulsante «Reset» dei filtri (il progetto non lo traduce) | U28 | @fmc/ui 0.6.0 |
+  | tutti i testi dei componenti dai token (nessun testo, `aria-label` o `title` fisso, con il test del pacchetto) e punto di ingresso leggero `@fmc/ui/texts` | G03 | @fmc/ui 0.7.0 |
   | barra dei filtri: ricerca senza etichetta visibile con nome accessibile | U27 | @fmc/ui 0.7.0 |
   | campo data nuovo con calendario accessibile, anche con l'ora e come intervallo, formato del sito e ISO verso l'API (fino ad allora campi nativi come deroga temporanea in `docs/lavori-futuri.md`) | U31 | @fmc/ui 0.8.0 |
   | viste DRF del progetto solo dalle basi del pacchetto, controllo all'avvio | D61 | fmc-django 0.7.0 |
