@@ -20,7 +20,7 @@ Un pacchetto non legge mai il `.env` (E03): espone impostazioni `FMC_*` con un d
 
 ```
 fmc-django/
-  pyproject.toml          nome fmc-django, modulo fmc_django, dipendenze con intervalli (Django 6.0.x, DRF)
+  pyproject.toml          nome fmc-django, modulo fmc_django, dipendenze con intervalli (Django 6.0 e 6.1, DRF)
   src/fmc_django/
     common/               basi, permessi, viewset, paginazione, metadata, eccezioni, filtri, testing (niente tabelle né pagine)
     system/
