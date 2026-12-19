@@ -58,6 +58,7 @@ La chiave sta nella regola al posto del link, perché le regole si leggono in og
 | `dj-csrf` | [Django: CSRF](https://docs.djangoproject.com/en/6.0/howto/csrf/) |
 | `dj-security` | [Django: Security](https://docs.djangoproject.com/en/6.0/topics/security/) |
 | `dj-models` | [Django: Models (abstract base classes)](https://docs.djangoproject.com/en/6.0/topics/db/models/) |
+| `pg-indexes` | [PostgreSQL: Indexes](https://www.postgresql.org/docs/current/indexes.html) e [Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html) |
 | `drf-serializers` | [DRF: Serializers](https://www.django-rest-framework.org/api-guide/serializers/) |
 | `drf-permissions` | [DRF: Permissions](https://www.django-rest-framework.org/api-guide/permissions/) |
 | `drf-throttling` | [DRF: Throttling](https://www.django-rest-framework.org/api-guide/throttling/) |

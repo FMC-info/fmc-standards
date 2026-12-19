@@ -31,7 +31,8 @@ Se `design/reference/` non c'è, spiega all'utente cosa metterci e fermati. Un m
 Una volta sola, tutte insieme, solo ciò che non si ricava da `design/brief.md` e dall'HTML: cliente, dominio, tipo (sito pubblico, gestionale o entrambi), lingue (multilingua di default), integrazioni, servizi aggiuntivi in container propri (P12: per ognuno riga in `PROGETTO.md` e script in `deploy/services/`, o l'istanza condivisa se esiste già), **progetto di riferimento** (un progetto FMC già standardizzato: proponi quello con la versione delle regole più recente).
 
 Sempre, anche se il brief non ne parla:
-- **utente** (AU08): login con l'email o con un alias? Quali campi in più (nome, tipo, obbligatorio sì o no)? Ne nasce `account.CustomUser`, creato prima della prima `migrate`;
+- **modello degli accessi** (AU12), le cinque domande, con le risposte nella sezione «Accessi» di `PROGETTO.md`: campo di accesso (email, il default, o nome utente); l'email è obbligatoria per tutti o può mancare (solo con l'accesso per nome utente; se può mancare, pannello dello staff con password provvisoria obbligatorio, AU13), ed è personale o aziendale; registrazione autonoma o utenti creati solo dallo staff; permessi (ruoli o gruppi, o chi è collegato può fare tutto); doppia chiave (accesa, spenta, facoltativa);
+- **utente** (AU08): quali campi in più (nome, tipo, obbligatorio sì o no)? Ne nasce `account.CustomUser`, con la base del campo di accesso scelto in AU12, creato prima della prima `migrate`;
 - **aspetto dei campi del form** (S10): colore del testo, del segnaposto, del bordo, dello sfondo, del focus e dell'errore, arrotondamento. Valori proposti dall'HTML di riferimento, se c'è; finiscono nei token `--brand-field-*` e si vedono nella pagina di esempio (S11).
 
 ## 2. Piano dei contenuti (stop obbligatorio)

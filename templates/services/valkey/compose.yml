@@ -1,0 +1,55 @@
+# Valkey 8 (BSD-3-Clause fork of Redis, same protocol) shared by the sites on the server (P12, P19):
+# only the channel layer of the chats (channels_redis), messages in transit between the processes of
+# a backend. Cache and request limits stay in the database of each site (D22).
+# One instance, container shared-valkey, on the common network of the sites, no published port.
+# One database and one ACL user per site, its keys only under "<site>:" (users.acl, written by
+# install.sh from sites.env). Installed and updated only with install.sh next to this file.
+services:
+  valkey:
+    # Fixed version, never latest (the Servizi table of each PROGETTO.md says it too).
+    image: valkey/valkey:8.1.13-alpine
+    container_name: shared-valkey
+    restart: unless-stopped
+    command:
+      - valkey-server
+      # One database per site: 16 are plenty.
+      - --databases
+      - "16"
+      # Half of mem_limit (the rest is for client buffers): Valkey drops keys by itself instead of
+      # being killed. A chat message with an attachment can weigh several MB.
+      - --maxmemory
+      - 128mb
+      # Every key of the channel layer has an expiry: the ones closest to it go first, so the
+      # messages in transit (60 seconds) go before the groups (one day).
+      - --maxmemory-policy
+      - volatile-ttl
+      # Messages in transit only: the chats are saved in PostgreSQL, nothing to keep on disk.
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      # Users and permissions: the default user can only answer PING, every site has its own user.
+      - --aclfile
+      - /etc/valkey/users.acl
+    volumes:
+      - ./users.acl:/etc/valkey/users.acl:ro
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    # Above the limit only Valkey is stopped, not PostgreSQL or the sites. No swap beyond it.
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpu_shares: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  app_net:
+    external: true

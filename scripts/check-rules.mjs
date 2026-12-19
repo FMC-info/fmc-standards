@@ -16,6 +16,10 @@
 // like timezone.localtime() (e.g. ["local"] for common.utils.dates.local): D07 does not warn on
 // a variable assigned from them. A comment "check-rules: ignore D07" (# or //) on the line switches
 // off that rule on that line only, for the cases the script cannot follow; any rule code works.
+// Long comments (G08, X49) are only a warning, and only on the files in scope (changed files,
+// --since, named files): with --all they are checked only once the project declares
+// { "checkRules": { "commentsStandardized": true } }, i.e. the standardization phase of the
+// comments is closed.
 
 import path from 'node:path';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -277,6 +281,7 @@ function checkPython(file, text) {
   // change (D29): G01 on migrations only reports what nobody may fix (B-6).
   if (!/(^|\/)migrations\//.test(file)) checkItalianNames(file, code);
   checkPhaseComments(file, text, 'py');
+  checkLongComments(file, text, 'py');
   checkMigrationImports(file, text);
   for (const m of text.matchAll(/fields\s*=\s*['"]__all__['"]/g)) {
     report(file, lineOf(text, m.index), 'D13', 'error', 'Serializer with fields = "__all__": list the fields explicitly.');
@@ -437,6 +442,86 @@ function checkPhaseComments(file, text, language) {
   }
 }
 
+// G08 (X49): comments few, short, in English. Warnings only: a block of more than two comment
+// lines, a comment longer than 120 characters, a Python docstring on more than one line. Left out:
+// migrations, the licence header at the top, lines that only carry a tool directive (noqa, type:
+// ignore, eslint, prettier, check-rules), the shebang and the coding line.
+const commentsInScope = !all || settings.commentsStandardized === true;
+const DIRECTIVE = /^\s*(?:#|\/\/|\/?\*)\s*(?:noqa\b|type:\s*ignore|eslint-|prettier-ignore|check-rules:|-\*-\s*coding|!)/i;
+const LONG_COMMENT = 120;
+const blankKeepLines = (m) => m.replace(/[^\n]/g, ' ');
+
+function checkLongComments(file, text, language) {
+  if (!commentsInScope || /(^|\/)migrations\//.test(file)) return;
+  // Strings blanked, comments kept: what is left after a # or // is a real comment.
+  const stringsOnly =
+    language === 'py'
+      ? text
+          .replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, blankKeepLines)
+          .replace(/[rbfuRBFU]{0,2}"(?:\\.|[^"\\\n])*"|[rbfuRBFU]{0,2}'(?:\\.|[^'\\\n])*'/g, blankKeepLines)
+      : text.replace(/`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, blankKeepLines);
+  const lines = text.split('\n');
+  const plain = stringsOnly.split('\n');
+  const marker = language === 'py' ? '#' : '//';
+  const fullComment = (i) => plain[i].trimStart().startsWith(marker) && !DIRECTIVE.test(lines[i]) && !/^\s*#!/.test(lines[i]);
+  // A licence header: the first comment block of the file that names a licence or a copyright.
+  const licence = (from, to) =>
+    lines.slice(0, from).every((l) => !l.trim() || /^\s*#!|coding[:=]/.test(l)) && /licen[cs]e|copyright|spdx/i.test(lines.slice(from, to).join('\n'));
+  const blockMessage = (n) =>
+    `Comment block of ${n} lines: keep one line for a trap, an invariant or a choice that looks wrong, with the rule code; the explanation goes in docs/codice/ (G16).`;
+
+  // Blocks of full-line comments.
+  for (let i = 0; i < lines.length; ) {
+    if (!fullComment(i)) {
+      i += 1;
+      continue;
+    }
+    const start = i;
+    while (i < lines.length && fullComment(i)) i += 1;
+    if (i - start > 2 && !licence(start, i)) report(file, start + 1, 'G08', 'warning', blockMessage(i - start));
+  }
+  // /* ... */ blocks over more than two lines (TypeScript).
+  if (language === 'ts') {
+    for (const m of stringsOnly.matchAll(/\/\*[\s\S]*?\*\//g)) {
+      const span = m[0].split('\n').length;
+      const first = lineOf(stringsOnly, m.index) - 1;
+      if (span > 2 && !licence(first, first + span)) report(file, first + 1, 'G08', 'warning', blockMessage(span));
+    }
+  }
+  // Single comments longer than 120 characters.
+  plain.forEach((line, i) => {
+    const at = line.indexOf(marker);
+    if (at === -1 || DIRECTIVE.test(lines[i].slice(at))) return;
+    const comment = lines[i].slice(at).trimEnd();
+    if (comment.length > LONG_COMMENT) {
+      report(file, i + 1, 'G08', 'warning', `Comment of ${comment.length} characters: one short line (at most ${LONG_COMMENT}); the explanation goes in docs/codice/ (G16).`);
+    }
+  });
+  // Python docstrings on more than one line: of the module, of a class or of a function.
+  if (language === 'py') {
+    const opener = /^\s*[rRuU]?("""|''')/;
+    const check = (i) => {
+      const m = lines[i]?.match(opener);
+      if (!m) return;
+      const rest = lines[i].slice(lines[i].indexOf(m[1]) + 3);
+      if (!rest.includes(m[1])) report(file, i + 1, 'G08', 'warning', 'Docstring on more than one line: one line at most; the explanation goes in docs/codice/ (G16).');
+    };
+    const firstCode = lines.findIndex((l) => l.trim() && !/^\s*#/.test(l));
+    if (firstCode !== -1) check(firstCode);
+    let header = false;
+    lines.forEach((line, i) => {
+      const codeLine = plain[i].replace(/#.*$/, '');
+      if (/^\s*(async\s+def|def|class)\b/.test(codeLine)) header = true;
+      if (header && /:\s*$/.test(codeLine)) {
+        header = false;
+        let next = i + 1;
+        while (next < lines.length && !lines[next].trim()) next += 1;
+        check(next);
+      }
+    });
+  }
+}
+
 // D29: a migration never imports project code (models, services, constants, helpers): that code
 // changes or moves, the migration must run the same from an empty database years later. Allowed:
 // django.*, the standard library, dependencies, apps.get_model() for the historical models and
@@ -539,6 +624,7 @@ function checkTypeScript(file, text) {
   const code = blankOut(text, 'ts');
   checkItalianNames(file, code);
   checkPhaseComments(file, text, 'ts');
+  checkLongComments(file, text, 'ts');
   checkRouteTitles(file, text);
   for (const m of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.\.\/)/g)) {
     report(file, lineOf(text, m.index), 'A05', 'error', 'Relative import with ../: use the aliases (@core, @shared...).');
@@ -580,6 +666,74 @@ function checkTypeScript(file, text) {
     for (const m of code.matchAll(/\bconsole\.log\(/g)) {
       report(file, lineOf(code, m.index), 'G08', 'warning', 'console.log left in the code.');
     }
+    if (file.startsWith('angular/')) checkNativeDialogs(file, text, code);
+  }
+}
+
+// U29: never the native dialogs of the browser, always the confirmation dialog of the app.
+// confirm(, alert(, prompt( (also on window, globalThis or self) are errors; a method of the
+// project with the same name (this.confirm(), a declaration confirm(): void {...}) is not.
+// beforeunload is a warning only when the handler asks for a confirmation (preventDefault or
+// returnValue in the lines that follow); one that only saves a draft is allowed, and the guard of
+// @fmc/ui lives in node_modules, which is never checked.
+const NATIVE_DIALOG = /(?<![\w$.])(confirm|alert|prompt)\s*\(|\b(?:window|globalThis|self)\s*\.\s*(confirm|alert|prompt)\s*\(/g;
+
+/** True when the call at `open` (index of "(") is a declaration: ") {" or "): Type {" follows. */
+function isDeclaration(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === '(') depth += 1;
+    else if (code[i] === ')' && --depth === 0) return /^\s*(?::\s*[^;{}()=]+?)?\s*\{/.test(code.slice(i + 1, i + 200));
+  }
+  return false;
+}
+
+function checkNativeDialogs(file, text, code) {
+  for (const m of code.matchAll(NATIVE_DIALOG)) {
+    const name = m[1] || m[2];
+    const open = m.index + m[0].length - 1;
+    const before = code.slice(Math.max(0, m.index - 12), m.index);
+    if (!m[2] && (isDeclaration(code, open) || /\bfunction\s+$/.test(before))) continue;
+    report(file, lineOf(code, m.index), 'U29', 'error', `${name}() opens a native dialog of the browser (language of the browser, not testable): use the confirmation dialog of the app (U05).`);
+  }
+  // beforeunload is in a string or an event name, which blankOut removes: search the text without
+  // the comments. The handler is what follows the occurrence up to the end of the call
+  // (addEventListener(..., handler)) or, for a decorator (@HostListener), the method under it.
+  const noComments = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, ' '));
+  for (const m of noComments.matchAll(/beforeunload/g)) {
+    const lineStart = noComments.lastIndexOf('\n', m.index) + 1;
+    const decorator = /^\s*@HostListener\b/.test(noComments.slice(lineStart, m.index));
+    let start = m.index;
+    let end = noComments.length;
+    let depth = 0;
+    let entered = false;
+    for (let i = m.index; i < noComments.length; i += 1) {
+      const ch = noComments[i];
+      if (ch === '(' || ch === '[' || ch === '{') {
+        depth += 1;
+        if (ch === '{') entered = true;
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        depth -= 1;
+        if (depth < 0) {
+          if (!decorator) { end = i; break; }
+          // The decorator ends: the handler is the body of the method that follows.
+          const open = noComments.indexOf('{', i);
+          if (open === -1) break;
+          let inner = 0;
+          start = open;
+          for (let j = open; j < noComments.length; j += 1) {
+            if (noComments[j] === '{') inner += 1;
+            else if (noComments[j] === '}' && --inner === 0) { end = j; break; }
+          }
+          break;
+        }
+        if (entered && depth === 0 && ch === '}' && !decorator) { end = i; break; }
+      } else if (ch === ';' && depth === 0) { end = i; break; }
+    }
+    const asks = /\.preventDefault\s*\(|\breturnValue\b/.exec(noComments.slice(start, end));
+    if (!asks) continue;
+    const line = lineOf(noComments, start + asks.index);
+    report(file, line, 'U29', 'warning', 'beforeunload that asks for a confirmation: unsaved changes go through the CanDeactivate guard of @fmc/ui (dialog of the app); only a beforeunload that asks nothing is allowed in the project.');
   }
 }
 
