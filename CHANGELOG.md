@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.23.0 (non pubblicata)
+## 0.23.0 (2026-12-19)
 
 Da bartolomeo.
 
