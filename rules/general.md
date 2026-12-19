@@ -7,7 +7,7 @@
 - Backend sempre multilingua: stringhe per l'utente in inglese dentro `_()`. Claude aggiorna i `.po` (`makemessages`) e li compila (`compilemessages`). [Conv: dj-i18n] (G02)
   - `makemessages` sempre con `--no-location --no-obsolete` e le stesse esclusioni, su ogni sistema: senza le righe `#: percorso:riga` i `.po` cambiano solo quando cambia un testo, non quando si rigenera da Windows o da Linux o si sposta il codice. Lo script del progetto che lo lancia esiste per Windows e per Linux (es. `create_message.cmd` e `create_message.sh`) con le stesse opzioni.
   - Un testo ambiguo prende il contesto con `pgettext("contesto", "Testo")`, che finisce nel `.po`.
-- Frontend multilingua di default: sorgente in italiano con `i18n`, file XLIFF, id `@@chiave`. Monolingua (testi nei template, niente i18n) solo come deroga in `PROGETTO.md`. [Conv: ng-i18n] (G03)
+- Frontend multilingua di default: sorgente in italiano con `i18n`, file XLIFF, id `@@chiave`. Monolingua (testi nei template, niente i18n) solo come deroga in `PROGETTO.md`. **Ogni testo di `@fmc/ui` è traducibile** (`$localize` o `i18n` con un id fisso, mai un testo scritto nel codice senza id, anche nei default delle finestre come «Close without saving?», «Cancel», «Confirm»): `ng extract-i18n` del progetto li porta nel suo XLIFF e il progetto li traduce come i propri. Un testo del pacchetto senza traduzione ferma la build (Q02): non deve uscire niente in inglese per sbaglio. [Conv: ng-i18n] (G03)
 - Nomi propri non traducibili (marchi, città, unità come `kg`, `GB`): stringa semplice, mai in `_()` o `i18n`. [fmc: nomi propri non si traducono] (G04)
 
 ## Prima di scrivere

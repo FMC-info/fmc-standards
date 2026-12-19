@@ -27,7 +27,10 @@
   | orari di apertura | U24 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione e verifica dell'email | AU01 | fmc-django e @fmc/ui, versione con bartolomeo |
   | registrazione con più tipi di account aperti al pubblico, campi per tipo, prima configurazione | AU11 | fmc-django e @fmc/ui, versione con bartolomeo |
-  | barra dei filtri: ricerca senza etichetta visibile con nome accessibile, pulsante «Reset»; campo data con selettore e formato del sito | U27, U28, U31 | @fmc/ui 0.7.0 |
+  | pulsante «Reset» dei filtri (il progetto non lo traduce) | U28 | @fmc/ui 0.6.0 |
+  | barra dei filtri: ricerca senza etichetta visibile con nome accessibile | U27 | @fmc/ui 0.7.0 |
+  | campo data nuovo con calendario accessibile, anche con l'ora e come intervallo, formato del sito e ISO verso l'API (fino ad allora campi nativi come deroga temporanea in `docs/lavori-futuri.md`) | U31 | @fmc/ui 0.8.0 |
+  | viste DRF del progetto solo dalle basi del pacchetto, controllo all'avvio | D61 | fmc-django 0.7.0 |
   | guard `CanDeactivate` per le modifiche non salvate, con la finestra di conferma dell'app e `beforeunload` alla chiusura della scheda | U29 | @fmc/ui 0.7.0 |
   | accesso per nome utente con l'email facoltativa (base del modello Utente, vincolo sulle sole email presenti) | AU07, AU08 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | gestione degli utenti da parte dello staff: crea, disattiva, elimina senza tracce, password provvisoria mostrata una volta, cambio obbligato al primo accesso | AU13, U25, U26 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
