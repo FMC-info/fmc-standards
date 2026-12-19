@@ -72,6 +72,7 @@ Se `.github/workflows/release.yml` non ha mai girato (`gh run list --workflow re
 ### I6. Immagini nel registro
 - Segui la build con `node "${CLAUDE_PLUGIN_ROOT}/scripts/wait-ci.mjs" <nome del tag> --commit <commit del tag>` fino all'esito. Se fallisce, riporta il passo e l'errore essenziale e fermati: il tag resta, la produzione non è toccata. Con un errore di permesso (passo «Check the write permission») ripeti il passo I4 per il pacchetto indicato e rilancia il workflow dallo stesso tag (`gh run rerun <id>`): il tag delle immagini resta lo stesso.
 - Controlla che nel registro ci siano **tutte e due** le immagini con il tag atteso: `gh api /orgs/<org>/packages/container/<sito>-backend/versions --jq '.[0].metadata.container.tags'` e lo stesso per `<sito>-frontend` (serve `read:packages`).
+- **Documentazione del codice in PDF (G16)**: con lo strumento X48, quando il plugin lo ha, genera da `docs/codice/` e dai `db_comment` dei modelli il PDF in italiano con indice, fuori dalla cartella del progetto, e allegalo alla release GitHub del tag (`gh release upload`, con il sì dell'utente). Non si committa. Finché lo strumento manca, dillo nel rapporto e vai avanti.
 
 ### I7. Chiusura del modo `immagini`
 - `HANDOFF.md`: data, tag del rilascio, tag delle immagini, cosa contiene; se il server non è aggiornato, la nota «produzione ancora a `<riga In produzione:>`, aggiornamento del server in `docs/prossimo-rilascio.md`».
