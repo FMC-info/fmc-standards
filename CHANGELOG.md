@@ -11,7 +11,6 @@ Da bartolomeo.
 - **K10**: l'accesso per nome utente con l'email facoltativa (AU07, AU08) e la gestione degli utenti dello staff (AU13, U25, U26) richiedono fmc-django 0.7.0 e @fmc/ui 0.7.0, non ancora uscite; con l'accesso per email bastano le 0.6.0. Questa versione si pubblica dopo le due 0.7.0 e prima che bartolomeo adotti il cambio.
 - **Dalle prove a mano di bartolomeo, regole UI per tutti i siti**: U27 campo di ricerca delle liste senza etichetta visibile, solo il segnaposto, con il nome accessibile nascosto; U28 il pulsante che svuota i filtri si chiama «Reset»; U29 mai finestre native del browser (`confirm`, `alert`, `beforeunload` come conferma), sempre la conferma dell'app nella lingua del sito; U30 ogni campo indirizzo usa i suggerimenti del geocoder quando è acceso; U31 campi data con il selettore del giorno, mostrati nel formato del sito (gg/mm/aaaa in italiano), ISO solo verso l'API (collegata a D07). K10: U27, U28 e U31 da @fmc/ui 0.7.0, U30 dalla 0.6.0.
 
-
 ## 0.22.0 (2026-12-18)
 
 Versione media che riunisce le funzioni nuove uscite come correzioni nella 0.21.9 e nella 0.21.10: dovevano alzare la minor (regola di pubblicazione). Il codice è quello della 0.21.10, niente di nuovo da installare per chi l'ha già.
