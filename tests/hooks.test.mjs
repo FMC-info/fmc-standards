@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import os, { tmpdir } from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
@@ -3442,4 +3443,75 @@ test('code-docs prints the PDF with Chrome or Edge, with the tables left out whe
   assert.equal(report.pdf, out);
   assert.equal(readFileSync(out).subarray(0, 5).toString(), '%PDF-');
   assert.match(report.warnings.join(' '), /chapter of the tables left out/);
+});
+
+test('valkey install.sh writes one ACL user per site from sites.env and checks the prefixes (P19)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'fmc-valkey-'));
+  for (const f of ['compose.yml', 'install.sh']) copyFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'services', 'valkey', f), path.join(dir, f));
+  const bin = path.join(dir, 'bin');
+  mkdirSync(bin);
+  // Fake docker: answers like Valkey with the ACL of install.sh (default only PING, sites only
+  // under their prefix) and logs every call.
+  writeFileSync(path.join(bin, 'docker'), [
+    '#!/usr/bin/env bash',
+    'echo "$*" >> "$FAKE_LOG"',
+    'case "$*" in',
+    '  "network inspect app_net") exit 0 ;;',
+    '  inspect*) echo valkey/valkey:8.1.13-alpine ;;',
+    '  *" ping") echo PONG ;;',
+    '  *"get fmc-check") echo "NOPERM User default has no permissions" ;;',
+    '  *"--user "*" set fmc-check"*) echo "NOPERM No permissions to access a key" ;;',
+    '  *"--user "*" set "*":fmc-check"*) echo OK ;;',
+    'esac',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const log = path.join(dir, 'calls.log');
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_LOG: log, VALKEY_POLL_SECONDS: '0' };
+  const install = () => spawnSync('bash', [path.join(dir, 'install.sh')], { encoding: 'utf8', env });
+  const sites = path.join(dir, 'sites.env');
+  const pw1 = 'a'.repeat(64);
+  const pw2 = 'b1'.repeat(20);
+
+  // No sites.env, or readable by others: nothing is started.
+  assert.match(install().stderr, /sites\.env is missing/);
+  writeFileSync(sites, `# comment\npharmastaff=${pw1}\r\nbartolomeo=${pw2}\n`, { mode: 0o644 });
+  chmodSync(sites, 0o644);
+  assert.match(install().stderr, /permissions 644/);
+  chmodSync(sites, 0o600);
+
+  const first = install();
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  const sha = (text) => createHash('sha256').update(text).digest('hex');
+  assert.equal(readFileSync(path.join(dir, 'users.acl'), 'utf8'), [
+    'user default on nopass resetkeys resetchannels -@all +ping',
+    `user pharmastaff on #${sha(pw1)} resetkeys ~pharmastaff:* resetchannels -@all +@all -@dangerous -@admin -@pubsub`,
+    `user bartolomeo on #${sha(pw2)} resetkeys ~bartolomeo:* resetchannels -@all +@all -@dangerous -@admin -@pubsub`,
+    '',
+  ].join('\n'));
+  const calls = readFileSync(log, 'utf8');
+  assert.match(calls, /up -d --force-recreate/);
+  // The passwords never go on the command line of docker.
+  assert.doesNotMatch(calls, new RegExp(pw1));
+  assert.match(calls, /-e REDISCLI_AUTH -e VALKEYCLI_AUTH /);
+  assert.match(first.stdout, /users: pharmastaff bartolomeo/);
+
+  // Same users again: no recreation.
+  writeFileSync(log, '');
+  assert.equal(install().status, 0);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /force-recreate/);
+
+  // Invalid lines are refused before anything changes.
+  for (const [content, message] of [
+    [`Pharma=${pw1}\n`, /invalid site name/],
+    [`default=${pw1}\n`, /health check/],
+    ['shop=short\n', /shorter than 32/],
+    [`shop=${'x'.repeat(31)}-\n`, /only letters and digits/],
+    [`shop=${pw1}\nshop=${pw2}\n`, /appears twice/],
+    ['# nothing\n', /no site in sites\.env/],
+  ]) {
+    writeFileSync(sites, content);
+    const res = install();
+    assert.equal(res.status, 1, content);
+    assert.match(res.stderr, message);
+  }
 });

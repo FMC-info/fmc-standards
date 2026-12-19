@@ -18,6 +18,7 @@ Da bartolomeo.
 - **D62, `db_table_comment` e `db_comment`** su ogni modello e campo, una frase breve in inglese, nei commenti di PostgreSQL.
 - **D63, indici scelti con i dati veri**: dump di produzione su PostgreSQL locale dopo il primo rilascio, `EXPLAIN ANALYZE` sulle query vere, solo gli indici che migliorano (anche per la ricerca testuale), misure in `docs/codice/`; il dump mai in git né nella cartella del progetto, cancellato a fine prove.
 - **D61, viste DRF solo dalle basi del pacchetto**: controllo di sistema all'avvio di `fmc-django`, eccezioni dichiarate con il motivo. In arrivo con fmc-django 0.7.0, se il quarto revisore la conferma.
+- **P19, Valkey condiviso solo per le chat**: nuovo modello `templates/services/valkey/` (Valkey 8, BSD-3-Clause: Redis 8 non è più permissivo), dagli script di pharmastaff, con un database, un utente ACL e un prefisso delle chiavi per sito (`sites.env` sul server con le password, `users.acl` con le sole impronte scritto da `install.sh`, utente `default` solo `PING`), tetto di memoria, nessuna porta pubblicata, nessun disco. Si usa solo come canale della chat (`channels_redis`, prefisso `<sito>:`); cache e limiti restano nel database (D22). Provato con Valkey 8.1 e `channels_redis` 4.3 veri: messaggi a un gruppo con l'utente del sito, chiavi fuori dal prefisso e `KEYS` rifiutati.
 
 ## 0.22.0 (2026-12-18)
 
