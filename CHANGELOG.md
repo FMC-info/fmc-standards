@@ -1,5 +1,10 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **D61**: tolto «in arrivo, se il quarto revisore la conferma»: il controllo è in fmc-django 0.7.0. Dalla 0.7.1 un'eccezione si fa con `ForcedChangeMixin` davanti alla vista, non dichiarandola nei settings; allineata la riga di K10.
+- **AU13**: un superuser può reimpostare la password di un altro superuser; uno staff che non è superuser non tocca un superuser; nessuno reimposta o disattiva sé stesso. È la decisione del piano di bartolomeo ed è come fa fmc-django 0.7.x.
+
 ## 0.23.0 (2026-12-19)
 
 Da bartolomeo.
