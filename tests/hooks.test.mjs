@@ -2892,6 +2892,57 @@ test('dev-servers --lan starts the servers on 0.0.0.0, prints the network addres
   await new Promise((r) => setTimeout(r, 1500));
 });
 
+test('check-rules: no native dialogs of the browser in the Angular code (U29, X47)', () => {
+  const component = [
+    "import { Component } from '@angular/core';",
+    '',
+    '@Component({ selector: "app-x", template: "" })',
+    'export class X {',
+    '  remove(): void {',
+    "    if (!confirm('Delete?')) return;",
+    "    window.alert('Done');",
+    "    const name = globalThis.prompt('Name');",
+    '    this.confirm();',
+    "    this.dialog.confirm({ title: 'Delete?' });",
+    "    if (confirm('Leave?')) return; // check-rules: ignore U29 kept until the dialog of the app has a second button",
+    '  }',
+    '  confirm(): void {}',
+    '  alert(message: string): Promise<void> { return Promise.resolve(); }',
+    '  // confirm( in a comment does not count',
+    "  label = 'alert(';",
+    '}',
+    'function prompt(question: string): string { return question; }',
+    '',
+  ].join('\n');
+  const unload = [
+    'export class Editor {',
+    '  constructor() {',
+    "    window.addEventListener('beforeunload', (event) => {",
+    '      if (this.dirty) {',
+    '        event.preventDefault();',
+    "        event.returnValue = '';",
+    '      }',
+    '    });',
+    '    // Only saves a draft: allowed.',
+    "    window.addEventListener('beforeunload', () => this.saveDraft());",
+    '  }',
+    "  @HostListener('window:beforeunload', ['$event'])",
+    '  onUnload(event: BeforeUnloadEvent): void {',
+    '    event.preventDefault(); // check-rules: ignore U29 the old editor, replaced in the next phase',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'angular/src/app/x.ts': component,
+    'angular/src/app/editor.ts': unload,
+    'angular/src/app/x.spec.ts': "spyOn(window, 'confirm'); confirm('in a test');\n",
+    'django/apps/shop/views.py': 'def confirm(request):\n    return None\n',
+  });
+  const found = checkRules(root, ['--all']).report.findings.filter((f) => f.rule === 'U29').map((f) => `${f.level}:${f.file.split('/').pop()}:${f.line}`).sort();
+  assert.deepEqual(found, ['error:x.ts:6', 'error:x.ts:7', 'error:x.ts:8', 'warning:editor.ts:5']);
+});
+
 test('session-start suggests docs/invarianti.md when PROGETTO.md is too long because of the invariants (Q29)', () => {
   const rows = Array.from({ length: 40 }, (_, i) => `| INV${String(i + 1).padStart(2, '0')} | ${'x'.repeat(500)} | D1 | a.py | test_a |`).join('\n');
   const project = `# demo\n\n## Fatti\n\n## Invarianti di dominio\n\n| ID | Invariante | Perché | Dove | Test |\n|---|---|---|---|---|\n${rows}\n\n## Avvio in sviluppo\n`;

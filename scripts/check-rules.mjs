@@ -580,6 +580,74 @@ function checkTypeScript(file, text) {
     for (const m of code.matchAll(/\bconsole\.log\(/g)) {
       report(file, lineOf(code, m.index), 'G08', 'warning', 'console.log left in the code.');
     }
+    if (file.startsWith('angular/')) checkNativeDialogs(file, text, code);
+  }
+}
+
+// U29: never the native dialogs of the browser, always the confirmation dialog of the app.
+// confirm(, alert(, prompt( (also on window, globalThis or self) are errors; a method of the
+// project with the same name (this.confirm(), a declaration confirm(): void {...}) is not.
+// beforeunload is a warning only when the handler asks for a confirmation (preventDefault or
+// returnValue in the lines that follow); one that only saves a draft is allowed, and the guard of
+// @fmc/ui lives in node_modules, which is never checked.
+const NATIVE_DIALOG = /(?<![\w$.])(confirm|alert|prompt)\s*\(|\b(?:window|globalThis|self)\s*\.\s*(confirm|alert|prompt)\s*\(/g;
+
+/** True when the call at `open` (index of "(") is a declaration: ") {" or "): Type {" follows. */
+function isDeclaration(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === '(') depth += 1;
+    else if (code[i] === ')' && --depth === 0) return /^\s*(?::\s*[^;{}()=]+?)?\s*\{/.test(code.slice(i + 1, i + 200));
+  }
+  return false;
+}
+
+function checkNativeDialogs(file, text, code) {
+  for (const m of code.matchAll(NATIVE_DIALOG)) {
+    const name = m[1] || m[2];
+    const open = m.index + m[0].length - 1;
+    const before = code.slice(Math.max(0, m.index - 12), m.index);
+    if (!m[2] && (isDeclaration(code, open) || /\bfunction\s+$/.test(before))) continue;
+    report(file, lineOf(code, m.index), 'U29', 'error', `${name}() opens a native dialog of the browser (language of the browser, not testable): use the confirmation dialog of the app (U05).`);
+  }
+  // beforeunload is in a string or an event name, which blankOut removes: search the text without
+  // the comments. The handler is what follows the occurrence up to the end of the call
+  // (addEventListener(..., handler)) or, for a decorator (@HostListener), the method under it.
+  const noComments = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, ' '));
+  for (const m of noComments.matchAll(/beforeunload/g)) {
+    const lineStart = noComments.lastIndexOf('\n', m.index) + 1;
+    const decorator = /^\s*@HostListener\b/.test(noComments.slice(lineStart, m.index));
+    let start = m.index;
+    let end = noComments.length;
+    let depth = 0;
+    let entered = false;
+    for (let i = m.index; i < noComments.length; i += 1) {
+      const ch = noComments[i];
+      if (ch === '(' || ch === '[' || ch === '{') {
+        depth += 1;
+        if (ch === '{') entered = true;
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        depth -= 1;
+        if (depth < 0) {
+          if (!decorator) { end = i; break; }
+          // The decorator ends: the handler is the body of the method that follows.
+          const open = noComments.indexOf('{', i);
+          if (open === -1) break;
+          let inner = 0;
+          start = open;
+          for (let j = open; j < noComments.length; j += 1) {
+            if (noComments[j] === '{') inner += 1;
+            else if (noComments[j] === '}' && --inner === 0) { end = j; break; }
+          }
+          break;
+        }
+        if (entered && depth === 0 && ch === '}' && !decorator) { end = i; break; }
+      } else if (ch === ';' && depth === 0) { end = i; break; }
+    }
+    const asks = /\.preventDefault\s*\(|\breturnValue\b/.exec(noComments.slice(start, end));
+    if (!asks) continue;
+    const line = lineOf(noComments, start + asks.index);
+    report(file, line, 'U29', 'warning', 'beforeunload that asks for a confirmation: unsaved changes go through the CanDeactivate guard of @fmc/ui (dialog of the app); only a beforeunload that asks nothing is allowed in the project.');
   }
 }
 
