@@ -2991,7 +2991,7 @@ test('status shows rules version, std/ branches, verification, CI and holds (C23
   const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
   gitIn(root, 'checkout', '-q', '-b', 'std/1-sicurezza');
   const head = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
-  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: chiuso, verifica SOLO AVVISI\n- Macro-parte 2 su \`std/2-backend\`, aperta dopo la verifica SOLO AVVISI di std/1\n`);
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: ${head}, chiuso, verifica SOLO AVVISI\n- Macro-parte 2 su \`std/2-backend\`, aperta dopo la verifica SOLO AVVISI di std/1\n`);
   gitIn(root, 'commit', '-q', '-am', 'close 1');
   gitIn(root, 'checkout', '-q', '-b', 'std/2-backend');
   const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-gh-'));
@@ -3004,12 +3004,70 @@ test('status shows rules version, std/ branches, verification, CI and holds (C23
   assert.equal(report.rules.project, '0.0.0');
   assert.equal(report.rules.upToDate, false);
   assert.equal(report.standardization.state, 'in corso');
-  assert.deepEqual(report.standardization.branches.map((b) => [b.name, b.closed, b.current]), [['std/1-sicurezza', true, false], ['std/2-backend', false, true]]);
+  // std/1 has the commit that wrote HANDOFF.md after the verified one; std/2 has no row.
+  assert.deepEqual(report.standardization.branches.map((b) => [b.name, b.state, b.closed, b.current]), [['std/1-sicurezza', 'reopened', false, false], ['std/2-backend', 'unknown', false, true]]);
   assert.equal(report.verification.result, 'SOLO AVVISI');
   assert.equal(report.ci.branch, 'std/2-backend');
   assert.match(report.ci.status, /^success \(CI, abcdef1/);
   assert.deepEqual(report.holds, ['2026-12-16 non unire su main: prova a mano']);
-  assert.match(runScript('status.mjs', ['--no-ci'], root).stdout, /closed  std\/1-sicurezza/);
+  const text = runScript('status.mjs', ['--no-ci'], root).stdout;
+  assert.match(text, /reopened std\/1-sicurezza \w+ [\d-]+ \(1 commit after the verification\)/);
+  assert.match(text, /unknown  std\/2-backend \w+ [\d-]+ \(no row in HANDOFF\.md\) <- current/);
+});
+
+/** Project with one std/ branch per case and the HANDOFF.md rows of `rows(commits)` on main. */
+function statusCases(rows) {
+  const root = makeProject({ 'docs/standardizzazione.md': 'Stato: in corso\n' });
+  const main = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  const commits = {};
+  for (const name of ['std/1-closed', 'std/2-reopened', 'std/3-norow', 'std/4-nocommit', 'std/5-open', 'std/6-notclosed', 'std/7-elsewhere', 'std/8-riaperto']) {
+    gitIn(root, 'checkout', '-q', '-b', name, main);
+    write(root, `${name.replace('/', '-')}.txt`, 'work\n');
+    gitIn(root, 'add', '-A');
+    gitIn(root, 'commit', '-q', '-m', `work on ${name}`);
+    commits[name] = gitIn(root, 'rev-parse', '--short', 'HEAD').stdout.trim();
+  }
+  // std/2 and std/8 go on after the verified commit.
+  for (const name of ['std/2-reopened', 'std/8-riaperto']) {
+    gitIn(root, 'checkout', '-q', name);
+    for (const n of [1, 2]) {
+      write(root, `more-${n}.txt`, `${n}\n`);
+      gitIn(root, 'add', '-A');
+      gitIn(root, 'commit', '-q', '-m', `more ${n}`);
+    }
+  }
+  gitIn(root, 'checkout', '-q', main);
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In corso\n${rows(commits)}\n`);
+  return root;
+}
+
+test('status: a std/ branch is closed only when the verified commit of its HANDOFF.md row is its last commit (C23, B-24 of bartolomeo)', () => {
+  const root = statusCases((c) => [
+    `- \`std/1-closed\`: \`${c['std/1-closed']}\`, SOLO AVVISI, CI verde.`,
+    `- \`std/2-reopened\`: \`${c['std/2-reopened']}\`, PULITO.`,
+    // std/3: no row; a sentence that only names the branch does not count.
+    '- La macro-parte su `std/3-norow` è chiusa.',
+    '- `std/4-nocommit`: chiuso.',
+    `- \`std/5-open\`: \`${c['std/5-open']}\`, DA CORREGGERE.`,
+    `- \`std/6-notclosed\`: \`${c['std/6-notclosed']}\`, non chiuso.`,
+    `- \`std/7-elsewhere\`: \`${c['std/1-closed']}\`, SOLO AVVISI.`,
+    `- \`std/8-riaperto\`: **riaperto** dopo \`${c['std/8-riaperto']}\`.`,
+  ].join('\n'));
+  const report = JSON.parse(runScript('status.mjs', ['--no-ci', '--json'], root).stdout);
+  const states = Object.fromEntries(report.standardization.branches.map((b) => [b.name, [b.state, b.closed, b.detail ?? '']]));
+  assert.deepEqual(states, {
+    'std/1-closed': ['closed', true, ''],
+    'std/2-reopened': ['reopened', false, '2 commits after the verification'],
+    'std/3-norow': ['unknown', false, 'no row in HANDOFF.md'],
+    'std/4-nocommit': ['unknown', false, 'no verified commit in the row of HANDOFF.md'],
+    'std/5-open': ['open', false, ''],
+    'std/6-notclosed': ['open', false, ''],
+    'std/7-elsewhere': ['unknown', false, `verified commit ${report.standardization.branches[0].commit} is not on the branch`],
+    'std/8-riaperto': ['reopened', false, '2 commits after the verification'],
+  });
+  // The current branch is shown with its state, never instead of it.
+  gitIn(root, 'checkout', '-q', 'std/1-closed');
+  assert.match(runScript('status.mjs', ['--no-ci'], root).stdout, /closed   std\/1-closed \w+ [\d-]+ <- current/);
 });
 
 // --- 0.21.4: agents log, fmc:migrator (X43, T18) ---------------------------------------------
@@ -3135,12 +3193,63 @@ test('migration-roundtrip migrates forward, back and forward again on a real Pos
   if (prefixes[0] && prefixes[0] !== prefixes[1]) symlinkSync(prefixes[0], path.join(root, 'django', '.venv'));
   const ok = runScript('migration-roundtrip.mjs', ['crm', '0002', '--json'], root);
   assert.equal(ok.status, 0, ok.stdout);
-  assert.deepEqual(JSON.parse(ok.stdout).steps.map((s) => s.ok), [true, true, true]);
+  assert.deepEqual(JSON.parse(ok.stdout).steps.map((s) => [s.name, s.ok]), [['forward to the latest state', true], ['backward: crm to 0001_initial', true], ['check: crm 0002_year is unapplied', true], ['forward again: crm to 0002_year', true]]);
 
   write(root, 'django/apps/crm/migrations/0002_year.py', migration(false));
   const irreversible = runScript('migration-roundtrip.mjs', ['crm', '0002'], root);
   assert.equal(irreversible.status, 1);
   assert.match(irreversible.stdout, /FAIL backward: crm to 0001_initial[\s\S]*IrreversibleError/);
+});
+
+test('migration-roundtrip goes back to the dependency in the graph, not to a replaced migration (T18, B-25 of bartolomeo)', { skip: roundtripPython ? false : 'needs Linux, Docker and a Python with Django and psycopg' }, () => {
+  const testSettings = [
+    'import os',
+    'SECRET_KEY = "test-not-a-secret"',
+    'INSTALLED_APPS = ["django.contrib.contenttypes", "apps.account"]',
+    'DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"',
+    'DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": os.environ["DB_NAME"], "USER": os.environ["DB_USER"], "PASSWORD": os.environ["DB_PASSWORD"], "HOST": os.environ["DB_HOST"], "PORT": os.environ["DB_PORT"]}}',
+    '',
+  ].join('\n');
+  const migration = (dependencies, operations, extra = '') => `from django.db import migrations, models\n\n\nclass Migration(migrations.Migration):\n${extra}    dependencies = ${dependencies}\n    operations = [${operations}]\n`;
+  const create = 'migrations.CreateModel(name="Person", fields=[("id", models.BigAutoField(primary_key=True)), ("email", models.CharField(max_length=100))])';
+  const nick = 'migrations.AddField("person", "nick", models.CharField(max_length=20, null=True))';
+  const login = 'migrations.AddField("person", "username", models.CharField(max_length=20, null=True))';
+  // 0001_initial, 0002_nick and 0003_email_login are squashed into 0001_squashed_0003_email_login;
+  // by file name the migration before 0004_username_login would be the replaced 0003_email_login.
+  const root = makeProject({
+    'django/manage.py': 'import os, sys\nos.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")\nfrom django.core.management import execute_from_command_line\nexecute_from_command_line(sys.argv)\n',
+    'django/config/__init__.py': '',
+    'django/config/settings/__init__.py': '',
+    'django/config/settings/test.py': testSettings,
+    'django/apps/__init__.py': '',
+    'django/apps/account/__init__.py': '',
+    'django/apps/account/apps.py': 'from django.apps import AppConfig\n\n\nclass AccountConfig(AppConfig):\n    name = "apps.account"\n    label = "account"\n',
+    'django/apps/account/models.py': 'from django.db import models\n\n\nclass Person(models.Model):\n    email = models.CharField(max_length=100)\n    nick = models.CharField(max_length=20, null=True)\n    username = models.CharField(max_length=20, null=True)\n',
+    'django/apps/account/migrations/__init__.py': '',
+    'django/apps/account/migrations/0001_initial.py': migration('[]', create, '    initial = True\n'),
+    'django/apps/account/migrations/0002_nick.py': migration('[("account", "0001_initial")]', nick),
+    'django/apps/account/migrations/0003_email_login.py': migration('[("account", "0002_nick")]', 'migrations.AlterField("person", "email", models.CharField(max_length=100, unique=True))'),
+    'django/apps/account/migrations/0001_squashed_0003_email_login.py': migration('[]', `${create}, ${nick}, migrations.AlterField("person", "email", models.CharField(max_length=100, unique=True))`, '    initial = True\n    replaces = [("account", "0001_initial"), ("account", "0002_nick"), ("account", "0003_email_login")]\n'),
+    'django/apps/account/migrations/0004_username_login.py': migration('[("account", "0001_squashed_0003_email_login")]', login),
+  });
+  const prefixes = spawnSync(roundtripPython, ['-c', 'import sys; print(sys.prefix); print(sys.base_prefix)'], { encoding: 'utf8' }).stdout.split(/\r?\n/);
+  if (prefixes[0] && prefixes[0] !== prefixes[1]) symlinkSync(prefixes[0], path.join(root, 'django', '.venv'));
+
+  const ok = runScript('migration-roundtrip.mjs', ['account', '0004', '--json'], root);
+  assert.equal(ok.status, 0, ok.stdout);
+  const report = JSON.parse(ok.stdout);
+  assert.equal(report.previous, '0001_squashed_0003_email_login');
+  assert.deepEqual(report.steps.map((s) => [s.name, s.ok]), [
+    ['forward to the latest state', true],
+    ['backward: account to 0001_squashed_0003_email_login', true],
+    ['check: account 0004_username_login is unapplied', true],
+    ['forward again: account to 0004_username_login', true],
+  ]);
+
+  // A replaced migration is not a migration to test: the script names the squashed one.
+  const replaced = runScript('migration-roundtrip.mjs', ['account', '0003_email_login'], root);
+  assert.equal(replaced.status, 2);
+  assert.match(replaced.stdout, /0003_email_login is replaced by 0001_squashed_0003_email_login \(replaces\): test that one/);
 });
 
 // --- 0.21.5: permissions (X44, Q50) -------------------------------------------------------------

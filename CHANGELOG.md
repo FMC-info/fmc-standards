@@ -4,6 +4,9 @@
 
 - **D61**: tolto «in arrivo, se il quarto revisore la conferma»: il controllo è in fmc-django 0.7.0. Dalla 0.7.1 un'eccezione si fa con `ForcedChangeMixin` davanti alla vista, non dichiarandola nei settings; allineata la riga di K10.
 - **AU13**: un superuser può reimpostare la password di un altro superuser; uno staff che non è superuser non tocca un superuser; nessuno reimposta o disattiva sé stesso. È la decisione del piano di bartolomeo ed è come fa fmc-django 0.7.x.
+- **`/fmc:stato`, stato dei rami `std/`** (B-24 di bartolomeo): un ramo risultava chiuso se in `HANDOFF.md` c'era una riga con il suo nome e «chiuso», «PULITO» o «SOLO AVVISI», senza guardare altro (e «non chiuso» contava come chiuso). Ora è `closed` solo se il commit verificato scritto nella riga è l'ultimo commit del ramo; `reopened (N commits after the verification)` se dopo ce ne sono altri, o se la riga dice «riaperto»; `open` se la riga non dice chiuso (es. DA CORREGGERE); `unknown` senza riga, senza commit nella riga o con un commit che non è sul ramo. Il ramo corrente si mostra accanto allo stato, non al posto. Un test per caso.
+- **`migration-roundtrip.mjs`, falso PASS con `replaces`** (B-25 di bartolomeo): la migrazione a cui tornare veniva dal nome del file e poteva essere una migrazione già sostituita, con cui `migrate` esce con 0 senza tornare indietro. Ora viene dal grafo di Django (la dipendenza nella stessa app), dopo il passo indietro `showmigrations` controlla che la migrazione sia davvero tolta, e una migrazione sostituita chiesta per nome esce con 2 indicando quella che la sostituisce. Test su PostgreSQL con una migrazione `replaces`.
+- **P11**: il ritorno indietro delle migrazioni si prova per tutte le app toccate dal rilascio, ognuna dalla sua prima migrazione nuova, non solo per quella cambiata per ultima; agente `migrator` allineato.
 
 ## 0.23.1 (2026-12-20)
 
