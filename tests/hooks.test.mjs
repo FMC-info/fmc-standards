@@ -3445,13 +3445,16 @@ test('code-docs prints the PDF with Chrome or Edge, with the tables left out whe
   assert.match(report.warnings.join(' '), /chapter of the tables left out/);
 });
 
-test('valkey install.sh writes one ACL user per site from sites.env and checks the prefixes (P19)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+/**
+ * install.sh of the shared Valkey in a temporary folder, with a fake docker that answers like
+ * Valkey with the ACL of install.sh (default only PING, sites only under their prefix, no command
+ * that lists keys) and logs every call. `leak` makes SCAN answer with a key of another site.
+ */
+const valkeyInstall = ({ leak = false } = {}) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'fmc-valkey-'));
   for (const f of ['compose.yml', 'install.sh']) copyFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'services', 'valkey', f), path.join(dir, f));
   const bin = path.join(dir, 'bin');
   mkdirSync(bin);
-  // Fake docker: answers like Valkey with the ACL of install.sh (default only PING, sites only
-  // under their prefix) and logs every call.
   writeFileSync(path.join(bin, 'docker'), [
     '#!/usr/bin/env bash',
     'echo "$*" >> "$FAKE_LOG"',
@@ -3460,15 +3463,25 @@ test('valkey install.sh writes one ACL user per site from sites.env and checks t
     '  inspect*) echo valkey/valkey:8.1.13-alpine ;;',
     '  *" ping") echo PONG ;;',
     '  *"get fmc-check") echo "NOPERM User default has no permissions" ;;',
-    '  *"--user "*" set fmc-check"*) echo "NOPERM No permissions to access a key" ;;',
-    '  *"--user "*" set "*":fmc-check"*) echo OK ;;',
+    '  *"--user "*" zadd fmc-check"*) echo "NOPERM No permissions to access a key" ;;',
+    '  *"--user "*" zadd "*":fmc-check"*) echo 1 ;;',
+    '  *"--user "*" del "*) echo 1 ;;',
+    leak ? '  *"--user "*" scan 0") printf "0\\nother:secret\\n" ;;' : '',
+    '  *"--user "*" scan "*|*"--user "*" randomkey"|*"--user "*" keys "*|*"--user "*" dbsize") echo "NOPERM User has no permissions to run this command" ;;',
     'esac',
     '',
   ].join('\n'), { mode: 0o755 });
   const log = path.join(dir, 'calls.log');
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_LOG: log, VALKEY_POLL_SECONDS: '0' };
   const install = () => spawnSync('bash', [path.join(dir, 'install.sh')], { encoding: 'utf8', env });
-  const sites = path.join(dir, 'sites.env');
+  return { dir, log, install, sites: path.join(dir, 'sites.env') };
+};
+
+/** Commands of a site user in users.acl: only what channels_redis (RedisChannelLayer) runs. */
+const valkeySiteCommands = '+ping +hello +select +client|setinfo +client|setname +multi +exec +discard +eval +zadd +zcount +zpopmin +bzpopmin +zrange +zrem +zremrangebyscore +expire +del';
+
+test('valkey install.sh writes one ACL user per site from sites.env and checks the prefixes (P19)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const { dir, log, install, sites } = valkeyInstall();
   const pw1 = 'a'.repeat(64);
   const pw2 = 'b1'.repeat(20);
 
@@ -3484,8 +3497,8 @@ test('valkey install.sh writes one ACL user per site from sites.env and checks t
   const sha = (text) => createHash('sha256').update(text).digest('hex');
   assert.equal(readFileSync(path.join(dir, 'users.acl'), 'utf8'), [
     'user default on nopass resetkeys resetchannels -@all +ping',
-    `user pharmastaff on #${sha(pw1)} resetkeys ~pharmastaff:* resetchannels -@all +@all -@dangerous -@admin -@pubsub`,
-    `user bartolomeo on #${sha(pw2)} resetkeys ~bartolomeo:* resetchannels -@all +@all -@dangerous -@admin -@pubsub`,
+    `user pharmastaff on #${sha(pw1)} resetkeys ~pharmastaff:* resetchannels -@all ${valkeySiteCommands}`,
+    `user bartolomeo on #${sha(pw2)} resetkeys ~bartolomeo:* resetchannels -@all ${valkeySiteCommands}`,
     '',
   ].join('\n'));
   const calls = readFileSync(log, 'utf8');
@@ -3514,4 +3527,94 @@ test('valkey install.sh writes one ACL user per site from sites.env and checks t
     assert.equal(res.status, 1, content);
     assert.match(res.stderr, message);
   }
+});
+
+test('valkey install.sh stops when a site can see the key names of the other sites (P19)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const { install, sites } = valkeyInstall({ leak: true });
+  writeFileSync(sites, `pharmastaff=${'a'.repeat(64)}\n`, { mode: 0o600 });
+  chmodSync(sites, 0o600);
+  const res = install();
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /pharmastaff can run 'scan 0' and see the key names of the other sites/);
+});
+
+const valkeyImage = readFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'services', 'valkey', 'compose.yml'), 'utf8').match(/image: (\S+)/)[1];
+const valkeyDocker = !isWindows && spawnSync('docker', ['info'], { encoding: 'utf8' }).status === 0;
+
+test('valkey users.acl on a real Valkey: a site sees only its own prefix, also in the key names, and channels_redis works (P19)', { skip: valkeyDocker ? false : 'needs Linux and Docker' }, (t) => {
+  // users.acl written by install.sh (fake docker), then loaded by the real Valkey of compose.yml.
+  const { dir, install, sites } = valkeyInstall();
+  const pw = { alpha: 'a1'.repeat(20), beta: 'b2'.repeat(20) };
+  writeFileSync(sites, `alpha=${pw.alpha}\nbeta=${pw.beta}\n`, { mode: 0o600 });
+  chmodSync(sites, 0o600);
+  assert.equal(install().status, 0);
+  const name = `fmc-test-valkey-${process.pid}`;
+  const started = spawnSync('docker', ['run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::6379', '-v', `${path.join(dir, 'users.acl')}:/etc/valkey/users.acl:ro`, valkeyImage, 'valkey-server', '--aclfile', '/etc/valkey/users.acl', '--save', '', '--appendonly', 'no'], { encoding: 'utf8' });
+  assert.equal(started.status, 0, started.stderr);
+  t.after(() => spawnSync('docker', ['rm', '-f', name], { encoding: 'utf8' }));
+  // The password reaches valkey-cli through the environment, as in install.sh.
+  const as = (site, ...args) => {
+    const res = spawnSync('docker', ['exec', '-e', `REDISCLI_AUTH=${pw[site]}`, name, 'valkey-cli', '--no-auth-warning', '--user', site, ...args], { encoding: 'utf8' });
+    return (res.stdout + res.stderr).trim();
+  };
+  let ready = '';
+  for (let i = 0; i < 50 && ready !== 'PONG'; i++) {
+    ready = as('alpha', 'ping');
+    if (ready !== 'PONG') spawnSync('sleep', ['0.2']);
+  }
+  assert.equal(ready, 'PONG');
+
+  // beta keeps a key in database 0 and one in database 3.
+  assert.equal(as('beta', 'zadd', 'beta:room-42', '1', 'x'), '1');
+  assert.equal(as('beta', '-n', '3', 'zadd', 'beta:room-43', '1', 'x'), '1');
+  assert.equal(as('beta', 'eval', 'return 1', '0'), '1');
+
+  // alpha works under its own prefix...
+  assert.equal(as('alpha', 'zadd', 'alpha:room', '1', 'x'), '1');
+  assert.equal(as('alpha', '-n', '3', 'zrange', 'alpha:room', '0', '-1'), '');
+  // ...and sees nothing of beta: no key, no key name, no count, no script or function, no channel.
+  for (const db of ['0', '3']) {
+    for (const command of [['scan', '0'], ['scan', '0', 'match', 'beta:*'], ['randomkey'], ['keys', '*'], ['dbsize'], ['info', 'keyspace'], ['memory', 'stats'], ['object', 'encoding', 'beta:room-42'], ['exists', 'beta:room-42'], ['type', 'beta:room-42'], ['zrange', 'beta:room-42', '0', '-1'], ['del', 'beta:room-42'], ['function', 'list'], ['function', 'flush'], ['script', 'exists', 'e0e1f9fabfc9d4800c877a703b823ac0578ff8db'], ['script', 'flush'], ['client', 'list'], ['slowlog', 'get'], ['pubsub', 'channels'], ['subscribe', 'beta:x'], ['acl', 'list'], ['acl', 'users'], ['config', 'get', '*'], ['flushdb'], ['set', 'alpha:x', '1']]) {
+      const out = as('alpha', '-n', db, ...command);
+      assert.match(out, /NOPERM|no permissions/i, `alpha ran ${command.join(' ')} in database ${db}: ${out}`);
+      assert.doesNotMatch(out, /room-4/, command.join(' '));
+    }
+    // Commands called from a script pass through the same list.
+    for (const script of ["return redis.call('scan', '0')", "return redis.call('randomkey')", "return redis.call('zrange', 'beta:room-42', 0, -1)"]) {
+      const out = as('alpha', '-n', db, 'eval', script, '0');
+      assert.match(out, /ACL failure in script/, `${script}: ${out}`);
+      assert.doesNotMatch(out, /room-4/, script);
+    }
+  }
+
+  // channels_redis (RedisChannelLayer) with the prefix of the site: send, groups, receive. Only
+  // with a Python that has channels_redis; outside its prefix Valkey refuses.
+  const python = [process.env.FMC_TEST_PYTHON, 'python3', 'python'].filter(Boolean).find((p) => spawnSync(p, ['-c', 'import channels_redis'], { encoding: 'utf8' }).status === 0);
+  if (!python) {
+    t.diagnostic('channels_redis not installed: channel layer part skipped');
+    return;
+  }
+  const port = spawnSync('docker', ['port', name, '6379/tcp'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0].split(':').pop();
+  const layer = [
+    'import asyncio, sys',
+    'from channels_redis.core import RedisChannelLayer',
+    'async def main():',
+    '    layer = RedisChannelLayer(hosts=[sys.argv[1]], prefix=sys.argv[2])',
+    '    channel = await layer.new_channel()',
+    '    await layer.group_add("room", channel)',
+    '    await layer.send(channel, {"type": "chat.message", "n": 1})',
+    '    first = await layer.receive(channel)',
+    '    await layer.group_send("room", {"type": "chat.message", "n": 2})',
+    '    second = await layer.receive(channel)',
+    '    await layer.group_discard("room", channel)',
+    '    await layer.close_pools()',
+    '    print(first["n"], second["n"])',
+    'asyncio.run(main())',
+  ].join('\n');
+  const url = `redis://alpha:${pw.alpha}@127.0.0.1:${port}/2`;
+  const ok = spawnSync(python, ['-c', layer, url, 'alpha:'], { encoding: 'utf8' });
+  assert.equal(ok.stdout.trim(), '1 2', ok.stderr);
+  const other = spawnSync(python, ['-c', layer, url, 'beta:'], { encoding: 'utf8' });
+  assert.notEqual(other.status, 0);
+  assert.match(other.stderr, /NoPermissionError|NOPERM|No permissions/);
 });
