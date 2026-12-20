@@ -38,6 +38,7 @@
   | accesso per nome utente con l'email facoltativa (base del modello Utente, vincolo sulle sole email presenti) | AU07, AU08 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | gestione degli utenti da parte dello staff: crea, disattiva, elimina senza tracce, password provvisoria mostrata una volta, cambio obbligato al primo accesso | AU13, U25, U26 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | password generate controllate con `validate_password` e rigenerate finché passano (la provvisoria della 0.7.1 non si generava); test del pacchetto con i validatori che raccomanda | AU14, K12 | fmc-django 0.7.x, dopo la 0.7.1 |
+  | gestione utenti: password di chi agisce per eliminare un utente e per la password provvisoria, limite dei tentativi solo sulle password sbagliate; avviso del cambio a chi ha l'email, senza la password | AU13 | fmc-django 0.7.2, @fmc/ui 0.7.1 (l'avviso solo fmc-django) |
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |
