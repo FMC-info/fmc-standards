@@ -48,7 +48,31 @@ Un servizio che serve a più siti ha una sola istanza sul server: oggi Photon, u
 - **Nel sito**: `REDIS_URL=redis://<sito>:<password>@shared-valkey:6379/<database>` nel `.env` di produzione, `"prefix": "<sito>:"` nella configurazione di `CHANNEL_LAYERS`, riga nella tabella Servizi di `PROGETTO.md` (istanza `condivisa (shared-valkey)`). Con `REDIS_URL` vuota (sviluppo, un processo solo) il canale è in memoria. La chat salva i messaggi nel database e, se Valkey non risponde, continua con l'aggiornamento periodico del browser: Valkey non è mai l'unico posto dove sta un dato.
 
 ## Operazioni pianificate del server [fmc: operazioni pianificate documentate] (P17)
-I comandi che girano a orario sul server per un sito (pulizia dei log `cleanup_old_logs`, L21; file conservati `cleanup_retained_files`, D27; sessioni; indice di Photon; backup) non stanno nel repository del sito: con un server nuovo si perderebbero. Finché la loro gestione non è decisa (analisi a parte, Cronicle), **ogni sito li elenca in `docs/prossimo-rilascio.md`**, sezione «Operazioni pianificate»: comando esatto, frequenza, dove gira oggi (crontab, Cronicle), da quale rilascio serve. Il lavoro che aggiunge, cambia o toglie un comando pianificato aggiorna l'elenco nello stesso commit; `/fmc:rilascio server` lo mostra con le altre operazioni e chiede di confermare che sul server ci sono tutti; con un server nuovo si ricreano da lì. La sezione resta anche quando il resto del file si svuota. [fmc: operazioni pianificate documentate] (P17)
+I backup e i comandi che girano a orario per un sito (pulizia dei log `cleanup_old_logs`, L21; file conservati `cleanup_retained_files`, D27; sessioni) si dichiarano nel repository del sito, in `deploy/schedule.yml` (P20): con un server nuovo non si perdono e lo schedulatore del server non contiene logica. I lavori del server che non sono di un sito (indice di Photon, servizi condivisi) stanno nel README del loro modello in `templates/services/`. Finché un sito non ha `deploy/schedule.yml`, elenca i suoi comandi pianificati in `docs/prossimo-rilascio.md`, sezione «Operazioni pianificate» (comando esatto, frequenza, dove gira oggi); quando il file c'è, la sezione si toglie. [fmc: operazioni pianificate documentate] (P17)
+
+## Manutenzioni e backup dichiarati dal sito [fmc: il sito dichiara cosa gira a orario] (P20)
+Lo schedulatore del server (quale, si decide a parte) esegue solo quello che ogni sito dichiara nel suo repository: la regola riguarda il file del sito, non gli script del server.
+- **`deploy/schedule.yml`** (modello in `templates/deploy/schedule.yml` del plugin) è l'unica fonte di verità per i backup e le manutenzioni periodiche del sito:
+  ```yaml
+  backup:
+    database: <nome_db>              # obbligatorio se il sito usa PostgreSQL
+    paths: [media]                   # cartelle relative alla cartella del sito sul server
+    retention: {daily: 7, weekly: 4, monthly: 12}
+
+  tasks:                             # lista vuota se non ce ne sono
+    - name: clean-logs               # kebab-case, unico nel file
+      command: cleanup_logs --days 30   # comando di management del sito, argomenti fissi
+      cron: "30 3 * * *"             # 5 campi, fuso Europe/Rome
+      timeout: 30m                   # facoltativo, default 1h
+  ```
+- **`backup.paths`**: solo dati prodotti dal sito, di norma solo `media`. Mai codice, mai cartelle o file presenti nel repository, mai `.env`; percorsi relativi, senza `..`.
+- **`backup.retention`**: chiavi `daily`, `weekly`, `monthly`, numeri interi positivi; se manca valgono 7, 4 e 12.
+- **`command`** è sempre un comando di management Django del sito (`django/<app>/management/commands/<nome>.py`), scritto come lo si passa a `manage.py`. Niente shell, pipe, `;`, `&&`, redirezioni o comandi di sistema; gli argomenti sono fissi nel file: niente segreti, niente variabili (`$`).
+- **I comandi di manutenzione** sono non interattivi; idempotenti (lanciati due volte non fanno danni); escono con un codice diverso da 0 se falliscono, perché lo schedulatore manda l'avviso in base a quello; scrivono nel logging del progetto con un riepilogo finale (es. «deleted 42 rows»); hanno `--dry-run` quando modificano o cancellano dati.
+- **`timeout`**: ore, minuti e secondi (`1h`, `30m`, `90s`, `1h30m`); senza, vale `1h`.
+- **Orari**: mai nella finestra dei backup del server (01:00-02:30, da confermare); i lavori pesanti di notte. Fuso `Europe/Rome`.
+- **Un comando nuovo** in `management/commands/` pensato per girare a orario entra in `deploy/schedule.yml` nello stesso commit; un comando tolto o rinominato esce nello stesso commit.
+- `check-rules` (X51) controlla il file: esiste, YAML valido nella forma qui sopra, nomi unici in kebab-case, cron di 5 campi, ogni `command` è un comando di management del progetto senza caratteri di shell, `timeout` valido, `database` presente con PostgreSQL in produzione, `paths` non nel repository, orari fuori dalla finestra dei backup. [fmc: il sito dichiara cosa gira a orario] (P20)
 
 ## Log di accesso e IP del visitatore [fmc: IP vero nei log] (P14)
 - I token nei link (reset della password, attivazione) stanno nel frammento dell'URL (AU05) e non devono mai finire in un log; per sicurezza anche i log non scrivono query string e referer. Il log di accesso di gunicorn non scrive né la query string né il referer (`--access-logformat` del modello `docker-entrypoint.sh`); il `log_format` di nginx del sito usa `$uri` (senza query) al posto di `$request` e non scrive `$http_referer`. Nota: dopo `try_files`, `$uri` è il file servito (`/it/index.csr.html`), non la pagina chiesta: finché un token sta ancora nel percorso (prima di AU05) va bene così, perché lo nasconde. Quando i token sono tutti nel frammento, si può loggare il percorso chiesto senza query con `map $request_uri $request_path { ~^(?<p>[^?]*) $p; }` e `$request_path` nel `log_format`.

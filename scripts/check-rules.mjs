@@ -858,6 +858,263 @@ for (const file of files) {
   else checkStyles(file, text);
 }
 
+// P20 (X51): deploy/schedule.yml, the backups and periodic maintenance the site declares. Checked
+// with --all, or when the file or a management command is in scope. The file uses a small part of
+// YAML (block mappings and lists, [a, b] and {k: v} on one line, quoted or plain scalars, comments):
+// the parser below accepts only that, so anything else is reported as not valid.
+const SCHEDULE = 'deploy/schedule.yml';
+const BACKUP_WINDOW = [60, 150]; // 01:00-02:30, minutes after midnight, end excluded (to be confirmed)
+
+/** Scalar of the YAML subset: quoted string, integer, or plain string. */
+function yamlScalar(raw, lineNo) {
+  const text = raw.trim();
+  if (text === '') return null;
+  const quoted = text.match(/^"((?:\\.|[^"\\])*)"$/) || text.match(/^'((?:''|[^'])*)'$/);
+  if (quoted) return text[0] === '"' ? quoted[1].replace(/\\(.)/g, '$1') : quoted[1].replace(/''/g, "'");
+  if (/^["']/.test(text)) throw new Error(`line ${lineNo}: unterminated quoted string`);
+  if (/^[&*!|>%@`]/.test(text)) throw new Error(`line ${lineNo}: "${text}" uses YAML features outside the format of P20`);
+  if (/^-?\d+$/.test(text)) return Number(text);
+  if (/^(true|false|null|~)$/i.test(text)) return text.toLowerCase() === 'true' ? true : text.toLowerCase() === 'false' ? false : null;
+  return text;
+}
+
+/** Value after "key:" or "- ": flow list, flow mapping or scalar (one level, one line). */
+function yamlInline(raw, lineNo) {
+  const text = raw.trim();
+  const flow = text.match(/^\[(.*)\]$/) || text.match(/^\{(.*)\}$/);
+  if (flow) {
+    const parts = flow[1].trim() === '' ? [] : flow[1].split(',');
+    if (text[0] === '[') return parts.map((part) => yamlScalar(part, lineNo));
+    const map = {};
+    for (const part of parts) {
+      const m = part.match(/^\s*([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+      if (!m) throw new Error(`line ${lineNo}: "${part.trim()}" is not "key: value"`);
+      if (m[1] in map) throw new Error(`line ${lineNo}: key "${m[1]}" repeated`);
+      map[m[1]] = yamlScalar(m[2], lineNo);
+    }
+    return map;
+  }
+  if (/^[[{]/.test(text)) throw new Error(`line ${lineNo}: flow collection not closed on the same line`);
+  return yamlScalar(text, lineNo);
+}
+
+/** Removes a comment that starts with " #" outside quotes. */
+function stripYamlComment(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === '\\' && quote === '"') i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i);
+  }
+  return line;
+}
+
+/**
+ * Parses the YAML subset of schedule.yml. Returns { value, lines } where lines maps a path such as
+ * "tasks.0.cron" to its line number; throws an Error with the line on anything else.
+ */
+function parseScheduleYaml(text) {
+  const rows = [];
+  text.split(/\r?\n/).forEach((raw, index) => {
+    if (/^\s*\t/.test(raw)) throw new Error(`line ${index + 1}: tab in the indentation`);
+    const line = stripYamlComment(raw).replace(/\s+$/, '');
+    if (line.trim() === '' || line.trim() === '---') return;
+    rows.push({ indent: line.length - line.trimStart().length, text: line.trim(), no: index + 1 });
+  });
+  const lines = new Map();
+  let i = 0;
+  function block(indent, where) {
+    const row = rows[i];
+    return row.text === '-' || row.text.startsWith('- ') ? list(indent, where) : mapping(indent, where);
+  }
+  function mapping(indent, where) {
+    const map = {};
+    while (i < rows.length && rows[i].indent === indent && !(rows[i].text === '-' || rows[i].text.startsWith('- '))) {
+      const row = rows[i];
+      const m = row.text.match(/^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$/);
+      if (!m) throw new Error(`line ${row.no}: "${row.text}" is not "key: value"`);
+      if (m[1] in map) throw new Error(`line ${row.no}: key "${m[1]}" repeated`);
+      const path = where ? `${where}.${m[1]}` : m[1];
+      lines.set(path, row.no);
+      i++;
+      if (m[2] !== undefined && m[2] !== '') map[m[1]] = yamlInline(m[2], row.no);
+      else if (i < rows.length && (rows[i].indent > indent || (rows[i].indent === indent && (rows[i].text === '-' || rows[i].text.startsWith('- '))))) map[m[1]] = block(rows[i].indent, path);
+      else map[m[1]] = null;
+    }
+    if (i < rows.length && rows[i].indent > indent) throw new Error(`line ${rows[i].no}: unexpected indentation`);
+    return map;
+  }
+  function list(indent, where) {
+    const items = [];
+    while (i < rows.length && rows[i].indent === indent && (rows[i].text === '-' || rows[i].text.startsWith('- '))) {
+      const row = rows[i];
+      const path = `${where}.${items.length}`;
+      lines.set(path, row.no);
+      const rest = row.text.slice(1).trimStart();
+      if (rest === '') {
+        i++;
+        items.push(i < rows.length && rows[i].indent > indent ? block(rows[i].indent, path) : null);
+      } else if (/^[A-Za-z_][\w-]*\s*:(\s|$)/.test(rest)) {
+        // "- key: value" opens a mapping whose keys line up with "key".
+        rows[i] = { indent: indent + (row.text.length - rest.length), text: rest, no: row.no };
+        items.push(mapping(rows[i].indent, path));
+      } else {
+        i++;
+        items.push(yamlInline(rest, row.no));
+      }
+    }
+    if (i < rows.length && rows[i].indent > indent) throw new Error(`line ${rows[i].no}: unexpected indentation`);
+    return items;
+  }
+  if (!rows.length) return { value: null, lines };
+  if (rows[0].indent !== 0) throw new Error(`line ${rows[0].no}: the file must start at column 1`);
+  const value = block(0, '');
+  if (i < rows.length) throw new Error(`line ${rows[i].no}: unexpected content`);
+  return { value, lines };
+}
+
+/** Values of one cron field (minutes 0-59, hours 0-23), or null when it uses names. */
+function cronValues(field, min, max) {
+  const out = new Set();
+  for (const part of field.split(',')) {
+    const m = part.match(/^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/);
+    if (!m) return null;
+    const step = m[2] ? Number(m[2]) : 1;
+    const [from, to] = m[1] === '*' ? [min, max] : m[1].includes('-') ? m[1].split('-').map(Number) : [Number(m[1]), m[2] ? max : Number(m[1])];
+    if (from < min || to > max || from > to || step < 1) return null;
+    for (let v = from; v <= to; v += step) out.add(v);
+  }
+  return out;
+}
+
+/** Management commands of the project: management/commands/<name>.py under django/. */
+function managementCommands() {
+  const found = new Set();
+  const stack = [path.join(root, 'django')];
+  while (stack.length) {
+    const dir = stack.pop();
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.name === 'commands' && path.basename(dir) === 'management') {
+        for (const f of readdirSync(full)) if (/^[a-z]\w*\.py$/.test(f)) found.add(f.slice(0, -3));
+      } else stack.push(full);
+    }
+  }
+  return found;
+}
+
+function checkSchedule() {
+  const file = path.join(root, SCHEDULE);
+  if (!existsSync(file)) {
+    if (existsSync(path.join(root, 'django', 'manage.py'))) {
+      report(SCHEDULE, 1, 'P20', 'warning', 'Missing: every site declares its backups and periodic maintenance in deploy/schedule.yml (model in templates/deploy/ of the plugin).');
+    }
+    return;
+  }
+  const text = readFileSync(file, 'utf8');
+  let parsed;
+  try {
+    parsed = parseScheduleYaml(text);
+  } catch (error) {
+    const line = Number((error.message.match(/^line (\d+)/) || [0, 1])[1]);
+    report(SCHEDULE, line, 'P20', 'error', `Not valid: ${error.message.replace(/^line \d+: /, '')}.`);
+    return;
+  }
+  const { value, lines } = parsed;
+  const at = (key) => lines.get(key) || 1;
+  const error = (key, message) => report(SCHEDULE, at(key), 'P20', 'error', message);
+  const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!isMap(value)) return error('', 'The file must be a mapping with "backup" and "tasks".');
+  for (const key of Object.keys(value)) if (!['backup', 'tasks'].includes(key)) error(key, `Unknown key "${key}": only "backup" and "tasks".`);
+
+  // backup
+  const backup = value.backup;
+  if (!isMap(backup)) error('backup', 'Missing or not a mapping: "backup" with database, paths and retention.');
+  else {
+    for (const key of Object.keys(backup)) if (!['database', 'paths', 'retention'].includes(key)) error(`backup.${key}`, `Unknown key "backup.${key}": only database, paths, retention.`);
+    const postgres = existsSync(path.join(root, 'PROGETTO.md')) && /^- PostgreSQL in produzione:/m.test(readFileSync(path.join(root, 'PROGETTO.md'), 'utf8'));
+    if (backup.database === undefined || backup.database === null) {
+      if (postgres) error('backup', 'backup.database is required: PROGETTO.md says PostgreSQL in produzione.');
+      else report(SCHEDULE, at('backup'), 'P20', 'warning', 'No backup.database: required when the site uses PostgreSQL.');
+    } else if (typeof backup.database !== 'string' || !/^[A-Za-z_][\w-]*$/.test(backup.database) || backup.database.includes('{{')) {
+      error('backup.database', `backup.database "${backup.database}" is not a database name.`);
+    }
+    if (backup.paths !== undefined && backup.paths !== null) {
+      if (!Array.isArray(backup.paths)) error('backup.paths', 'backup.paths must be a list, e.g. [media].');
+      else {
+        for (const item of backup.paths) {
+          const p = String(item ?? '');
+          const bad =
+            typeof item !== 'string' || p === '' ? 'is empty or not a path'
+            : path.isAbsolute(p) || /^[A-Za-z]:/.test(p) || p.startsWith('/') ? 'is absolute: paths are relative to the folder of the site on the server'
+            : p.split(/[\\/]/).includes('..') ? 'goes outside the folder of the site (..)'
+            : p.split(/[\\/]/).some((part) => /^\.env/.test(part)) ? 'is a .env: secrets are not data of the site'
+            : git(['ls-files', '--', p]).trim() ? 'is in the repository: back up only data produced by the site (usually media)'
+            : null;
+          if (bad) error('backup.paths', `backup.paths "${p}" ${bad}.`);
+        }
+      }
+    }
+    if (backup.retention !== undefined && backup.retention !== null) {
+      if (!isMap(backup.retention)) error('backup.retention', 'backup.retention must be {daily: 7, weekly: 4, monthly: 12}.');
+      else {
+        for (const [key, n] of Object.entries(backup.retention)) {
+          if (!['daily', 'weekly', 'monthly'].includes(key)) error('backup.retention', `Unknown retention "${key}": only daily, weekly, monthly.`);
+          else if (!Number.isInteger(n) || n < 1) error('backup.retention', `retention.${key} must be a whole number above 0.`);
+        }
+      }
+    }
+  }
+
+  // tasks
+  const tasks = value.tasks;
+  if (tasks === undefined || tasks === null) return;
+  if (!Array.isArray(tasks)) return error('tasks', 'tasks must be a list ([] when there are none).');
+  const commands = managementCommands();
+  const names = new Set();
+  tasks.forEach((task, index) => {
+    const where = `tasks.${index}`;
+    if (!isMap(task)) return error(where, 'Every task is a mapping with name, command, cron and optionally timeout.');
+    for (const key of Object.keys(task)) if (!['name', 'command', 'cron', 'timeout'].includes(key)) error(`${where}.${key}`, `Unknown key "${key}" in a task: only name, command, cron, timeout.`);
+    for (const key of ['name', 'command', 'cron']) if (task[key] === undefined || task[key] === null || task[key] === '') error(where, `Task without "${key}".`);
+    if (typeof task.name === 'string' || typeof task.name === 'number') {
+      const name = String(task.name);
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) error(`${where}.name`, `Task name "${name}" is not kebab-case (e.g. clean-logs).`);
+      if (names.has(name)) error(`${where}.name`, `Task name "${name}" repeated: names are unique in the file.`);
+      names.add(name);
+    }
+    if (typeof task.command === 'string') {
+      const command = task.command.trim();
+      const first = command.split(/\s+/)[0];
+      if (/[|&;<>$`(){}*?!\\'"\n]/.test(command)) error(`${where}.command`, `"${command}": a Django management command with fixed arguments, no shell (pipes, ;, &&, redirections, quotes, $variables).`);
+      else if (/^(python|manage\.py|django-admin|sh|bash|cmd)$/.test(first) || first.includes('/')) error(`${where}.command`, `"${command}": write only the management command and its arguments, as passed to manage.py.`);
+      else if (!commands.has(first)) error(`${where}.command`, `"${first}" is not a management command of the project (django/<app>/management/commands/${first}.py).`);
+    }
+    if (typeof task.cron === 'string' || typeof task.cron === 'number') {
+      const fields = String(task.cron).trim().split(/\s+/);
+      if (fields.length !== 5 || fields.some((f) => !/^[\w*,/-]+$/.test(f))) error(`${where}.cron`, `cron "${task.cron}" must have 5 fields (minute hour day month weekday), Europe/Rome.`);
+      else {
+        const minutes = cronValues(fields[0], 0, 59);
+        const hours = cronValues(fields[1], 0, 23);
+        if (minutes && hours && [...hours].some((h) => [...minutes].some((m) => h * 60 + m >= BACKUP_WINDOW[0] && h * 60 + m < BACKUP_WINDOW[1]))) {
+          report(SCHEDULE, at(`${where}.cron`), 'P20', 'warning', `cron "${task.cron}" runs inside the backup window 01:00-02:30: move it.`);
+        }
+      }
+    }
+    if (task.timeout !== undefined && task.timeout !== null) {
+      const timeout = String(task.timeout);
+      if (!/^(?=\d)(\d+h)?(\d+m)?(\d+s)?$/.test(timeout) || !/[1-9]/.test(timeout)) error(`${where}.timeout`, `timeout "${timeout}" is not valid: hours, minutes, seconds (1h, 30m, 90s, 1h30m).`);
+    }
+  });
+}
+if (all || (requested || []).some((f) => f === SCHEDULE || /(^|\/)management\/commands\/[^/]+\.py$/.test(f))) checkSchedule();
+
 // G09: only a script is executable. In fmcinfo dozens of files (CLAUDE.md, NGINX.CONF, package.json...)
 // were in git with mode 100755: an executable bit on a document is noise, and on Windows it comes
 // back with every copy. Executable only with a shebang or a script extension.

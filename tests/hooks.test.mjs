@@ -3727,3 +3727,147 @@ test('valkey users.acl on a real Valkey: a site sees only its own prefix, also i
   assert.notEqual(other.status, 0);
   assert.match(other.stderr, /NoPermissionError|NOPERM|No permissions/);
 });
+
+// --- 0.24.0: deploy/schedule.yml (P20, X51) ---------------------------------------------------
+
+/** A project with two management commands, PostgreSQL in production and the given schedule.yml. */
+function scheduleProject(schedule, extra = {}) {
+  return makeProject({
+    'django/manage.py': '',
+    'django/apps/system/management/__init__.py': '',
+    'django/apps/system/management/commands/__init__.py': '',
+    'django/apps/system/management/commands/cleanup_logs.py': 'from django.core.management.base import BaseCommand\n',
+    'django/apps/system/management/commands/cleanup_retained_files.py': 'from django.core.management.base import BaseCommand\n',
+    'django/apps/system/management/commands/_helpers.py': '',
+    'PROGETTO.md': '# demo\n\n## Fatti\n- PostgreSQL in produzione: 17\n',
+    ...(schedule === null ? {} : { 'deploy/schedule.yml': schedule }),
+    ...extra,
+  });
+}
+const scheduleFindings = (root, args = ['--all']) => checkRules(root, args).report.findings.filter((f) => f.rule === 'P20').map((f) => `${f.level} ${f.line} ${f.message}`);
+
+test('check-rules P20: a valid deploy/schedule.yml and the model of the plugin pass (X51)', () => {
+  const valid = [
+    '# Backups and maintenance',
+    'backup:',
+    '  database: demo_db              # PostgreSQL',
+    '  paths: [media]',
+    '  retention: {daily: 7, weekly: 4, monthly: 12}',
+    '',
+    'tasks:',
+    '  - name: clean-logs',
+    '    command: cleanup_logs --days 30',
+    '    cron: "30 3 * * *"',
+    '    timeout: 30m',
+    '  - name: retained-files',
+    "    command: 'cleanup_retained_files'",
+    '    cron: 0 4 * * 1-5',
+    '- ignored',
+  ];
+  // A list item at the same indentation as "tasks" is still valid YAML; the stray line is not.
+  assert.match(scheduleFindings(scheduleProject(valid.join('\n'))).join('\n'), /error 15 Not valid: unexpected content/);
+  assert.deepEqual(scheduleFindings(scheduleProject(valid.slice(0, -1).join('\n') + '\n')), []);
+  const sameIndent = 'backup:\n  database: demo_db\ntasks:\n- name: clean-logs\n  command: cleanup_logs\n  cron: "0 4 * * *"\n';
+  assert.deepEqual(scheduleFindings(scheduleProject(sameIndent)), []);
+  // The model: valid once the database name is written, an error with the placeholder.
+  const model = readFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'deploy', 'schedule.yml'), 'utf8');
+  assert.deepEqual(scheduleFindings(scheduleProject(model.replace('{{DB_NAME}}', 'demo_db'))), []);
+  assert.match(scheduleFindings(scheduleProject(model)).join("\n"), /error 4 Not valid/);
+});
+
+test('check-rules P20: missing file, not valid YAML, unknown keys (X51)', () => {
+  assert.deepEqual(scheduleFindings(scheduleProject(null)), ['warning 1 Missing: every site declares its backups and periodic maintenance in deploy/schedule.yml (model in templates/deploy/ of the plugin).']);
+  // Without Django (e.g. a static site) the file is not asked for.
+  assert.deepEqual(scheduleFindings(makeProject({ 'index.html': '<p>x</p>\n' })), []);
+  for (const [text, message] of [
+    ['backup:\n\tdatabase: x\n', /error 2 Not valid: tab in the indentation/],
+    ['backup:\n  database: x\n  paths: [media\n', /error 3 Not valid: flow collection not closed on the same line/],
+    ['backup:\n  database: x\n  database: y\n', /error 3 Not valid: key "database" repeated/],
+    ['backup:\n  database: &a x\n', /error 2 Not valid: "&a x" uses YAML features outside the format of P20/],
+    ['backup:\n  database: "x\n', /error 2 Not valid: unterminated quoted string/],
+    ['  backup:\n', /error 1 Not valid: the file must start at column 1/],
+    ['backup:\n  database: x\n    paths: [media]\n', /error 3 Not valid: unexpected indentation/],
+    ['backup:\n  database: x\njobs: []\n', /error 3 Unknown key "jobs": only "backup" and "tasks"/],
+    ['backup:\n  database: x\n  keep: 3\n', /error 3 Unknown key "backup\.keep"/],
+    ['tasks: []\n', /error 1 Missing or not a mapping: "backup"/],
+    ['backup:\n  database: x\ntasks: {a: 1}\n', /error 3 tasks must be a list/],
+  ]) {
+    assert.match(scheduleFindings(scheduleProject(text)).join('\n'), message, text);
+  }
+});
+
+test('check-rules P20: backup database, paths and retention (X51)', () => {
+  const backup = (lines) => `backup:\n${lines}\ntasks: []\n`;
+  assert.match(scheduleFindings(scheduleProject(backup('  paths: [media]'))).join('\n'), /error 1 backup\.database is required: PROGETTO\.md says PostgreSQL in produzione/);
+  // Without the PostgreSQL line in PROGETTO.md only a warning.
+  assert.match(scheduleFindings(scheduleProject(backup('  paths: [media]'), { 'PROGETTO.md': '# demo\n' })).join('\n'), /warning 1 No backup\.database/);
+  const paths = scheduleFindings(scheduleProject(backup('  database: demo\n  paths: [media, /srv/data, ../other, django, .env, config/.env.prod, ""]')));
+  assert.deepEqual(paths.map((f) => f.replace(/^error 3 /, '')), [
+    'backup.paths "/srv/data" is absolute: paths are relative to the folder of the site on the server.',
+    'backup.paths "../other" goes outside the folder of the site (..).',
+    'backup.paths "django" is in the repository: back up only data produced by the site (usually media).',
+    'backup.paths ".env" is a .env: secrets are not data of the site.',
+    'backup.paths "config/.env.prod" is a .env: secrets are not data of the site.',
+    'backup.paths "" is empty or not a path.',
+  ]);
+  assert.match(scheduleFindings(scheduleProject(backup('  database: demo\n  paths: media'))).join('\n'), /backup\.paths must be a list/);
+  const retention = scheduleFindings(scheduleProject(backup('  database: demo\n  retention: {daily: 0, weekly: x, yearly: 2}'))).join('\n');
+  assert.match(retention, /retention\.daily must be a whole number above 0/);
+  assert.match(retention, /retention\.weekly must be a whole number above 0/);
+  assert.match(retention, /Unknown retention "yearly"/);
+  // Retention left out: the defaults 7/4/12 apply, nothing to report.
+  assert.deepEqual(scheduleFindings(scheduleProject(backup('  database: demo\n  paths: [media]'))), []);
+});
+
+test('check-rules P20: tasks with names, commands, cron and timeout (X51)', () => {
+  const task = (lines) => `backup:\n  database: demo\ntasks:\n${lines}\n`;
+  const findings = scheduleFindings(scheduleProject(task([
+    '  - name: Clean_Logs',
+    '    command: cleanup_logs | tail',
+    '    cron: "30 3 * *"',
+    '    timeout: 1d',
+    '  - name: purge',
+    '    command: python manage.py cleanup_logs',
+    '    cron: "15 1 * * *"',
+    '  - name: purge',
+    '    command: send_reports --to $ADMIN',
+    '    cron: "0 */1 * * *"',
+    '  - name: missing',
+    '    command: rebuild_index --force',
+    '    cron: "0 5 * * *"',
+    '    retries: 3',
+    '  - name: helper',
+    '    command: _helpers',
+    '    cron: "0 5 * * *"',
+    '    timeout: 0m',
+    '  - name: no-cron',
+    '    command: cleanup_logs',
+  ].join('\n'))));
+  const text = findings.join('\n');
+  assert.match(text, /error 4 Task name "Clean_Logs" is not kebab-case/);
+  assert.match(text, /error 5 "cleanup_logs \| tail": a Django management command with fixed arguments, no shell/);
+  assert.match(text, /error 6 cron "30 3 \* \*" must have 5 fields/);
+  assert.match(text, /error 7 timeout "1d" is not valid/);
+  assert.match(text, /error 9 "python manage\.py cleanup_logs": write only the management command/);
+  // 01:15 every day, and every hour (which includes 01:00 and 02:00): inside the backup window.
+  assert.match(text, /warning 10 cron "15 1 \* \* \*" runs inside the backup window 01:00-02:30/);
+  assert.match(text, /warning 13 cron "0 \*\/1 \* \* \*" runs inside the backup window/);
+  assert.match(text, /error 11 Task name "purge" repeated/);
+  assert.match(text, /error 12 "send_reports --to \$ADMIN": a Django management command with fixed arguments, no shell/);
+  assert.match(text, /error 15 "rebuild_index" is not a management command of the project/);
+  assert.match(text, /error 17 Unknown key "retries" in a task/);
+  // Files starting with _ are not commands.
+  assert.match(text, /error 19 "_helpers" is not a management command of the project/);
+  assert.match(text, /error 21 timeout "0m" is not valid/);
+  assert.match(text, /error 22 Task without "cron"/);
+  assert.equal(findings.length, 14, text);
+  // 02:30 is outside the window (end excluded), 00:59 too.
+  assert.deepEqual(scheduleFindings(scheduleProject(task('  - name: a\n    command: cleanup_logs\n    cron: "30 2 * * *"\n  - name: b\n    command: cleanup_logs\n    cron: "59 0 * * *"'))), []);
+});
+
+test('check-rules P20: without --all only when schedule.yml or a management command changes (X51)', () => {
+  const root = scheduleProject('backup:\n  database: demo\ntasks:\n  - name: a\n    command: gone\n    cron: "0 4 * * *"\n');
+  assert.deepEqual(scheduleFindings(root, []), []);
+  write(root, 'django/apps/system/management/commands/cleanup_logs.py', '# changed\n');
+  assert.match(scheduleFindings(root, []).join('\n'), /"gone" is not a management command/);
+});
