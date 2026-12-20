@@ -3871,3 +3871,12 @@ test('check-rules P20: without --all only when schedule.yml or a management comm
   write(root, 'django/apps/system/management/commands/cleanup_logs.py', '# changed\n');
   assert.match(scheduleFindings(root, []).join('\n'), /"gone" is not a management command/);
 });
+
+test('check-rules P20: commands of installed packages listed in checkRules.packageCommands (X51, Q58)', () => {
+  const schedule = 'backup:\n  database: demo\ntasks:\n  - name: sessions\n    command: clearsessions\n    cron: "0 4 * * *"\n  - name: old-logs\n    command: cleanup_old_logs\n    cron: "10 4 * * *"\n';
+  const without = scheduleFindings(scheduleProject(schedule));
+  assert.equal(without.length, 2);
+  assert.match(without[0], /"clearsessions" is not a management command of the project .* nor in checkRules\.packageCommands/);
+  const fmcJson = JSON.stringify({ checkRules: { packageCommands: ['clearsessions', 'cleanup_old_logs', 'bad name'] } });
+  assert.deepEqual(scheduleFindings(scheduleProject(schedule, { '.claude/fmc.json': fmcJson })), []);
+});

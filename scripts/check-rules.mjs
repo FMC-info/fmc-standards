@@ -20,6 +20,8 @@
 // --since, named files): with --all they are checked only once the project declares
 // { "checkRules": { "commentsStandardized": true } }, i.e. the standardization phase of the
 // comments is closed.
+// packageCommands: management commands of installed packages that deploy/schedule.yml may run
+// (P20), e.g. ["clearsessions", "cleanup_old_logs"].
 
 import path from 'node:path';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -863,7 +865,8 @@ for (const file of files) {
 // YAML (block mappings and lists, [a, b] and {k: v} on one line, quoted or plain scalars, comments):
 // the parser below accepts only that, so anything else is reported as not valid.
 const SCHEDULE = 'deploy/schedule.yml';
-const BACKUP_WINDOW = [60, 150]; // 01:00-02:30, minutes after midnight, end excluded (to be confirmed)
+const BACKUP_WINDOW = [60, 150]; // 01:00-02:30, minutes after midnight, end excluded
+const packageCommands = new Set((settings.packageCommands || []).map(String).filter((name) => /^[a-z]\w*$/.test(name)));
 
 /** Scalar of the YAML subset: quoted string, integer, or plain string. */
 function yamlScalar(raw, lineNo) {
@@ -1094,7 +1097,7 @@ function checkSchedule() {
       const first = command.split(/\s+/)[0];
       if (/[|&;<>$`(){}*?!\\'"\n]/.test(command)) error(`${where}.command`, `"${command}": a Django management command with fixed arguments, no shell (pipes, ;, &&, redirections, quotes, $variables).`);
       else if (/^(python|manage\.py|django-admin|sh|bash|cmd)$/.test(first) || first.includes('/')) error(`${where}.command`, `"${command}": write only the management command and its arguments, as passed to manage.py.`);
-      else if (!commands.has(first)) error(`${where}.command`, `"${first}" is not a management command of the project (django/<app>/management/commands/${first}.py).`);
+      else if (!commands.has(first) && !packageCommands.has(first)) error(`${where}.command`, `"${first}" is not a management command of the project (django/<app>/management/commands/${first}.py) nor in checkRules.packageCommands of .claude/fmc.json.`);
     }
     if (typeof task.cron === 'string' || typeof task.cron === 'number') {
       const fields = String(task.cron).trim().split(/\s+/);
