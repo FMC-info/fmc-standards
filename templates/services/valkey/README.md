@@ -5,7 +5,7 @@ Valkey 8: fork di Redis con licenza BSD-3-Clause, stesso protocollo e indirizzo 
 I comandi si lanciano **sul server** (Linux): non ci sono versioni per Windows. Dal PC si arriva al server con `ssh`, uguale su Windows e su Linux.
 
 ## Un database, un utente e un prefisso per sito
-Ogni sito ha il suo numero di database, il suo utente con la sua password e le sue chiavi sotto `<sito>:`. L'utente vede **solo** le chiavi con quel prefisso. Il pub/sub è negato, e così i comandi pericolosi o di amministrazione (`KEYS`, `FLUSHALL`, `CONFIG`…). L'utente `default` risponde solo a `PING`, che serve al controllo di salute. I numeri di database tengono in ordine le chiavi; la barriera vera sono gli utenti.
+Ogni sito ha il suo numero di database, il suo utente con la sua password e le sue chiavi sotto `<sito>:`. L'utente vede **solo** le chiavi con quel prefisso, **anche nei nomi**: ha solo i comandi che usa `channels_redis` (`RedisChannelLayer`), scritti uno per uno in `install.sh`, e nessun altro. Un elenco di permessi tolti (`+@all` meno i comandi pericolosi) non basta: `SCAN` e `RANDOMKEY` restituiscono i nomi delle chiavi di tutti i siti, perché i prefissi delle ACL non li filtrano, e `FUNCTION`, `SCRIPT`, `DBSIZE`, `MEMORY` e `INFO` mostrano o cambiano quello che hanno gli altri. Sono negati anche il pub/sub, `KEYS`, `FLUSHALL`, `CONFIG` e ogni altro comando; i comandi chiamati da uno script `EVAL` passano dallo stesso elenco. L'utente `default` risponde solo a `PING`, che serve al controllo di salute. I numeri di database tengono in ordine le chiavi; la barriera vera sono gli utenti.
 
 | Database | Sito | Utente e prefisso | `REDIS_URL` di produzione |
 |---|---|---|---|
@@ -33,7 +33,8 @@ Nel sito:
 - scrive `users.acl` da `sites.env`, con solo l'impronta SHA-256 delle password;
 - ricrea il container quando gli utenti cambiano;
 - controlla che `default` risponda solo a `PING`;
-- controlla che ogni sito scriva sotto il suo prefisso e da nessun'altra parte.
+- controlla che ogni sito scriva sotto il suo prefisso e da nessun'altra parte;
+- controlla che ogni sito non veda i nomi delle chiavi degli altri (`SCAN`, `RANDOMKEY`, `KEYS`, `DBSIZE` rifiutati).
 
 Rifiuta un `sites.env` senza permessi `600`, un nome o una password non validi e i siti ripetuti.
 
