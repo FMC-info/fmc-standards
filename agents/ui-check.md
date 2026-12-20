@@ -40,3 +40,4 @@ Il tuo messaggio finale è il rapporto intero: chi ti ha lanciato riceve solo qu
 
 ## Comandi
 - Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). (G15)
+- Un controllo che blocca (hook, controllo dei comandi, check-rules, test, CI, permesso negato) si segnala e ci si ferma: riporta il messaggio, dici cosa volevi fare e non ripeti l'azione per un'altra strada (altro comando, script scritto apposta, file temporaneo, altra shell, opzione che spegne il controllo). Se il blocco sembra sbagliato, proponi la correzione nel riepilogo, fra i «falliti» (G17).

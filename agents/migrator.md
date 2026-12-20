@@ -29,7 +29,7 @@ Una migrazione committata che importa codice del progetto (avviso D29 di `check-
 - Dopo: database da zero su SQLite (test con `config.settings.test`) e su PostgreSQL (`migration-roundtrip.mjs` sull'ultima migrazione dell'app, o `fmc-check --postgres`), e una riga D29 in Scelte e deroghe di `PROGETTO.md` con la migrazione, la funzione copiata e il motivo.
 
 ## Comandi
-Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente davanti al comando (G15). Mai `migrate` sul database di sviluppo, mai `flush`, mai cancellare migrazioni o database.
+Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente davanti al comando (G15). Un controllo che blocca si segnala e ci si ferma, non si aggira per un'altra strada (G17). Mai `migrate` sul database di sviluppo, mai `flush`, mai cancellare migrazioni o database.
 
 ## Cosa restituisci
 A chi ti ha lanciato arriva **solo l'ultimo messaggio**: scrivilo dopo l'ultimo comando, completo.
