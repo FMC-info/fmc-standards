@@ -2,7 +2,8 @@
 # Install or update the shared Valkey on the server (fmc-standards P12, P19). Safe to run again.
 # Writes users.acl from sites.env (one user per site, keys and permissions limited to "<site>:"),
 # starts or updates the container, recreates it when the users changed, then checks that the
-# default user answers only PING and that every site can write under its prefix and nowhere else.
+# default user answers only PING and that every site can write under its prefix and nowhere else
+# and cannot see the names of the keys of the other sites.
 # Nothing is stored on disk: recreating it only drops the open chat connections.
 # Usage: install.sh
 set -euo pipefail
@@ -20,8 +21,13 @@ perms="$(stat -c '%a' "$sites_file")"
 [ "$perms" = "600" ] || die "sites.env has permissions $perms: it holds passwords, chmod 600 sites.env."
 
 # users.acl: only SHA-256 hashes of the passwords, readable by the container (the passwords stay in
-# sites.env). The default user can only PING (health check); each site gets its keys under
-# "<site>:", no pub/sub and no dangerous or admin commands (KEYS, FLUSHALL, CONFIG...).
+# sites.env). The default user can only PING (health check). Each site gets its keys under
+# "<site>:" and only the commands of channels_redis (RedisChannelLayer): an allow list, not
+# "+@all" minus categories, because SCAN and RANDOMKEY are in no denied category and return the
+# key names of every site (key patterns do not filter them), and FUNCTION, SCRIPT, DBSIZE, MEMORY
+# and INFO show or change what the other sites have. No pub/sub. Commands called from EVAL are
+# checked against the same list.
+site_commands="+ping +hello +select +client|setinfo +client|setname +multi +exec +discard +eval +zadd +zcount +zpopmin +bzpopmin +zrange +zrem +zremrangebyscore +expire +del"
 new_acl="$(mktemp)"
 trap 'rm -f "$new_acl"' EXIT
 echo "user default on nopass resetkeys resetchannels -@all +ping" > "$new_acl"
@@ -38,7 +44,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   for other in "${sites[@]}"; do [ "$other" != "$site" ] || die "$site appears twice in sites.env."; done
   sites+=("$site")
   hash="$(printf '%s' "$password" | sha256sum | cut -d' ' -f1)"
-  echo "user $site on #$hash resetkeys ~$site:* resetchannels -@all +@all -@dangerous -@admin -@pubsub" >> "$new_acl"
+  echo "user $site on #$hash resetkeys ~$site:* resetchannels -@all $site_commands" >> "$new_acl"
 done < "$sites_file"
 [ "${#sites[@]}" -gt 0 ] || die "no site in sites.env: Valkey would have no user."
 
@@ -74,8 +80,14 @@ while IFS= read -r line || [ -n "$line" ]; do
   # command line that ps would show.
   export REDISCLI_AUTH="${line#*=}" VALKEYCLI_AUTH="${line#*=}"
   as_site=(cli -e REDISCLI_AUTH -e VALKEYCLI_AUTH "$image" valkey-cli --no-auth-warning --user "$site" -h shared-valkey)
-  [ "$("${as_site[@]}" set "$site:fmc-check" 1 EX 5 2>&1 || true)" = "OK" ] || die "$site cannot write under $site: (wrong password in sites.env?)."
-  case "$("${as_site[@]}" set fmc-check 1 EX 5 2>&1 || true)" in *NOPERM*) ;; *) die "$site can write outside $site: check users.acl." ;; esac
+  [ "$("${as_site[@]}" zadd "$site:fmc-check" 1 x 2>&1 || true)" = "1" ] || die "$site cannot write under $site: (wrong password in sites.env?)."
+  "${as_site[@]}" del "$site:fmc-check" >/dev/null 2>&1 || true
+  case "$("${as_site[@]}" zadd fmc-check 1 x 2>&1 || true)" in *NOPERM*) ;; *) die "$site can write outside $site: check users.acl." ;; esac
+  # Key names of the other sites: commands that list keys must be refused.
+  for listing in "scan 0" randomkey "keys *" dbsize; do
+    read -ra words <<< "$listing" # split into arguments without expanding the "*"
+    case "$("${as_site[@]}" "${words[@]}" 2>&1 || true)" in *NOPERM*) ;; *) die "$site can run '$listing' and see the key names of the other sites: check users.acl." ;; esac
+  done
   unset REDISCLI_AUTH VALKEYCLI_AUTH
 done < "$sites_file"
 
