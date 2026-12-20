@@ -4,6 +4,11 @@
 
 - **D61**: tolto «in arrivo, se il quarto revisore la conferma»: il controllo è in fmc-django 0.7.0. Dalla 0.7.1 un'eccezione si fa con `ForcedChangeMixin` davanti alla vista, non dichiarandola nei settings; allineata la riga di K10.
 - **AU13**: un superuser può reimpostare la password di un altro superuser; uno staff che non è superuser non tocca un superuser; nessuno reimposta o disattiva sé stesso. È la decisione del piano di bartolomeo ed è come fa fmc-django 0.7.x.
+
+## 0.23.1 (2026-12-20)
+
+Correzione di sicurezza.
+
 - **P19, Valkey: un sito non vede più i nomi delle chiavi degli altri** (correzione di sicurezza, segnalata da pharmastaff). Con `+@all -@dangerous -@admin -@pubsub` un utente di sito poteva usare `SCAN` e `RANDOMKEY`, che restituiscono i nomi delle chiavi di tutti i siti (i prefissi delle ACL non li filtrano), e `DBSIZE`, `FUNCTION` (anche `FUNCTION FLUSH`), `SCRIPT` e `MEMORY STATS`. Ora `install.sh` dà a ogni sito solo i comandi di `channels_redis` (`RedisChannelLayer`), uno per uno; i comandi chiamati da `EVAL` passano dallo stesso elenco. `install.sh` controlla anche che `SCAN`, `RANDOMKEY`, `KEYS` e `DBSIZE` siano rifiutati. Test nuovo su un Valkey vero in Docker (Linux): un sito non vede chiavi, nomi, conteggi, script o funzioni dell'altro, in nessun database e nemmeno da uno script, e `channels_redis` funziona; la CI installa `channels-redis` per provarlo. **Sui server già installati**: copiare il nuovo `install.sh` e rilanciarlo (ricrea il container, le chat perdono solo le connessioni aperte).
 
 ## 0.23.0 (2026-12-19)
