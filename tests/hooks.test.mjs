@@ -2184,16 +2184,35 @@ function fakeServer({ nginxFails = false, healthCode = '200' } = {}) {
   write(sites, 'shared-nginx/conf.d/demo.conf', 'old conf\n');
   const bin = path.join(home, 'bin');
   const log = path.join(home, 'docker.log');
+  // Local images: one "repo:tag" per line; untagged ones as "<id> <repo>@<digest>".
+  const images = path.join(home, 'images.txt');
+  const dangling = path.join(home, 'dangling.txt');
+  writeFileSync(images, '');
+  writeFileSync(dangling, '');
   write(bin, 'docker', [
     '#!/bin/bash',
     `echo "$*" >> "${log}"`,
+    `IMAGES="${images}"; DANGLING="${dangling}"`,
+    'last="${@: -1}"',
     'case "$1 $2" in',
     `  "exec shared-nginx") [ "$3" = nginx ] && [ "$4" = -t ] && exit ${nginxFails ? 1 : 0}; exit 0 ;;`,
     '  "exec shared-postgres") echo DUMP; exit 0 ;;',
-    '  "image inspect") echo abcdef1234567890; exit 0 ;;',
+    '  "image inspect")',
+    '    case "$*" in *RepoDigests*) awk -v id="$last" \'$1 == id { $1 = ""; sub(/^ /, ""); print }\' "$DANGLING"; exit 0 ;; esac',
+    '    grep -qxF "$last" "$IMAGES" || exit 1',
+    '    echo abcdef1234567890; exit 0 ;;',
+    '  "image ls")',
+    '    case "$*" in *dangling=true*) cut -d" " -f1 "$DANGLING"; exit 0 ;; esac',
+    '    grep "^$last:" "$IMAGES"; exit 0 ;;',
+    '  "image rm")',
+    '    [ -n "$FAIL_RM" ] && [ "$3" = "$FAIL_RM" ] && exit 1',
+    '    grep -vxF "$3" "$IMAGES" > "$IMAGES.tmp"; mv "$IMAGES.tmp" "$IMAGES"',
+    '    awk -v id="$3" \'$1 != id\' "$DANGLING" > "$DANGLING.tmp"; mv "$DANGLING.tmp" "$DANGLING"',
+    '    exit 0 ;;',
     'esac',
     'case "$1" in',
-    '  pull) [ -n "$FAIL_PULL" ] && exit 1; exit 0 ;;',
+    '  pull) [ -n "$FAIL_PULL" ] && exit 1; grep -qxF "$last" "$IMAGES" || echo "$last" >> "$IMAGES"; exit 0 ;;',
+    `  info) echo "${home}"; exit 0 ;;`,
     '  inspect) echo true ;;',
     '  run) for a in "$@"; do case "$a" in *:/output) echo new > "${a%:/output}/index.html" ;; esac; done ;;',
     'esac',
@@ -2206,7 +2225,8 @@ function fakeServer({ nginxFails = false, healthCode = '200' } = {}) {
   const run = (args, extraEnv = {}) =>
     spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, SITES_DIR: sites, HEALTH_TIMEOUT: '3', ...extraEnv } });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8') : '');
-  return { home, sites, site, run, calls };
+  const localImages = () => readFileSync(images, 'utf8').split('\n').filter(Boolean).sort();
+  return { home, sites, site, run, calls, images, dangling, localImages };
 }
 
 test('update-site.sh refuses latest and tags without the hash, and touches nothing when an image is missing (P05)', { skip: isWindows && 'server script: bash on Linux' }, () => {
@@ -2255,6 +2275,8 @@ test('update-site.sh --only frontend swaps only the frontend files, --only backe
   const server = fakeServer();
   // An image.env written before P18: IMAGE_TAG holds for both images.
   write(server.site, 'image.env', 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-12-12-1801-01f270f\n');
+  // The images that run are on the server.
+  writeFileSync(server.images, 'ghcr.io/fmc-info/demo-backend:2026-12-12-1801-01f270f\nghcr.io/fmc-info/demo-frontend:2026-12-12-1801-01f270f\n');
   const tags = () => readFileSync(path.join(server.site, 'image.env'), 'utf8');
   const res = server.run(['demo', '2026-12-17-0900-aaaaaaa', '--only', 'frontend']);
   assert.equal(res.status, 0, res.stdout + res.stderr);
@@ -2284,6 +2306,92 @@ test('update-site.sh --only frontend swaps only the frontend files, --only backe
   assert.equal(server.run(['demo', '--rollback']).status, 0);
   assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'old\n');
   assert.match(tags(), /IMAGE_TAG=2026-12-12-1801-01f270f/);
+});
+
+test('update-site.sh removes the old images of the site after a successful update, never others (P21)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer();
+  const [old, a, b] = ['2026-11-01-0900-0000001', '2026-12-01-0900-aaaaaaa', '2026-12-02-0900-bbbbbbb'];
+  const reg = 'ghcr.io/fmc-info';
+  write(server.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  writeFileSync(server.images, [`${reg}/demo-backend:${old}`, `${reg}/demo-frontend:${old}`, `${reg}/demo-backend:${a}`, `${reg}/demo-frontend:${a}`, `${reg}/other-backend:${old}`, 'ghcr.io/komoot/photon:0.7', `${reg}/demo-backendx:${old}`, ''].join('\n'));
+  // Untagged: one of this site, one of another site, one shared by this site and another (stays).
+  writeFileSync(server.dangling, `sha256:d1 ${reg}/demo-backend@sha256:aa\nsha256:d2 ${reg}/other-frontend@sha256:bb\nsha256:d3 ${reg}/demo-frontend@sha256:cc ${reg}/other-frontend@sha256:cc\n`);
+  const res = server.run(['demo', b]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  // Kept: what runs (b) and the rollback (a); other sites, shared services and a look-alike name untouched.
+  assert.deepEqual(server.localImages(), [`${reg}/demo-backend:${a}`, `${reg}/demo-backend:${b}`, `${reg}/demo-backendx:${old}`, `${reg}/demo-frontend:${a}`, `${reg}/demo-frontend:${b}`, `${reg}/other-backend:${old}`, 'ghcr.io/komoot/photon:0.7']);
+  assert.equal(readFileSync(server.dangling, 'utf8'), `sha256:d2 ${reg}/other-frontend@sha256:bb\nsha256:d3 ${reg}/demo-frontend@sha256:cc ${reg}/other-frontend@sha256:cc\n`);
+  assert.match(res.stdout, new RegExp(`cleanup: removed 3 image\\(s\\) of demo \\(${reg}/demo-backend:${old} ${reg}/demo-frontend:${old} sha256:d1 \\(untagged\\)\\), freed (\\d+ MB|unknown)`));
+  assert.match(readFileSync(path.join(server.site, 'releases.log'), 'utf8'), /update to 2026-12-02-0900-bbbbbbb ok.*\n.*cleanup: removed 3 image/);
+  // The line for Claude stays the last one.
+  assert.match(res.stdout.trim().split('\n').at(-1), /update done\. Tell Claude: In produzione: 2026-12-02-0900-bbbbbbb/);
+  assert.doesNotMatch(server.calls(), /image prune/);
+});
+
+test('update-site.sh: a removal that fails is a warning, and nothing is removed after a failed update or in a rollback (P21)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const reg = 'ghcr.io/fmc-info';
+  const [old, a, b] = ['2026-11-01-0900-0000001', '2026-12-01-0900-aaaaaaa', '2026-12-02-0900-bbbbbbb'];
+  const seed = (server) => {
+    write(server.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+    writeFileSync(server.images, `${reg}/demo-backend:${old}\n${reg}/demo-frontend:${old}\n${reg}/demo-backend:${a}\n`);
+  };
+  const server = fakeServer();
+  seed(server);
+  const res = server.run(['demo', b], { FAIL_RM: `${reg}/demo-backend:${old}` });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, new RegExp(`warning: could not remove ${reg}/demo-backend:${old}`));
+  assert.match(res.stdout, new RegExp(`cleanup: removed 1 image\\(s\\) of demo .*; not removed: ${reg}/demo-backend:${old}`));
+
+  // A failed update (no health answer): the old images stay for the rollback.
+  const failing = fakeServer({ healthCode: '500' });
+  seed(failing);
+  assert.equal(failing.run(['demo', b]).status, 1);
+  assert.doesNotMatch(failing.calls(), /image rm/);
+  assert.ok(failing.localImages().includes(`${reg}/demo-backend:${old}`));
+  // The rollback removes nothing either.
+  write(path.join(failing.home, 'bin'), 'curl', '#!/bin/bash\necho 200\n');
+  assert.equal(failing.run(['demo', '--rollback']).status, 0);
+  assert.doesNotMatch(failing.calls(), /image rm/);
+});
+
+test('update-site.sh --only keeps the tag of the other image; the rollback pulls a previous image that is gone (P21, P11)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const reg = 'ghcr.io/fmc-info';
+  const [a, b, c] = ['2026-12-01-0900-aaaaaaa', '2026-12-02-0900-bbbbbbb', '2026-12-03-0900-ccccccc'];
+  const server = fakeServer();
+  write(server.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  writeFileSync(server.images, `${reg}/demo-backend:${a}\n${reg}/demo-frontend:${a}\n`);
+  // --only backend: the frontend of a stays (it runs), the backend of a stays (rollback).
+  assert.equal(server.run(['demo', b, '--only', 'backend']).status, 0);
+  assert.deepEqual(server.localImages(), [`${reg}/demo-backend:${a}`, `${reg}/demo-backend:${b}`, `${reg}/demo-frontend:${a}`]);
+  // --only frontend: backend b runs, frontend c runs, prev is b + a: backend a goes.
+  assert.equal(server.run(['demo', c, '--only', 'frontend']).status, 0);
+  assert.deepEqual(server.localImages(), [`${reg}/demo-backend:${b}`, `${reg}/demo-frontend:${a}`, `${reg}/demo-frontend:${c}`]);
+
+  // Rollback with the previous image present: no pull.
+  const before = server.calls().length;
+  assert.equal(server.run(['demo', '--rollback']).status, 0);
+  assert.doesNotMatch(server.calls().slice(before), /^pull/m);
+
+  // Rollback with the previous backend image removed by hand: pulled first.
+  const other = fakeServer();
+  write(other.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  assert.equal(other.run(['demo', b]).status, 0);
+  writeFileSync(other.images, `${reg}/demo-backend:${b}\n${reg}/demo-frontend:${b}\n`);
+  const back = other.run(['demo', '--rollback']);
+  assert.equal(back.status, 0, back.stdout + back.stderr);
+  assert.match(back.stdout, new RegExp(`${reg}/demo-backend:${a} is no longer on the server: pulling it from the registry`));
+  assert.ok(other.localImages().includes(`${reg}/demo-backend:${a}`));
+
+  // Not in the registry either: a clear message and nothing touched.
+  const gone = fakeServer();
+  write(gone.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  assert.equal(gone.run(['demo', b]).status, 0);
+  writeFileSync(gone.images, '');
+  const failed = gone.run(['demo', '--rollback'], { FAIL_PULL: '1' });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, new RegExp(`cannot pull ${reg}/demo-backend:${a} for the rollback: the registry does not have it`));
+  assert.match(readFileSync(path.join(gone.site, 'image.env'), 'utf8'), new RegExp(`IMAGE_TAG=${b}`));
+  assert.equal(readFileSync(path.join(gone.site, 'www', 'frontend', 'index.html'), 'utf8'), 'new\n');
 });
 
 test('update-site.sh --only refuses a wrong value, a site with nothing running and the other modes (P18)', { skip: isWindows && 'server script: bash on Linux' }, () => {

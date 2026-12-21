@@ -17,7 +17,14 @@
 #       backend image, report the time, drop the copy. Production is not touched.
 #   update-site.sh <site> --rollback
 #       P11: put back the previous images, compose file, frontend files and nginx files kept by the
-#       last update, reload nginx, check the site. The database is not touched.
+#       last update, reload nginx, check the site. The database is not touched. A previous backend
+#       image no longer on the server is pulled from the registry first.
+#
+# After a successful update (never after a failure, never in a rollback) the images of this site
+# are cleaned up (P21): only the tags of image.env and prev/image.env stay; the other tags of
+# <registry>/<site>-backend and <site>-frontend go, then the untagged images of those two
+# repositories. Images of other sites and of the shared services are never touched. What went and
+# the space freed are printed and written in releases.log; a removal that fails is a warning.
 #
 # <image-tag> is YYYY-MM-DD-HHMM-<hash> (P05); "latest" is refused.
 #
@@ -148,10 +155,73 @@ reload_nginx() {
   docker exec "$NGINX_CONTAINER" nginx -t && docker exec "$NGINX_CONTAINER" nginx -s reload
 }
 
+# --- P21: cleanup of the images of this site --------------------------------------------------------
+# Free bytes on the disk of Docker (DockerRootDir), empty when it cannot be read.
+docker_free_bytes() {
+  local dir
+  dir=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || return 0
+  df -B1 --output=avail "$dir" 2>/dev/null | tail -n 1 | tr -d ' ' || true
+}
+
+# Keeps the tags of image.env and prev/image.env, removes the other tags and the untagged images of
+# the two repositories of this site. Never fails: the update is already done.
+cleanup_images() {
+  local keep=" " env b f ref id digests digest ours before after freed note
+  local removed=() failed=()
+  for env in "$SITE_DIR/image.env" "$PREV/image.env"; do
+    [ -f "$env" ] || continue
+    read -r b f < <(read_tags "$env")
+    keep="$keep$BACKEND:$b $FRONTEND:$f "
+  done
+  before=$(docker_free_bytes)
+  for repo in "$BACKEND" "$FRONTEND"; do
+    while read -r ref; do
+      case "$ref" in ""|*:"<none>") continue ;; esac
+      case "$keep" in *" $ref "*) continue ;; esac
+      if docker image rm "$ref" >/dev/null 2>&1; then removed+=("$ref"); else failed+=("$ref"); fi
+    done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' "$repo" 2>/dev/null || true)
+  done
+  # Untagged images (instead of a global "docker image prune"): only those whose digest belongs to
+  # one of the two repositories of this site.
+  while read -r id; do
+    [ -n "$id" ] || continue
+    # Every digest of the image must belong to this site: one shared with another repository stays.
+    digests=$(docker image inspect --format '{{join .RepoDigests " "}}' "$id" 2>/dev/null || true)
+    [ -n "$digests" ] || continue
+    ours=1
+    for digest in $digests; do
+      case "$digest" in "$BACKEND@"*|"$FRONTEND@"*) ;; *) ours=0 ;; esac
+    done
+    [ "$ours" = 1 ] || continue
+    if docker image rm "$id" >/dev/null 2>&1; then removed+=("$id (untagged)"); else failed+=("$id (untagged)"); fi
+  done < <(docker image ls --filter dangling=true --format '{{.ID}}' 2>/dev/null | sort -u || true)
+  after=$(docker_free_bytes)
+  if [ -n "$before" ] && [ -n "$after" ] && [ "$after" -ge "$before" ]; then
+    freed="$(( (after - before) / 1048576 )) MB"
+  else
+    freed="unknown"
+  fi
+  for ref in "${failed[@]}"; do say "warning: could not remove $ref (in use by a container?): the update is done, remove it by hand later."; done
+  if [ "${#removed[@]}" -eq 0 ]; then
+    note="cleanup: no old images of $SITE to remove"
+  else
+    note="cleanup: removed ${#removed[@]} image(s) of $SITE (${removed[*]}), freed $freed"
+  fi
+  [ "${#failed[@]}" -eq 0 ] || note="$note; not removed: ${failed[*]}"
+  say "$note"
+  echo "$(date -Is) $note" >> "$SITE_DIR/releases.log"
+}
+
 # --- P11: rollback --------------------------------------------------------------------------------
 if [ "$MODE" = rollback ]; then
   [ -f "$PREV/image.env" ] || die "no $PREV/image.env: no update to roll back."
   read -r previous previous_frontend < <(read_tags "$PREV/image.env")
+  # The previous backend image may have been removed from the server: pull it before touching
+  # anything (the frontend files come back from www/frontend.prev, not from the image).
+  if ! docker image inspect "$BACKEND:$previous" >/dev/null 2>&1; then
+    say "$BACKEND:$previous is no longer on the server: pulling it from the registry"
+    docker pull -q "$BACKEND:$previous" >/dev/null || die "cannot pull $BACKEND:$previous for the rollback: the registry does not have it or refuses it (check the tag and the login to $REGISTRY). Nothing touched."
+  fi
   say "rolling back to $previous${previous_frontend:+, frontend $previous_frontend} (database untouched)"
   [ -f "$PREV/compose.yml" ] && cp "$PREV/compose.yml" "$SITE_DIR/compose.yml"
   cp "$PREV/image.env" "$SITE_DIR/image.env"
@@ -257,7 +327,9 @@ reload_nginx
 # 7. Check (P10).
 if wait_for_site; then
   echo "$(date -Is) update to $TAG${ONLY:+ (only $ONLY)} ok (backup $backup)" >> "$SITE_DIR/releases.log"
-  say "update done. Tell Claude: $(production_line "$new_backend" "$new_frontend")"
+  line=$(production_line "$new_backend" "$new_frontend")
+  cleanup_images || say "warning: the image cleanup stopped: the update is done."
+  say "update done. Tell Claude: $line"
 else
   echo "$(date -Is) update to $TAG${ONLY:+ (only $ONLY)} FAILED (backup $backup)" >> "$SITE_DIR/releases.log"
   die "the update FAILED. Roll back with: update-site.sh $SITE --rollback"
