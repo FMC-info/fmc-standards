@@ -19,7 +19,7 @@ I comandi qui sotto si lanciano **sul server**, che è Linux: non ci sono versio
 - `image.env` lo scrive `update-site.sh`: il tag delle immagini in produzione. È il dato che `/fmc:rilascio` riporta nella riga `In produzione:` di `PROGETTO.md`.
 - `www/frontend`, `www/static` e `www/media` del sito compaiono in `shared-nginx` come `/var/www/<sito>/frontend`, `static` e `media`: nel compose di `shared-nginx` un volume `~/sites/<sito>/www:/var/www/<sito>` per ogni sito. `NGINX.CONF` del progetto usa quei percorsi.
 - `prev/` tiene le copie per il ritorno indietro (immagini, compose, file nginx); `www/frontend.prev` i file del frontend di prima.
-- Dopo un aggiornamento riuscito `update-site.sh` cancella le immagini vecchie del sito: restano solo quelle di `image.env` e di `prev/image.env`, le immagini degli altri siti e dei servizi comuni non si toccano (P21). Cosa ha cancellato e lo spazio liberato sono nell'output e in `releases.log`. Il ritorno indietro scarica dal registro l'immagine di `prev/` se sul server non c'è più.
+- Dopo un aggiornamento riuscito `update-site.sh` cancella le immagini vecchie del sito: restano solo quelle di `image.env` e di `prev/image.env`, le immagini degli altri siti e dei servizi comuni non si toccano (P21). Le immagini senza tag di un servizio comune si tolgono a mano dopo averlo aggiornato. Cosa ha cancellato e lo spazio liberato sono nell'output e in `releases.log`. Il ritorno indietro scarica dal registro l'immagine di `prev/` se sul server non c'è più.
 - I percorsi e i nomi dei container si cambiano con le variabili in cima a `update-site.sh` (`SITES_DIR`, `NGINX_CONTAINER`, `POSTGRES_CONTAINER`, `NETWORK`...).
 
 ## Primo avvio di un sito
