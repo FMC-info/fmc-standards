@@ -4108,3 +4108,114 @@ test('code-docs: a many-to-many field is described by its link table, never a mi
   assert.match(page, /Molti-a-molti, tabella di collegamento <code>shop_product_tags<\/code> \(creata da Django\)/);
   assert.match(page, /Molti-a-molti, tabella di collegamento <code>shop_placement<\/code>: Which product is on which shelf/);
 });
+
+// --- 0.24.0: comments-only-check.mjs (G08, X53) --------------------------------------------------
+
+/** Commits the given files on top of the project and returns the new commit. */
+function commitFiles(root, files, message) {
+  for (const [name, text] of Object.entries(files)) {
+    if (text === null) rmSync(path.join(root, name), { force: true });
+    else write(root, name, text);
+  }
+  gitIn(root, 'add', '-A');
+  gitIn(root, '-c', 'user.email=test@example.com', '-c', 'user.name=test', 'commit', '-q', '-m', message);
+  return gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+}
+const commentsCheck = (root, a, b, extra = []) => {
+  const res = runScript('comments-only-check.mjs', [a, b, '--json', ...extra], root);
+  return { status: res.status, report: res.stdout ? JSON.parse(res.stdout) : null, stderr: res.stderr };
+};
+
+test('comments-only-check: Python compared on the AST without docstrings (G08, X53)', () => {
+  const py = [
+    '"""Orders of the shop: a long docstring',
+    'on more lines."""',
+    'import math',
+    '',
+    '',
+    'def total(rows):',
+    '    """Sum of the rows."""',
+    '    # loop over the rows',
+    '    result = 0',
+    '    for row in rows:',
+    '        result += row  # add',
+    '    return math.floor(result)',
+    '',
+  ].join('\n');
+  const root = makeProject({ 'django/apps/shop/orders.py': py, 'django/apps/shop/old.py': 'x = 1\n', 'docs/codice/01.md': '# A\n' });
+  const first = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  // Only comments and docstrings: same AST, documentation ignored.
+  const comments = commitFiles(root, {
+    'django/apps/shop/orders.py': 'import math\n\n\ndef total(rows):\n    # G08: one line\n    result = 0\n    for row in rows:\n        result += row\n    return math.floor(result)\n',
+    'docs/codice/01.md': '# A\n\nMore text.\n',
+  }, 'comments');
+  const same = commentsCheck(root, first, comments);
+  assert.equal(same.status, 0, JSON.stringify(same.report));
+  assert.deepEqual(same.report.differences, []);
+  assert.equal(same.report.python, 1);
+  assert.deepEqual(same.report.ignored, ['docs/codice/01.md']);
+  // An indentation lost: the return moves into the loop. The AST tells it, a diff without spaces does not.
+  const indent = commitFiles(root, { 'django/apps/shop/orders.py': 'import math\n\n\ndef total(rows):\n    result = 0\n    for row in rows:\n        result += row\n        return math.floor(result)\n' }, 'indent');
+  const moved = commentsCheck(root, comments, indent);
+  assert.equal(moved.status, 1);
+  assert.deepEqual(moved.report.differences, [{ file: 'django/apps/shop/orders.py', reason: 'the code changed, not only comments (AST without docstrings differs)' }]);
+  // A file that no longer parses, an added and a removed file, a changed file that is not Python.
+  const broken = commitFiles(root, {
+    'django/apps/shop/orders.py': 'import math\n\n\ndef total(rows):\nresult = 0\n',
+    'django/apps/shop/new.py': 'y = 2\n',
+    'django/apps/shop/old.py': null,
+    'deploy/schedule.yml': 'tasks: []\n',
+  }, 'broken');
+  const many = commentsCheck(root, indent, broken);
+  assert.equal(many.status, 1);
+  const reasons = Object.fromEntries(many.report.differences.map((d) => [d.file, d.reason]));
+  assert.match(reasons['django/apps/shop/orders.py'], /^not parseable: SyntaxError: .* \(line 5\)$/);
+  assert.equal(reasons['django/apps/shop/new.py'], 'added');
+  assert.equal(reasons['django/apps/shop/old.py'], 'removed');
+  assert.match(reasons['deploy/schedule.yml'], /neither Python nor frontend/);
+  // Wrong commits: usage error.
+  assert.equal(commentsCheck(root, 'nope', broken).status, 2);
+  assert.equal(runScript('comments-only-check.mjs', [first], root).status, 2);
+});
+
+test('comments-only-check: frontend compared on the production build at both commits, ignoring hashes and source maps, in worktrees (G08, X53)', () => {
+  // A fake Angular build: comments stripped, file names with a new hash at every build, a source map.
+  const buildMjs = [
+    "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+    "import path from 'node:path';",
+    "const out = process.argv.find((a) => a.startsWith('--output-path=')).split('=')[1];",
+    "if (!process.argv.includes('--configuration') || !process.argv.includes('production')) process.exit(3);",
+    "const code = readFileSync('src/app.ts', 'utf8').replace(/\\/\\*[\\s\\S]*?\\*\\//g, '').replace(/\\/\\/.*$/gm, '').split('\\n').map((l) => l.trim()).filter(Boolean).join(';');",
+    "const hash = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, 'X');",
+    "mkdirSync(path.join(out, 'browser'), { recursive: true });",
+    "writeFileSync(path.join(out, 'browser', `main-${hash}.js`), `${code}\\n//# sourceMappingURL=main-${hash}.js.map\\n`);",
+    "writeFileSync(path.join(out, 'browser', `main-${hash}.js.map`), String(Math.random()));",
+    "writeFileSync(path.join(out, 'browser', 'index.html'), `<script src=\"main-${hash}.js\"></script>\\n`);",
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'angular/package.json': JSON.stringify({ name: 'demo', private: true, scripts: { build: 'node build.mjs' } }),
+    'angular/build.mjs': buildMjs,
+    'angular/src/app.ts': 'export const a = 1;\nexport const b = 2;\n',
+  });
+  const first = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  const comments = commitFiles(root, { 'angular/src/app.ts': '// G08: one line\nexport const a = 1; /* note */\nexport const b = 2;\n' }, 'comments');
+  const same = commentsCheck(root, first, comments);
+  assert.equal(same.status, 0, JSON.stringify(same) );
+  assert.equal(same.report.frontend, true);
+  assert.deepEqual(same.report.differences, []);
+  // Two lines joined by the removal of a comment: the compiled code changes.
+  const joined = commitFiles(root, { 'angular/src/app.ts': 'export const a = 1 + 2;\n' }, 'joined');
+  const diff = commentsCheck(root, comments, joined);
+  assert.equal(diff.status, 1);
+  assert.deepEqual(diff.report.differences, [{ file: 'build: browser/main-HASH.js', reason: 'compiled file differs' }]);
+  // The working folder of the project is never touched: no worktree left, nothing to commit.
+  assert.equal(gitIn(root, 'worktree', 'list').stdout.trim().split('\n').length, 1);
+  assert.equal(gitIn(root, 'status', '--porcelain').stdout, '');
+  assert.equal(existsSync(path.join(root, 'angular', 'dist')), false);
+  // A build that fails at one commit: exit 2.
+  const failing = commitFiles(root, { 'angular/build.mjs': 'process.exit(1);\n' }, 'failing');
+  const res = commentsCheck(root, joined, failing);
+  assert.equal(res.status, 2);
+  assert.match(res.report.error, /the production build failed at/);
+});
