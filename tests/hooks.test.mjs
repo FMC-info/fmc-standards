@@ -2184,16 +2184,35 @@ function fakeServer({ nginxFails = false, healthCode = '200' } = {}) {
   write(sites, 'shared-nginx/conf.d/demo.conf', 'old conf\n');
   const bin = path.join(home, 'bin');
   const log = path.join(home, 'docker.log');
+  // Local images: one "repo:tag" per line; untagged ones as "<id> <repo>@<digest>".
+  const images = path.join(home, 'images.txt');
+  const dangling = path.join(home, 'dangling.txt');
+  writeFileSync(images, '');
+  writeFileSync(dangling, '');
   write(bin, 'docker', [
     '#!/bin/bash',
     `echo "$*" >> "${log}"`,
+    `IMAGES="${images}"; DANGLING="${dangling}"`,
+    'last="${@: -1}"',
     'case "$1 $2" in',
     `  "exec shared-nginx") [ "$3" = nginx ] && [ "$4" = -t ] && exit ${nginxFails ? 1 : 0}; exit 0 ;;`,
     '  "exec shared-postgres") echo DUMP; exit 0 ;;',
-    '  "image inspect") echo abcdef1234567890; exit 0 ;;',
+    '  "image inspect")',
+    '    case "$*" in *RepoDigests*) awk -v id="$last" \'$1 == id { $1 = ""; sub(/^ /, ""); print }\' "$DANGLING"; exit 0 ;; esac',
+    '    grep -qxF "$last" "$IMAGES" || exit 1',
+    '    echo abcdef1234567890; exit 0 ;;',
+    '  "image ls")',
+    '    case "$*" in *dangling=true*) cut -d" " -f1 "$DANGLING"; exit 0 ;; esac',
+    '    grep "^$last:" "$IMAGES"; exit 0 ;;',
+    '  "image rm")',
+    '    [ -n "$FAIL_RM" ] && [ "$3" = "$FAIL_RM" ] && exit 1',
+    '    grep -vxF "$3" "$IMAGES" > "$IMAGES.tmp"; mv "$IMAGES.tmp" "$IMAGES"',
+    '    awk -v id="$3" \'$1 != id\' "$DANGLING" > "$DANGLING.tmp"; mv "$DANGLING.tmp" "$DANGLING"',
+    '    exit 0 ;;',
     'esac',
     'case "$1" in',
-    '  pull) [ -n "$FAIL_PULL" ] && exit 1; exit 0 ;;',
+    '  pull) [ -n "$FAIL_PULL" ] && exit 1; grep -qxF "$last" "$IMAGES" || echo "$last" >> "$IMAGES"; exit 0 ;;',
+    `  info) echo "${home}"; exit 0 ;;`,
     '  inspect) echo true ;;',
     '  run) for a in "$@"; do case "$a" in *:/output) echo new > "${a%:/output}/index.html" ;; esac; done ;;',
     'esac',
@@ -2206,7 +2225,8 @@ function fakeServer({ nginxFails = false, healthCode = '200' } = {}) {
   const run = (args, extraEnv = {}) =>
     spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, SITES_DIR: sites, HEALTH_TIMEOUT: '3', ...extraEnv } });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8') : '');
-  return { home, sites, site, run, calls };
+  const localImages = () => readFileSync(images, 'utf8').split('\n').filter(Boolean).sort();
+  return { home, sites, site, run, calls, images, dangling, localImages };
 }
 
 test('update-site.sh refuses latest and tags without the hash, and touches nothing when an image is missing (P05)', { skip: isWindows && 'server script: bash on Linux' }, () => {
@@ -2255,6 +2275,8 @@ test('update-site.sh --only frontend swaps only the frontend files, --only backe
   const server = fakeServer();
   // An image.env written before P18: IMAGE_TAG holds for both images.
   write(server.site, 'image.env', 'SITE=demo\nREGISTRY=ghcr.io/fmc-info\nIMAGE_TAG=2026-12-12-1801-01f270f\n');
+  // The images that run are on the server.
+  writeFileSync(server.images, 'ghcr.io/fmc-info/demo-backend:2026-12-12-1801-01f270f\nghcr.io/fmc-info/demo-frontend:2026-12-12-1801-01f270f\n');
   const tags = () => readFileSync(path.join(server.site, 'image.env'), 'utf8');
   const res = server.run(['demo', '2026-12-17-0900-aaaaaaa', '--only', 'frontend']);
   assert.equal(res.status, 0, res.stdout + res.stderr);
@@ -2284,6 +2306,92 @@ test('update-site.sh --only frontend swaps only the frontend files, --only backe
   assert.equal(server.run(['demo', '--rollback']).status, 0);
   assert.equal(readFileSync(path.join(server.site, 'www', 'frontend', 'index.html'), 'utf8'), 'old\n');
   assert.match(tags(), /IMAGE_TAG=2026-12-12-1801-01f270f/);
+});
+
+test('update-site.sh removes the old images of the site after a successful update, never others (P21)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const server = fakeServer();
+  const [old, a, b] = ['2026-11-01-0900-0000001', '2026-12-01-0900-aaaaaaa', '2026-12-02-0900-bbbbbbb'];
+  const reg = 'ghcr.io/fmc-info';
+  write(server.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  writeFileSync(server.images, [`${reg}/demo-backend:${old}`, `${reg}/demo-frontend:${old}`, `${reg}/demo-backend:${a}`, `${reg}/demo-frontend:${a}`, `${reg}/other-backend:${old}`, 'ghcr.io/komoot/photon:0.7', `${reg}/demo-backendx:${old}`, ''].join('\n'));
+  // Untagged: one of this site, one of another site, one shared by this site and another (stays).
+  writeFileSync(server.dangling, `sha256:d1 ${reg}/demo-backend@sha256:aa\nsha256:d2 ${reg}/other-frontend@sha256:bb\nsha256:d3 ${reg}/demo-frontend@sha256:cc ${reg}/other-frontend@sha256:cc\n`);
+  const res = server.run(['demo', b]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  // Kept: what runs (b) and the rollback (a); other sites, shared services and a look-alike name untouched.
+  assert.deepEqual(server.localImages(), [`${reg}/demo-backend:${a}`, `${reg}/demo-backend:${b}`, `${reg}/demo-backendx:${old}`, `${reg}/demo-frontend:${a}`, `${reg}/demo-frontend:${b}`, `${reg}/other-backend:${old}`, 'ghcr.io/komoot/photon:0.7']);
+  assert.equal(readFileSync(server.dangling, 'utf8'), `sha256:d2 ${reg}/other-frontend@sha256:bb\nsha256:d3 ${reg}/demo-frontend@sha256:cc ${reg}/other-frontend@sha256:cc\n`);
+  assert.match(res.stdout, new RegExp(`cleanup: removed 3 image\\(s\\) of demo \\(${reg}/demo-backend:${old} ${reg}/demo-frontend:${old} sha256:d1 \\(untagged\\)\\), freed (\\d+ MB|unknown)`));
+  assert.match(readFileSync(path.join(server.site, 'releases.log'), 'utf8'), /update to 2026-12-02-0900-bbbbbbb ok.*\n.*cleanup: removed 3 image/);
+  // The line for Claude stays the last one.
+  assert.match(res.stdout.trim().split('\n').at(-1), /update done\. Tell Claude: In produzione: 2026-12-02-0900-bbbbbbb/);
+  assert.doesNotMatch(server.calls(), /image prune/);
+});
+
+test('update-site.sh: a removal that fails is a warning, and nothing is removed after a failed update or in a rollback (P21)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const reg = 'ghcr.io/fmc-info';
+  const [old, a, b] = ['2026-11-01-0900-0000001', '2026-12-01-0900-aaaaaaa', '2026-12-02-0900-bbbbbbb'];
+  const seed = (server) => {
+    write(server.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+    writeFileSync(server.images, `${reg}/demo-backend:${old}\n${reg}/demo-frontend:${old}\n${reg}/demo-backend:${a}\n`);
+  };
+  const server = fakeServer();
+  seed(server);
+  const res = server.run(['demo', b], { FAIL_RM: `${reg}/demo-backend:${old}` });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, new RegExp(`warning: could not remove ${reg}/demo-backend:${old}`));
+  assert.match(res.stdout, new RegExp(`cleanup: removed 1 image\\(s\\) of demo .*; not removed: ${reg}/demo-backend:${old}`));
+
+  // A failed update (no health answer): the old images stay for the rollback.
+  const failing = fakeServer({ healthCode: '500' });
+  seed(failing);
+  assert.equal(failing.run(['demo', b]).status, 1);
+  assert.doesNotMatch(failing.calls(), /image rm/);
+  assert.ok(failing.localImages().includes(`${reg}/demo-backend:${old}`));
+  // The rollback removes nothing either.
+  write(path.join(failing.home, 'bin'), 'curl', '#!/bin/bash\necho 200\n');
+  assert.equal(failing.run(['demo', '--rollback']).status, 0);
+  assert.doesNotMatch(failing.calls(), /image rm/);
+});
+
+test('update-site.sh --only keeps the tag of the other image; the rollback pulls a previous image that is gone (P21, P11)', { skip: isWindows && 'server script: bash on Linux' }, () => {
+  const reg = 'ghcr.io/fmc-info';
+  const [a, b, c] = ['2026-12-01-0900-aaaaaaa', '2026-12-02-0900-bbbbbbb', '2026-12-03-0900-ccccccc'];
+  const server = fakeServer();
+  write(server.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  writeFileSync(server.images, `${reg}/demo-backend:${a}\n${reg}/demo-frontend:${a}\n`);
+  // --only backend: the frontend of a stays (it runs), the backend of a stays (rollback).
+  assert.equal(server.run(['demo', b, '--only', 'backend']).status, 0);
+  assert.deepEqual(server.localImages(), [`${reg}/demo-backend:${a}`, `${reg}/demo-backend:${b}`, `${reg}/demo-frontend:${a}`]);
+  // --only frontend: backend b runs, frontend c runs, prev is b + a: backend a goes.
+  assert.equal(server.run(['demo', c, '--only', 'frontend']).status, 0);
+  assert.deepEqual(server.localImages(), [`${reg}/demo-backend:${b}`, `${reg}/demo-frontend:${a}`, `${reg}/demo-frontend:${c}`]);
+
+  // Rollback with the previous image present: no pull.
+  const before = server.calls().length;
+  assert.equal(server.run(['demo', '--rollback']).status, 0);
+  assert.doesNotMatch(server.calls().slice(before), /^pull/m);
+
+  // Rollback with the previous backend image removed by hand: pulled first.
+  const other = fakeServer();
+  write(other.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  assert.equal(other.run(['demo', b]).status, 0);
+  writeFileSync(other.images, `${reg}/demo-backend:${b}\n${reg}/demo-frontend:${b}\n`);
+  const back = other.run(['demo', '--rollback']);
+  assert.equal(back.status, 0, back.stdout + back.stderr);
+  assert.match(back.stdout, new RegExp(`${reg}/demo-backend:${a} is no longer on the server: pulling it from the registry`));
+  assert.ok(other.localImages().includes(`${reg}/demo-backend:${a}`));
+
+  // Not in the registry either: a clear message and nothing touched.
+  const gone = fakeServer();
+  write(gone.site, 'image.env', `SITE=demo\nREGISTRY=${reg}\nIMAGE_TAG=${a}\nFRONTEND_TAG=${a}\n`);
+  assert.equal(gone.run(['demo', b]).status, 0);
+  writeFileSync(gone.images, '');
+  const failed = gone.run(['demo', '--rollback'], { FAIL_PULL: '1' });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, new RegExp(`cannot pull ${reg}/demo-backend:${a} for the rollback: the registry does not have it`));
+  assert.match(readFileSync(path.join(gone.site, 'image.env'), 'utf8'), new RegExp(`IMAGE_TAG=${b}`));
+  assert.equal(readFileSync(path.join(gone.site, 'www', 'frontend', 'index.html'), 'utf8'), 'new\n');
 });
 
 test('update-site.sh --only refuses a wrong value, a site with nothing running and the other modes (P18)', { skip: isWindows && 'server script: bash on Linux' }, () => {
@@ -2991,7 +3099,7 @@ test('status shows rules version, std/ branches, verification, CI and holds (C23
   const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
   gitIn(root, 'checkout', '-q', '-b', 'std/1-sicurezza');
   const head = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
-  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: chiuso, verifica SOLO AVVISI\n- Macro-parte 2 su \`std/2-backend\`, aperta dopo la verifica SOLO AVVISI di std/1\n`);
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In attesa\nFermi decisi dall'utente.\n- 2026-12-16 non unire su main: prova a mano\n\n## In corso\n- Ultima verifica: ${base} ${head} 2026-12-16 SOLO AVVISI\n- std/1-sicurezza: ${head}, chiuso, verifica SOLO AVVISI\n- Macro-parte 2 su \`std/2-backend\`, aperta dopo la verifica SOLO AVVISI di std/1\n`);
   gitIn(root, 'commit', '-q', '-am', 'close 1');
   gitIn(root, 'checkout', '-q', '-b', 'std/2-backend');
   const fakeDir = mkdtempSync(path.join(tmpdir(), 'fmc-gh-'));
@@ -3004,12 +3112,70 @@ test('status shows rules version, std/ branches, verification, CI and holds (C23
   assert.equal(report.rules.project, '0.0.0');
   assert.equal(report.rules.upToDate, false);
   assert.equal(report.standardization.state, 'in corso');
-  assert.deepEqual(report.standardization.branches.map((b) => [b.name, b.closed, b.current]), [['std/1-sicurezza', true, false], ['std/2-backend', false, true]]);
+  // std/1 has the commit that wrote HANDOFF.md after the verified one; std/2 has no row.
+  assert.deepEqual(report.standardization.branches.map((b) => [b.name, b.state, b.closed, b.current]), [['std/1-sicurezza', 'reopened', false, false], ['std/2-backend', 'unknown', false, true]]);
   assert.equal(report.verification.result, 'SOLO AVVISI');
   assert.equal(report.ci.branch, 'std/2-backend');
   assert.match(report.ci.status, /^success \(CI, abcdef1/);
   assert.deepEqual(report.holds, ['2026-12-16 non unire su main: prova a mano']);
-  assert.match(runScript('status.mjs', ['--no-ci'], root).stdout, /closed  std\/1-sicurezza/);
+  const text = runScript('status.mjs', ['--no-ci'], root).stdout;
+  assert.match(text, /reopened std\/1-sicurezza \w+ [\d-]+ \(1 commit after the verification\)/);
+  assert.match(text, /unknown  std\/2-backend \w+ [\d-]+ \(no row in HANDOFF\.md\) <- current/);
+});
+
+/** Project with one std/ branch per case and the HANDOFF.md rows of `rows(commits)` on main. */
+function statusCases(rows) {
+  const root = makeProject({ 'docs/standardizzazione.md': 'Stato: in corso\n' });
+  const main = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  const commits = {};
+  for (const name of ['std/1-closed', 'std/2-reopened', 'std/3-norow', 'std/4-nocommit', 'std/5-open', 'std/6-notclosed', 'std/7-elsewhere', 'std/8-riaperto']) {
+    gitIn(root, 'checkout', '-q', '-b', name, main);
+    write(root, `${name.replace('/', '-')}.txt`, 'work\n');
+    gitIn(root, 'add', '-A');
+    gitIn(root, 'commit', '-q', '-m', `work on ${name}`);
+    commits[name] = gitIn(root, 'rev-parse', '--short', 'HEAD').stdout.trim();
+  }
+  // std/2 and std/8 go on after the verified commit.
+  for (const name of ['std/2-reopened', 'std/8-riaperto']) {
+    gitIn(root, 'checkout', '-q', name);
+    for (const n of [1, 2]) {
+      write(root, `more-${n}.txt`, `${n}\n`);
+      gitIn(root, 'add', '-A');
+      gitIn(root, 'commit', '-q', '-m', `more ${n}`);
+    }
+  }
+  gitIn(root, 'checkout', '-q', main);
+  write(root, 'HANDOFF.md', `# Stato del lavoro\n\n## In corso\n${rows(commits)}\n`);
+  return root;
+}
+
+test('status: a std/ branch is closed only when the verified commit of its HANDOFF.md row is its last commit (C23, B-24 of bartolomeo)', () => {
+  const root = statusCases((c) => [
+    `- \`std/1-closed\`: \`${c['std/1-closed']}\`, SOLO AVVISI, CI verde.`,
+    `- \`std/2-reopened\`: \`${c['std/2-reopened']}\`, PULITO.`,
+    // std/3: no row; a sentence that only names the branch does not count.
+    '- La macro-parte su `std/3-norow` è chiusa.',
+    '- `std/4-nocommit`: chiuso.',
+    `- \`std/5-open\`: \`${c['std/5-open']}\`, DA CORREGGERE.`,
+    `- \`std/6-notclosed\`: \`${c['std/6-notclosed']}\`, non chiuso.`,
+    `- \`std/7-elsewhere\`: \`${c['std/1-closed']}\`, SOLO AVVISI.`,
+    `- \`std/8-riaperto\`: **riaperto** dopo \`${c['std/8-riaperto']}\`.`,
+  ].join('\n'));
+  const report = JSON.parse(runScript('status.mjs', ['--no-ci', '--json'], root).stdout);
+  const states = Object.fromEntries(report.standardization.branches.map((b) => [b.name, [b.state, b.closed, b.detail ?? '']]));
+  assert.deepEqual(states, {
+    'std/1-closed': ['closed', true, ''],
+    'std/2-reopened': ['reopened', false, '2 commits after the verification'],
+    'std/3-norow': ['unknown', false, 'no row in HANDOFF.md'],
+    'std/4-nocommit': ['unknown', false, 'no verified commit in the row of HANDOFF.md'],
+    'std/5-open': ['open', false, ''],
+    'std/6-notclosed': ['open', false, ''],
+    'std/7-elsewhere': ['unknown', false, `verified commit ${report.standardization.branches[0].commit} is not on the branch`],
+    'std/8-riaperto': ['reopened', false, '2 commits after the verification'],
+  });
+  // The current branch is shown with its state, never instead of it.
+  gitIn(root, 'checkout', '-q', 'std/1-closed');
+  assert.match(runScript('status.mjs', ['--no-ci'], root).stdout, /closed   std\/1-closed \w+ [\d-]+ <- current/);
 });
 
 // --- 0.21.4: agents log, fmc:migrator (X43, T18) ---------------------------------------------
@@ -3135,12 +3301,63 @@ test('migration-roundtrip migrates forward, back and forward again on a real Pos
   if (prefixes[0] && prefixes[0] !== prefixes[1]) symlinkSync(prefixes[0], path.join(root, 'django', '.venv'));
   const ok = runScript('migration-roundtrip.mjs', ['crm', '0002', '--json'], root);
   assert.equal(ok.status, 0, ok.stdout);
-  assert.deepEqual(JSON.parse(ok.stdout).steps.map((s) => s.ok), [true, true, true]);
+  assert.deepEqual(JSON.parse(ok.stdout).steps.map((s) => [s.name, s.ok]), [['forward to the latest state', true], ['backward: crm to 0001_initial', true], ['check: crm 0002_year is unapplied', true], ['forward again: crm to 0002_year', true]]);
 
   write(root, 'django/apps/crm/migrations/0002_year.py', migration(false));
   const irreversible = runScript('migration-roundtrip.mjs', ['crm', '0002'], root);
   assert.equal(irreversible.status, 1);
   assert.match(irreversible.stdout, /FAIL backward: crm to 0001_initial[\s\S]*IrreversibleError/);
+});
+
+test('migration-roundtrip goes back to the dependency in the graph, not to a replaced migration (T18, B-25 of bartolomeo)', { skip: roundtripPython ? false : 'needs Linux, Docker and a Python with Django and psycopg' }, () => {
+  const testSettings = [
+    'import os',
+    'SECRET_KEY = "test-not-a-secret"',
+    'INSTALLED_APPS = ["django.contrib.contenttypes", "apps.account"]',
+    'DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"',
+    'DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": os.environ["DB_NAME"], "USER": os.environ["DB_USER"], "PASSWORD": os.environ["DB_PASSWORD"], "HOST": os.environ["DB_HOST"], "PORT": os.environ["DB_PORT"]}}',
+    '',
+  ].join('\n');
+  const migration = (dependencies, operations, extra = '') => `from django.db import migrations, models\n\n\nclass Migration(migrations.Migration):\n${extra}    dependencies = ${dependencies}\n    operations = [${operations}]\n`;
+  const create = 'migrations.CreateModel(name="Person", fields=[("id", models.BigAutoField(primary_key=True)), ("email", models.CharField(max_length=100))])';
+  const nick = 'migrations.AddField("person", "nick", models.CharField(max_length=20, null=True))';
+  const login = 'migrations.AddField("person", "username", models.CharField(max_length=20, null=True))';
+  // 0001_initial, 0002_nick and 0003_email_login are squashed into 0001_squashed_0003_email_login;
+  // by file name the migration before 0004_username_login would be the replaced 0003_email_login.
+  const root = makeProject({
+    'django/manage.py': 'import os, sys\nos.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")\nfrom django.core.management import execute_from_command_line\nexecute_from_command_line(sys.argv)\n',
+    'django/config/__init__.py': '',
+    'django/config/settings/__init__.py': '',
+    'django/config/settings/test.py': testSettings,
+    'django/apps/__init__.py': '',
+    'django/apps/account/__init__.py': '',
+    'django/apps/account/apps.py': 'from django.apps import AppConfig\n\n\nclass AccountConfig(AppConfig):\n    name = "apps.account"\n    label = "account"\n',
+    'django/apps/account/models.py': 'from django.db import models\n\n\nclass Person(models.Model):\n    email = models.CharField(max_length=100)\n    nick = models.CharField(max_length=20, null=True)\n    username = models.CharField(max_length=20, null=True)\n',
+    'django/apps/account/migrations/__init__.py': '',
+    'django/apps/account/migrations/0001_initial.py': migration('[]', create, '    initial = True\n'),
+    'django/apps/account/migrations/0002_nick.py': migration('[("account", "0001_initial")]', nick),
+    'django/apps/account/migrations/0003_email_login.py': migration('[("account", "0002_nick")]', 'migrations.AlterField("person", "email", models.CharField(max_length=100, unique=True))'),
+    'django/apps/account/migrations/0001_squashed_0003_email_login.py': migration('[]', `${create}, ${nick}, migrations.AlterField("person", "email", models.CharField(max_length=100, unique=True))`, '    initial = True\n    replaces = [("account", "0001_initial"), ("account", "0002_nick"), ("account", "0003_email_login")]\n'),
+    'django/apps/account/migrations/0004_username_login.py': migration('[("account", "0001_squashed_0003_email_login")]', login),
+  });
+  const prefixes = spawnSync(roundtripPython, ['-c', 'import sys; print(sys.prefix); print(sys.base_prefix)'], { encoding: 'utf8' }).stdout.split(/\r?\n/);
+  if (prefixes[0] && prefixes[0] !== prefixes[1]) symlinkSync(prefixes[0], path.join(root, 'django', '.venv'));
+
+  const ok = runScript('migration-roundtrip.mjs', ['account', '0004', '--json'], root);
+  assert.equal(ok.status, 0, ok.stdout);
+  const report = JSON.parse(ok.stdout);
+  assert.equal(report.previous, '0001_squashed_0003_email_login');
+  assert.deepEqual(report.steps.map((s) => [s.name, s.ok]), [
+    ['forward to the latest state', true],
+    ['backward: account to 0001_squashed_0003_email_login', true],
+    ['check: account 0004_username_login is unapplied', true],
+    ['forward again: account to 0004_username_login', true],
+  ]);
+
+  // A replaced migration is not a migration to test: the script names the squashed one.
+  const replaced = runScript('migration-roundtrip.mjs', ['account', '0003_email_login'], root);
+  assert.equal(replaced.status, 2);
+  assert.match(replaced.stdout, /0003_email_login is replaced by 0001_squashed_0003_email_login \(replaces\): test that one/);
 });
 
 // --- 0.21.5: permissions (X44, Q50) -------------------------------------------------------------
@@ -3617,4 +3834,388 @@ test('valkey users.acl on a real Valkey: a site sees only its own prefix, also i
   const other = spawnSync(python, ['-c', layer, url, 'beta:'], { encoding: 'utf8' });
   assert.notEqual(other.status, 0);
   assert.match(other.stderr, /NoPermissionError|NOPERM|No permissions/);
+});
+
+// --- 0.24.0: deploy/schedule.yml (P20, X51) ---------------------------------------------------
+
+/** A project with two management commands and the given schedule.yml (null: no file). */
+function scheduleProject(schedule, extra = {}) {
+  return makeProject({
+    'django/manage.py': '',
+    'django/apps/system/management/__init__.py': '',
+    'django/apps/system/management/commands/__init__.py': '',
+    'django/apps/system/management/commands/cleanup_logs.py': 'from django.core.management.base import BaseCommand\n',
+    'django/apps/system/management/commands/cleanup_retained_files.py': 'from django.core.management.base import BaseCommand\n',
+    'django/apps/system/management/commands/_helpers.py': '',
+    'PROGETTO.md': '# demo\n\n## Fatti\n- Sito sul server: `demo`\n',
+    ...(schedule === null ? {} : { 'deploy/schedule.yml': schedule }),
+    ...extra,
+  });
+}
+const scheduleFindings = (root, args = ['--all']) => checkRules(root, args).report.findings.filter((f) => f.rule === 'P20').map((f) => `${f.level} ${f.line} ${f.message}`);
+
+test('check-rules P20: a valid deploy/schedule.yml, the defaults and the model of the plugin pass (X51)', () => {
+  const valid = [
+    '# Backups and maintenance',
+    'backup:',
+    '  database: demo_db              # PostgreSQL',
+    '  paths: [www/media]',
+    '  retention: {daily: 7, weekly: 4, monthly: 12}',
+    '',
+    'tasks:',
+    '  - name: clean-logs',
+    '    command: cleanup_logs --days 30 --before=2026-01-01 --to admin@example.com --tag a,b:c/d+e_f.g',
+    '    cron: "30 3 * * *"',
+    '    timeout: 30m',
+    '  - name: retained-files',
+    "    command: 'cleanup_retained_files'",
+    '    cron: 0 4 * * 1-5',
+    '    timeout: 6h',
+    '- ignored',
+  ];
+  assert.match(scheduleFindings(scheduleProject(valid.join('\n'))).join('\n'), /error 16 Not valid: unexpected content/);
+  assert.deepEqual(scheduleFindings(scheduleProject(valid.slice(0, -1).join('\n') + '\n')), []);
+  // Every section is optional: an empty file, backup without keys, no tasks, "none" as database.
+  for (const text of ['', '# only defaults\n', 'backup:\n', 'tasks: []\n', 'backup:\n  database: none\n', 'tasks:\n- name: clean-logs\n  command: cleanup_logs\n  cron: "0 4 * * *"\n']) {
+    assert.deepEqual(scheduleFindings(scheduleProject(text)), [], JSON.stringify(text));
+  }
+  // The model: all its sections are comments, so it is valid as it is.
+  const model = readFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'deploy', 'schedule.yml'), 'utf8');
+  assert.deepEqual(scheduleFindings(scheduleProject(model)), []);
+  // Uncommented (one "# " less), its examples are valid too.
+  const uncommented = model.split('\n').map((l) => l.replace(/^# ?(?=\s*(backup|tasks|database|paths|retention|- name|command|cron|timeout)\b)/, '')).join('\n');
+  assert.notEqual(uncommented, model);
+  assert.deepEqual(scheduleFindings(scheduleProject(uncommented)), []);
+});
+
+test('check-rules P20: missing file, not valid YAML, unknown keys (X51)', () => {
+  assert.deepEqual(scheduleFindings(scheduleProject(null)), ['warning 1 Missing: every site declares its backups and periodic maintenance in deploy/schedule.yml (model in templates/deploy/ of the plugin).']);
+  // Without Django (e.g. a static site) the file is not asked for.
+  assert.deepEqual(scheduleFindings(makeProject({ 'index.html': '<p>x</p>\n' })), []);
+  for (const [text, message] of [
+    ['backup:\n\tdatabase: x\n', /error 2 Not valid: tab in the indentation/],
+    ['backup:\n  database: x\n  paths: [www/media\n', /error 3 Not valid: flow collection not closed on the same line/],
+    ['backup:\n  database: x\n  database: y\n', /error 3 Not valid: key "database" repeated/],
+    ['backup:\n  database: &a x\n', /error 2 Not valid: "&a x" uses YAML features outside the format of P20/],
+    ['backup:\n  database: "x\n', /error 2 Not valid: unterminated quoted string/],
+    ['  backup:\n', /error 1 Not valid: the file must start at column 1/],
+    ['backup:\n  database: x\n    paths: [www/media]\n', /error 3 Not valid: unexpected indentation/],
+    ['backup:\n  database: x\njobs: []\n', /error 3 Unknown key "jobs": only "backup" and "tasks"/],
+    ['backup:\n  database: x\n  keep: 3\n', /error 3 Unknown key "backup\.keep"/],
+    ['backup: [a]\n', /error 1 "backup" must be a mapping/],
+    ['- a\n', /error 1 The file must be a mapping/],
+    ['backup:\n  database: x\ntasks: {a: 1}\n', /error 3 tasks must be a list/],
+  ]) {
+    assert.match(scheduleFindings(scheduleProject(text)).join('\n'), message, text);
+  }
+});
+
+test('check-rules P20: backup database, paths and retention (X51)', () => {
+  const backup = (lines) => `backup:\n${lines}\n`;
+  assert.match(scheduleFindings(scheduleProject(backup('  database: my db'))).join('\n'), /error 2 backup\.database "my db" is not a database name/);
+  const paths = scheduleFindings(scheduleProject(backup('  paths: [www/media, /srv/data, ../other, django, .env, config/.env.prod, ""]')));
+  assert.deepEqual(paths.map((f) => f.replace(/^error 2 /, '')), [
+    'backup.paths "/srv/data" is absolute: paths are relative to the folder of the site on the server.',
+    'backup.paths "../other" goes outside the folder of the site (..).',
+    'backup.paths "django" is in the repository: back up only data produced by the site (usually www/media).',
+    'backup.paths ".env" is a .env: secrets are not data of the site.',
+    'backup.paths "config/.env.prod" is a .env: secrets are not data of the site.',
+    'backup.paths "" is empty or not a path.',
+  ]);
+  assert.match(scheduleFindings(scheduleProject(backup('  paths: www/media'))).join('\n'), /backup\.paths must be a list/);
+  const retention = scheduleFindings(scheduleProject(backup('  retention: {daily: 0, weekly: x, yearly: 2}'))).join('\n');
+  assert.match(retention, /retention\.daily must be a whole number above 0/);
+  assert.match(retention, /retention\.weekly must be a whole number above 0/);
+  assert.match(retention, /Unknown retention "yearly"/);
+});
+
+test('check-rules P20: tasks with names, commands, arguments, cron and timeout (X51)', () => {
+  const task = (lines) => `tasks:\n${lines}\n`;
+  const findings = scheduleFindings(scheduleProject(task([
+    '  - name: Clean_Logs', //                                              2
+    '    command: cleanup_logs | tail', //                                  3
+    '    cron: "30 3 * *"', //                                               4
+    '    timeout: 1d', //                                                    5
+    '  - name: purge', //                                                    6
+    '    command: python manage.py cleanup_logs', //                         7
+    '    cron: "15 2 * * *"', //                                             8
+    '  - name: purge', //                                                    9
+    '    command: cleanup_logs --to $ADMIN', //                             10
+    '    cron: "0 */1 * * *"', //                                           11
+    '  - name: missing', //                                                 12
+    '    command: rebuild_index --force', //                               13
+    '    cron: "0 5 * * *"', //                                             14
+    '    retries: 3', //                                                    15
+    '  - name: helper', //                                                  16
+    '    command: _helpers', //                                             17
+    '    cron: "0 5 * * *"', //                                             18
+    '    timeout: 30s', //                                                  19
+    '  - name: no-cron', //                                                 20
+    '    command: cleanup_logs;rm', //                                      21
+    '  - name: a-very-long-name-for-a-maintenance-task', //                 22
+    '    command: cleanup_logs --days=30 --mode=fast&', //                  23
+    '    cron: "0 4 * * *"', //                                             24
+    '    timeout: 7h', //                                                   25
+  ].join('\n'))));
+  const text = findings.join('\n');
+  assert.match(text, /error 2 Task name "Clean_Logs" is not kebab-case/);
+  assert.match(text, /error 3 Argument "\|" not allowed/);
+  assert.match(text, /error 4 cron "30 3 \* \*" must have 5 fields/);
+  assert.match(text, /error 5 timeout "1d" is not valid: a number with s, m or h, from 1m to 6h/);
+  assert.match(text, /error 7 "python manage\.py cleanup_logs": write only the management command/);
+  // 02:15, and every hour (which includes 01:00 and 02:00): inside the backup window 01:00-02:59.
+  assert.match(text, /warning 8 cron "15 2 \* \* \*" runs inside the backup window 01:00-02:59/);
+  assert.match(text, /warning 11 cron "0 \*\/1 \* \* \*" runs inside the backup window/);
+  assert.match(text, /error 9 Task name "purge" repeated/);
+  assert.match(text, /error 10 Argument "\$ADMIN" not allowed/);
+  assert.match(text, /error 13 "rebuild_index" is not a management command of the project/);
+  assert.match(text, /error 15 Unknown key "retries" in a task/);
+  // Files starting with _ are not commands; 30s is under the minimum of 1m.
+  assert.match(text, /error 17 "_helpers" is not a management command of the project/);
+  assert.match(text, /error 19 timeout "30s" is not valid/);
+  assert.match(text, /error 20 Task without "cron"/);
+  assert.match(text, /error 21 "cleanup_logs;rm" is not a management command of the project/);
+  // "task-demo-" + 39 characters = 49, over 40.
+  assert.match(text, /error 22 "task-demo-a-very-long-name-for-a-maintenance-task" is 49 characters: the name on the server is at most 40\./);
+  assert.match(text, /error 23 Argument "--mode=fast&" not allowed/);
+  assert.match(text, /error 25 timeout "7h" is not valid/);
+  assert.equal(findings.length, 18, text);
+  // 03:00 is outside the window (02:59 is the last minute), 00:59 too.
+  assert.deepEqual(scheduleFindings(scheduleProject(task('  - name: a\n    command: cleanup_logs\n    cron: "0 3 * * *"\n  - name: b\n    command: cleanup_logs\n    cron: "59 0 * * *"'))), []);
+  assert.match(scheduleFindings(scheduleProject(task('  - name: a\n    command: cleanup_logs\n    cron: "59 2 * * *"'))).join('\n'), /warning 4 cron "59 2 \* \* \*" runs inside the backup window/);
+});
+
+test('check-rules P20: the site name of PROGETTO.md, or of the folder, sets the length of the task names (X51)', () => {
+  const schedule = 'tasks:\n  - name: twenty-five-characters-ab\n    command: cleanup_logs\n    cron: "0 4 * * *"\n';
+  // task-demo-<25> = 35: fine. With a long site name: over 40.
+  assert.deepEqual(scheduleFindings(scheduleProject(schedule)), []);
+  assert.match(scheduleFindings(scheduleProject(schedule, { 'PROGETTO.md': '- Sito sul server: `pharmastaff-prod`\n' })).join('\n'), /"task-pharmastaff-prod-twenty-five-characters-ab" is 47 characters: the name on the server is at most 40\./);
+  // Without the line, the folder name (here the temporary folder) and the hint to write the line.
+  assert.match(scheduleFindings(scheduleProject(schedule.replace('twenty-five-characters-ab', 'twenty-five-characters-ab-cdef'), { 'PROGETTO.md': '# demo\n' })).join('\n'), /from the folder name: write "- Sito sul server: <site>" in PROGETTO\.md/);
+});
+
+test('check-rules P20: without --all only when schedule.yml or a management command changes (X51)', () => {
+  const root = scheduleProject('tasks:\n  - name: a\n    command: gone\n    cron: "0 4 * * *"\n');
+  assert.deepEqual(scheduleFindings(root, []), []);
+  write(root, 'django/apps/system/management/commands/cleanup_logs.py', '# changed\n');
+  assert.match(scheduleFindings(root, []).join('\n'), /"gone" is not a management command/);
+});
+
+// --- 0.24.0: D62 on SQLite and many-to-many fields in code-docs ----------------------------------
+
+/** A Django project with an app "shop" on SQLite: models.py and the migrations given. */
+function commentsProject(models, migrations) {
+  const files = {
+    'django/manage.py': 'import os, sys\nos.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")\nfrom django.core.management import execute_from_command_line\nexecute_from_command_line(sys.argv)\n',
+    'django/config/__init__.py': '',
+    'django/config/settings/__init__.py': '',
+    'django/config/settings/test.py': 'SECRET_KEY = "test-not-a-secret"\nINSTALLED_APPS = ["django.contrib.contenttypes", "apps.shop"]\nDEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"\nDATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "db.sqlite3"}}\nSILENCED_SYSTEM_CHECKS = ["fields.W163", "models.W046", "fields.W346"]\n',
+    'django/apps/__init__.py': '',
+    'django/apps/shop/__init__.py': '',
+    'django/apps/shop/apps.py': 'from django.apps import AppConfig\n\n\nclass ShopConfig(AppConfig):\n    name = "apps.shop"\n    label = "shop"\n',
+    'django/apps/shop/models.py': models,
+    'django/apps/shop/migrations/__init__.py': '',
+  };
+  for (const [name, text] of Object.entries(migrations)) files[`django/apps/shop/migrations/${name}.py`] = text;
+  return makeProject(files);
+}
+
+const POSTGRES_ONLY = [
+  'class PostgresOnly(migrations.SeparateDatabaseAndState):',
+  '    def database_forwards(self, app_label, schema_editor, from_state, to_state):',
+  '        if schema_editor.connection.vendor == "postgresql":',
+  '            super().database_forwards(app_label, schema_editor, from_state, to_state)',
+  '',
+  '    def database_backwards(self, app_label, schema_editor, from_state, to_state):',
+  '        if schema_editor.connection.vendor == "postgresql":',
+  '            super().database_backwards(app_label, schema_editor, from_state, to_state)',
+  '',
+].join('\n');
+
+test('D62: on SQLite a comments migration rebuilds the table and drops a column kept for the rollback, unless it updates only the state', { skip: djangoPython ? false : 'needs a Python with Django' }, () => {
+  // 0002 removes "old_code" from the model state only (P11: the column stays one release).
+  const models = 'from django.db import models\n\n\nclass Customer(models.Model):\n    name = models.CharField(max_length=50, db_comment="Name on the invoices")\n';
+  const m1 = 'from django.db import migrations, models\n\n\nclass Migration(migrations.Migration):\n    initial = True\n    dependencies = []\n    operations = [migrations.CreateModel(name="Customer", fields=[("id", models.BigAutoField(primary_key=True)), ("name", models.CharField(max_length=50)), ("old_code", models.CharField(max_length=10, null=True))])]\n';
+  const m2 = 'from django.db import migrations\n\n\nclass Migration(migrations.Migration):\n    dependencies = [("shop", "0001_initial")]\n    operations = [migrations.SeparateDatabaseAndState(state_operations=[migrations.RemoveField("customer", "old_code")])]\n';
+  const ops = 'OPERATIONS = [migrations.AlterField("customer", "name", models.CharField(max_length=50, db_comment="Name on the invoices"))]\n';
+  const plain = `from django.db import migrations, models\n\n${ops}\n\nclass Migration(migrations.Migration):\n    dependencies = [("shop", "0002_drop_old_code_state")]\n    operations = OPERATIONS\n`;
+  const guarded = `from django.db import migrations, models\n\n${ops}\n\n${POSTGRES_ONLY}\n\nclass Migration(migrations.Migration):\n    dependencies = [("shop", "0002_drop_old_code_state")]\n    operations = [PostgresOnly(state_operations=OPERATIONS, database_operations=OPERATIONS)]\n`;
+  const columns = 'import sqlite3, sys; print(",".join(r[1] for r in sqlite3.connect(sys.argv[1]).execute("PRAGMA table_info(shop_customer)")))';
+  const migrate = (root) => {
+    const res = spawnSync(djangoPython, ['manage.py', 'migrate', '--noinput'], { cwd: path.join(root, 'django'), encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    return spawnSync(djangoPython, ['-c', columns, path.join(root, 'django', 'db.sqlite3')], { encoding: 'utf8' }).stdout.trim();
+  };
+  const sqlmigrate = (root) => spawnSync(djangoPython, ['manage.py', 'sqlmigrate', 'shop', '0003_db_comments'], { cwd: path.join(root, 'django'), encoding: 'utf8' }).stdout;
+  // The migration generated by Django: the table is rebuilt and old_code is gone.
+  const lost = commentsProject(models, { '0001_initial': m1, '0002_drop_old_code_state': m2, '0003_db_comments': plain });
+  assert.match(sqlmigrate(lost), /new__shop_customer/);
+  assert.equal(migrate(lost), 'id,name');
+  // With PostgresOnly: no SQL on SQLite (the guard test of D62), old_code stays.
+  const kept = commentsProject(models, { '0001_initial': m1, '0002_drop_old_code_state': m2, '0003_db_comments': guarded });
+  assert.deepEqual(sqlmigrate(kept).split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('--') && !/^(BEGIN|COMMIT);$/.test(l.trim())), []);
+  assert.equal(migrate(kept), 'id,name,old_code');
+});
+
+test('code-docs: a many-to-many field is described by its link table, never a missing db comment (D62, X48)', { skip: djangoPython ? false : 'needs a Python with Django' }, () => {
+  const models = [
+    'from django.db import models',
+    '',
+    '',
+    'class Tag(models.Model):',
+    '    name = models.CharField(max_length=20, db_comment="Name of the tag")',
+    '',
+    '    class Meta:',
+    '        db_table_comment = "Tags of the products"',
+    '',
+    '',
+    'class Shelf(models.Model):',
+    '    code = models.CharField(max_length=5, db_comment="Code on the label")',
+    '',
+    '    class Meta:',
+    '        db_table_comment = "Shelves of the shop"',
+    '',
+    '',
+    'class Placement(models.Model):',
+    '    product = models.ForeignKey("Product", on_delete=models.CASCADE, db_comment="Product on the shelf")',
+    '    shelf = models.ForeignKey(Shelf, on_delete=models.CASCADE, db_comment="Shelf of the product")',
+    '',
+    '    class Meta:',
+    '        db_table_comment = "Which product is on which shelf"',
+    '',
+    '',
+    'class Product(models.Model):',
+    '    name = models.CharField(max_length=50, db_comment="Name in the catalogue")',
+    '    tags = models.ManyToManyField(Tag)',
+    '    shelves = models.ManyToManyField(Shelf, through=Placement)',
+    '',
+    '    class Meta:',
+    '        db_table_comment = "Products of the shop"',
+    '',
+  ].join('\n');
+  const root = commentsProject(models, {});
+  write(root, 'docs/codice/01-architettura.md', '# Architettura\n\nTesto.\n');
+  // code-docs uses the Python of the project (django/.venv), as on the PC.
+  const prefixes = spawnSync(djangoPython, ['-c', 'import sys; print(sys.prefix); print(sys.base_prefix)'], { encoding: 'utf8' }).stdout.split(/\r?\n/);
+  if (prefixes[0] && prefixes[0] !== prefixes[1]) symlinkSync(prefixes[0], path.join(root, 'django', '.venv'), isWindows ? 'junction' : undefined);
+  const html = path.join(mkdtempSync(path.join(tmpdir(), 'fmc-docs-m2m-')), 'docs.html');
+  const res = runScript('code-docs.mjs', ['--html', html, '--json', '--settings', 'config.settings.test'], root, { FMC_TEST_PYTHON: djangoPython });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const report = JSON.parse(res.stdout);
+  assert.deepEqual(report.warnings, []);
+  assert.deepEqual(report.missingComments, []);
+  const page = readFileSync(html, 'utf8');
+  assert.match(page, /Molti-a-molti, tabella di collegamento <code>shop_product_tags<\/code> \(creata da Django\)/);
+  assert.match(page, /Molti-a-molti, tabella di collegamento <code>shop_placement<\/code>: Which product is on which shelf/);
+});
+
+// --- 0.24.0: comments-only-check.mjs (G08, X53) --------------------------------------------------
+
+/** Commits the given files on top of the project and returns the new commit. */
+function commitFiles(root, files, message) {
+  for (const [name, text] of Object.entries(files)) {
+    if (text === null) rmSync(path.join(root, name), { force: true });
+    else write(root, name, text);
+  }
+  gitIn(root, 'add', '-A');
+  gitIn(root, '-c', 'user.email=test@example.com', '-c', 'user.name=test', 'commit', '-q', '-m', message);
+  return gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+}
+const commentsCheck = (root, a, b, extra = []) => {
+  const res = runScript('comments-only-check.mjs', [a, b, '--json', ...extra], root);
+  return { status: res.status, report: res.stdout ? JSON.parse(res.stdout) : null, stderr: res.stderr };
+};
+
+test('comments-only-check: Python compared on the AST without docstrings (G08, X53)', () => {
+  const py = [
+    '"""Orders of the shop: a long docstring',
+    'on more lines."""',
+    'import math',
+    '',
+    '',
+    'def total(rows):',
+    '    """Sum of the rows."""',
+    '    # loop over the rows',
+    '    result = 0',
+    '    for row in rows:',
+    '        result += row  # add',
+    '    return math.floor(result)',
+    '',
+  ].join('\n');
+  const root = makeProject({ 'django/apps/shop/orders.py': py, 'django/apps/shop/old.py': 'x = 1\n', 'docs/codice/01.md': '# A\n' });
+  const first = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  // Only comments and docstrings: same AST, documentation ignored.
+  const comments = commitFiles(root, {
+    'django/apps/shop/orders.py': 'import math\n\n\ndef total(rows):\n    # G08: one line\n    result = 0\n    for row in rows:\n        result += row\n    return math.floor(result)\n',
+    'docs/codice/01.md': '# A\n\nMore text.\n',
+  }, 'comments');
+  const same = commentsCheck(root, first, comments);
+  assert.equal(same.status, 0, JSON.stringify(same.report));
+  assert.deepEqual(same.report.differences, []);
+  assert.equal(same.report.python, 1);
+  assert.deepEqual(same.report.ignored, ['docs/codice/01.md']);
+  // An indentation lost: the return moves into the loop. The AST tells it, a diff without spaces does not.
+  const indent = commitFiles(root, { 'django/apps/shop/orders.py': 'import math\n\n\ndef total(rows):\n    result = 0\n    for row in rows:\n        result += row\n        return math.floor(result)\n' }, 'indent');
+  const moved = commentsCheck(root, comments, indent);
+  assert.equal(moved.status, 1);
+  assert.deepEqual(moved.report.differences, [{ file: 'django/apps/shop/orders.py', reason: 'the code changed, not only comments (AST without docstrings differs)' }]);
+  // A file that no longer parses, an added and a removed file, a changed file that is not Python.
+  const broken = commitFiles(root, {
+    'django/apps/shop/orders.py': 'import math\n\n\ndef total(rows):\nresult = 0\n',
+    'django/apps/shop/new.py': 'y = 2\n',
+    'django/apps/shop/old.py': null,
+    'deploy/schedule.yml': 'tasks: []\n',
+  }, 'broken');
+  const many = commentsCheck(root, indent, broken);
+  assert.equal(many.status, 1);
+  const reasons = Object.fromEntries(many.report.differences.map((d) => [d.file, d.reason]));
+  assert.match(reasons['django/apps/shop/orders.py'], /^not parseable: SyntaxError: .* \(line 5\)$/);
+  assert.equal(reasons['django/apps/shop/new.py'], 'added');
+  assert.equal(reasons['django/apps/shop/old.py'], 'removed');
+  assert.match(reasons['deploy/schedule.yml'], /neither Python nor frontend/);
+  // Wrong commits: usage error.
+  assert.equal(commentsCheck(root, 'nope', broken).status, 2);
+  assert.equal(runScript('comments-only-check.mjs', [first], root).status, 2);
+});
+
+test('comments-only-check: frontend compared on the production build at both commits, ignoring hashes and source maps, in worktrees (G08, X53)', () => {
+  // A fake Angular build: comments stripped, file names with a new hash at every build, a source map.
+  const buildMjs = [
+    "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+    "import path from 'node:path';",
+    "const out = process.argv.find((a) => a.startsWith('--output-path=')).split('=')[1];",
+    "if (!process.argv.includes('--configuration') || !process.argv.includes('production')) process.exit(3);",
+    "const code = readFileSync('src/app.ts', 'utf8').replace(/\\/\\*[\\s\\S]*?\\*\\//g, '').replace(/\\/\\/.*$/gm, '').split('\\n').map((l) => l.trim()).filter(Boolean).join(';');",
+    "const hash = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, 'X');",
+    "mkdirSync(path.join(out, 'browser'), { recursive: true });",
+    "writeFileSync(path.join(out, 'browser', `main-${hash}.js`), `${code}\\n//# sourceMappingURL=main-${hash}.js.map\\n`);",
+    "writeFileSync(path.join(out, 'browser', `main-${hash}.js.map`), String(Math.random()));",
+    "writeFileSync(path.join(out, 'browser', 'index.html'), `<script src=\"main-${hash}.js\"></script>\\n`);",
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'angular/package.json': JSON.stringify({ name: 'demo', private: true, scripts: { build: 'node build.mjs' } }),
+    'angular/build.mjs': buildMjs,
+    'angular/src/app.ts': 'export const a = 1;\nexport const b = 2;\n',
+  });
+  const first = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  const comments = commitFiles(root, { 'angular/src/app.ts': '// G08: one line\nexport const a = 1; /* note */\nexport const b = 2;\n' }, 'comments');
+  const same = commentsCheck(root, first, comments);
+  assert.equal(same.status, 0, JSON.stringify(same) );
+  assert.equal(same.report.frontend, true);
+  assert.deepEqual(same.report.differences, []);
+  // Two lines joined by the removal of a comment: the compiled code changes.
+  const joined = commitFiles(root, { 'angular/src/app.ts': 'export const a = 1 + 2;\n' }, 'joined');
+  const diff = commentsCheck(root, comments, joined);
+  assert.equal(diff.status, 1);
+  assert.deepEqual(diff.report.differences, [{ file: 'build: browser/main-HASH.js', reason: 'compiled file differs' }]);
+  // The working folder of the project is never touched: no worktree left, nothing to commit.
+  assert.equal(gitIn(root, 'worktree', 'list').stdout.trim().split('\n').length, 1);
+  assert.equal(gitIn(root, 'status', '--porcelain').stdout, '');
+  assert.equal(existsSync(path.join(root, 'angular', 'dist')), false);
+  // A build that fails at one commit: exit 2.
+  const failing = commitFiles(root, { 'angular/build.mjs': 'process.exit(1);\n' }, 'failing');
+  const res = commentsCheck(root, joined, failing);
+  assert.equal(res.status, 2);
+  assert.match(res.report.error, /the production build failed at/);
 });

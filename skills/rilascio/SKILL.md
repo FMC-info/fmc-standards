@@ -97,7 +97,7 @@ Mostra all'utente `docs/prossimo-rilascio.md` **intero e in ordine**, nelle quat
 3. **Durante l'aggiornamento**: il comando `update-site.sh` con i file nginx, se sono cambiati (S5);
 4. **Dopo l'aggiornamento**: controlli, servizi da togliere, chiavi `.env` da togliere al rilascio dopo.
 
-Poi la sezione **Operazioni pianificate** (P17): l'utente conferma che sul server ci sono tutte, con il comando e la frequenza scritti (su un server nuovo si ricreano da lì).
+Poi le **operazioni pianificate** (P17, P20): se il rilascio cambia `deploy/schedule.yml`, mostra le differenze (backup e manutenzioni aggiunti, cambiati, tolti) e chiedi all'utente di confermare che lo schedulatore del server le ha prese; senza `deploy/schedule.yml`, la sezione «Operazioni pianificate» di `docs/prossimo-rilascio.md`: l'utente conferma che sul server ci sono tutte, con il comando e la frequenza scritti.
 
 Chiedi una conferma per sezione, non per voce, e segna nel file le voci fatte.
 
@@ -130,5 +130,5 @@ Lo script scarica le immagini, tiene le copie per il ritorno indietro (immagine,
 ### S7. Chiusura del modo `server`
 - **`PROGETTO.md`**: la riga `- In produzione: <tag> (<commit>), <data>` (dall'output dello script, o dopo un ritorno indietro con il tag precedente); lo **stato in produzione** della tabella Servizi (`installato <immagine:versione> il <data>`, righe dei servizi tolti cancellate).
 - `HANDOFF.md`: data, tag installato, passi fatti a mano; via la nota «produzione ancora a...».
-- `docs/prossimo-rilascio.md`: le voci fatte nello storico (`docs/HISTORY.md`); restano solo quelle «al rilascio dopo» e la sezione Operazioni pianificate (P17), che non si toglie mai.
+- `docs/prossimo-rilascio.md`: le voci fatte nello storico (`docs/HISTORY.md`); restano solo quelle «al rilascio dopo» e, finché il sito non ha `deploy/schedule.yml` (P20), la sezione Operazioni pianificate (P17).
 - Mostra il diff e proponi il commit con `/fmc:commit`. Riporta: fatto / da fare / fallito.

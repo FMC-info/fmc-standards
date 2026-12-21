@@ -21,3 +21,4 @@ Percorsi sempre dalla radice del progetto (`django/apps/crm/tests/test_api.py`),
 
 ## Comandi
 - Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente o prefissi come `PATH=...` davanti al comando. Per un'altra cartella usa le opzioni del programma (`git -C <percorso>`, `npm --prefix <percorso>`, `python <percorso>/manage.py`). I file si modificano solo con Edit e Write, mai con `sed`, `awk`, `perl` o script, documenti compresi. (G15)
+- Un controllo che blocca (hook, controllo dei comandi, check-rules, test, CI, permesso negato) si segnala e ci si ferma: riporta il messaggio, dici cosa volevi fare e non ripeti l'azione per un'altra strada (altro comando, script scritto apposta, file temporaneo, altra shell, opzione che spegne il controllo). Se il blocco sembra sbagliato, proponi la correzione nel riepilogo, fra i «falliti» (G17).

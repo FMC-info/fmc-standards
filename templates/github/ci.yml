@@ -113,6 +113,8 @@ jobs:
       DB_PASSWORD: "ci-not-a-real-password"
       DB_HOST: "127.0.0.1"
       DB_PORT: "5432"
+      # Other services of the tests (D55): the service under services: and its address here, read by
+      # config/settings/test.py, e.g. TEST_REDIS_URL: "redis://127.0.0.1:6379/15".
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
