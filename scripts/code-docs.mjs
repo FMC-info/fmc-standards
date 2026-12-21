@@ -205,10 +205,21 @@ const TABLES_CODE = [
   '                       "type": f.get_internal_type(), "null": bool(getattr(f, "null", False)),',
   '                       "comment": getattr(f, "db_comment", None) or "",',
   '                       "auto": bool(getattr(f, "primary_key", False) and f.get_internal_type().endswith("AutoField")),',
-  '                       "related": f.related_model._meta.db_table if getattr(f, "related_model", None) and f.related_model != "self" else ""})',
+  '                       "related": f.related_model._meta.db_table if getattr(f, "related_model", None) and f.related_model != "self" else "",',
+  '                       "m2m": bool(f.many_to_many),',
+  '                       "through": f.remote_field.through._meta.db_table if f.many_to_many else "",',
+  '                       "throughComment": (getattr(f.remote_field.through._meta, "db_table_comment", None) or "") if f.many_to_many else "",',
+  '                       "throughAuto": bool(f.many_to_many and f.remote_field.through._meta.auto_created)})',
   '    out.append({"app": meta.app_label, "table": meta.db_table, "comment": getattr(meta, "db_table_comment", None) or "", "fields": fields})',
   'print("FMC-TABLES-JSON " + json.dumps(sorted(out, key=lambda t: t["table"])))',
 ].join('\n');
+
+/** Description of a many-to-many field: its link table, with the comment of that table when there is one. */
+function m2mText(f) {
+  const table = `<code>${escape(f.through)}</code>`;
+  if (f.throughComment) return `Molti-a-molti, tabella di collegamento ${table}: ${escape(f.throughComment)}`;
+  return `Molti-a-molti, tabella di collegamento ${table}${f.throughAuto ? ' (creata da Django)' : ''}`;
+}
 
 function tablesChapter() {
   const django = path.join(root, 'django');
@@ -231,7 +242,8 @@ function tablesChapter() {
   for (const t of tables) {
     if (!t.comment) report.missingComments.push(t.table);
     // The automatic primary key (id) needs no description.
-    for (const f of t.fields) if (!f.comment && !f.auto) report.missingComments.push(`${t.table}.${f.column}`);
+    // A many-to-many field has no column: it is described by its link table, never a missing comment.
+    for (const f of t.fields) if (!f.comment && !f.auto && !f.m2m) report.missingComments.push(`${t.table}.${f.column}`);
     parts.push(
       `<h3 id="t-${slug(t.table)}"><code>${escape(t.table)}</code></h3>`,
       `<p>${t.comment ? escape(t.comment) : missing}</p>`,
@@ -240,7 +252,7 @@ function tablesChapter() {
           .map(
             (f) =>
               `<tr><td><code>${escape(f.column)}</code></td><td>${escape(f.type)}${f.related ? ` → <code>${escape(f.related)}</code>` : ''}</td>` +
-              `<td>${f.null ? 'sì' : 'no'}</td><td>${f.comment ? escape(f.comment) : f.auto ? 'Chiave primaria automatica' : missing}</td></tr>`,
+              `<td>${f.null ? 'sì' : 'no'}</td><td>${f.comment ? escape(f.comment) : f.auto ? 'Chiave primaria automatica' : f.m2m ? m2mText(f) : missing}</td></tr>`,
           )
           .join('') +
         '</tbody></table>',
