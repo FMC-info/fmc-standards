@@ -20,8 +20,6 @@
 // --since, named files): with --all they are checked only once the project declares
 // { "checkRules": { "commentsStandardized": true } }, i.e. the standardization phase of the
 // comments is closed.
-// packageCommands: management commands of installed packages that deploy/schedule.yml may run
-// (P20), e.g. ["clearsessions", "cleanup_old_logs"].
 
 import path from 'node:path';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -865,8 +863,8 @@ for (const file of files) {
 // YAML (block mappings and lists, [a, b] and {k: v} on one line, quoted or plain scalars, comments):
 // the parser below accepts only that, so anything else is reported as not valid.
 const SCHEDULE = 'deploy/schedule.yml';
-const BACKUP_WINDOW = [60, 150]; // 01:00-02:30, minutes after midnight, end excluded
-const packageCommands = new Set((settings.packageCommands || []).map(String).filter((name) => /^[a-z]\w*$/.test(name)));
+const BACKUP_WINDOW = [60, 180]; // 01:00-02:59, minutes after midnight, end excluded
+const SCHEDULE_NAME_MAX = 40; // "task-<site>-<name>" on the server
 
 /** Scalar of the YAML subset: quoted string, integer, or plain string. */
 function yamlScalar(raw, lineNo) {
@@ -1012,6 +1010,13 @@ function managementCommands() {
   return found;
 }
 
+/** Name of the site on the server (~/sites/<site>/): PROGETTO.md "- Sito sul server:", else the folder name without website_. */
+function scheduleSiteName() {
+  const progetto = path.join(root, 'PROGETTO.md');
+  const line = existsSync(progetto) && readFileSync(progetto, 'utf8').match(/^- Sito sul server:\s*`?([a-z0-9][a-z0-9_-]*)`?/m);
+  return line ? { name: line[1], declared: true } : { name: path.basename(root).replace(/^website_/, ''), declared: false };
+}
+
 function checkSchedule() {
   const file = path.join(root, SCHEDULE);
   if (!existsSync(file)) {
@@ -1020,10 +1025,9 @@ function checkSchedule() {
     }
     return;
   }
-  const text = readFileSync(file, 'utf8');
   let parsed;
   try {
-    parsed = parseScheduleYaml(text);
+    parsed = parseScheduleYaml(readFileSync(file, 'utf8'));
   } catch (error) {
     const line = Number((error.message.match(/^line (\d+)/) || [0, 1])[1]);
     report(SCHEDULE, line, 'P20', 'error', `Not valid: ${error.message.replace(/^line \d+: /, '')}.`);
@@ -1033,53 +1037,54 @@ function checkSchedule() {
   const at = (key) => lines.get(key) || 1;
   const error = (key, message) => report(SCHEDULE, at(key), 'P20', 'error', message);
   const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  if (!isMap(value)) return error('', 'The file must be a mapping with "backup" and "tasks".');
+  // Every section is optional: an empty file means the defaults and no tasks.
+  if (value === null) return;
+  if (!isMap(value)) return error('', 'The file must be a mapping with "backup" and "tasks" (both optional).');
   for (const key of Object.keys(value)) if (!['backup', 'tasks'].includes(key)) error(key, `Unknown key "${key}": only "backup" and "tasks".`);
 
-  // backup
+  // backup: optional, every key optional (database: DB_NAME of site.env; paths: [www/media]; retention 7/4/12)
   const backup = value.backup;
-  if (!isMap(backup)) error('backup', 'Missing or not a mapping: "backup" with database, paths and retention.');
-  else {
-    for (const key of Object.keys(backup)) if (!['database', 'paths', 'retention'].includes(key)) error(`backup.${key}`, `Unknown key "backup.${key}": only database, paths, retention.`);
-    const postgres = existsSync(path.join(root, 'PROGETTO.md')) && /^- PostgreSQL in produzione:/m.test(readFileSync(path.join(root, 'PROGETTO.md'), 'utf8'));
-    if (backup.database === undefined || backup.database === null) {
-      if (postgres) error('backup', 'backup.database is required: PROGETTO.md says PostgreSQL in produzione.');
-      else report(SCHEDULE, at('backup'), 'P20', 'warning', 'No backup.database: required when the site uses PostgreSQL.');
-    } else if (typeof backup.database !== 'string' || !/^[A-Za-z_][\w-]*$/.test(backup.database) || backup.database.includes('{{')) {
-      error('backup.database', `backup.database "${backup.database}" is not a database name.`);
-    }
-    if (backup.paths !== undefined && backup.paths !== null) {
-      if (!Array.isArray(backup.paths)) error('backup.paths', 'backup.paths must be a list, e.g. [media].');
-      else {
-        for (const item of backup.paths) {
-          const p = String(item ?? '');
-          const bad =
-            typeof item !== 'string' || p === '' ? 'is empty or not a path'
-            : path.isAbsolute(p) || /^[A-Za-z]:/.test(p) || p.startsWith('/') ? 'is absolute: paths are relative to the folder of the site on the server'
-            : p.split(/[\\/]/).includes('..') ? 'goes outside the folder of the site (..)'
-            : p.split(/[\\/]/).some((part) => /^\.env/.test(part)) ? 'is a .env: secrets are not data of the site'
-            : git(['ls-files', '--', p]).trim() ? 'is in the repository: back up only data produced by the site (usually media)'
-            : null;
-          if (bad) error('backup.paths', `backup.paths "${p}" ${bad}.`);
+  if (backup !== undefined && backup !== null) {
+    if (!isMap(backup)) error('backup', '"backup" must be a mapping with database, paths and retention (all optional).');
+    else {
+      for (const key of Object.keys(backup)) if (!['database', 'paths', 'retention'].includes(key)) error(`backup.${key}`, `Unknown key "backup.${key}": only database, paths, retention.`);
+      if (backup.database !== undefined && backup.database !== null && (typeof backup.database !== 'string' || !/^[A-Za-z_][\w-]*$/.test(backup.database))) {
+        error('backup.database', `backup.database "${backup.database}" is not a database name ("none" when the site has no database; leave it out for DB_NAME of site.env).`);
+      }
+      if (backup.paths !== undefined && backup.paths !== null) {
+        if (!Array.isArray(backup.paths)) error('backup.paths', 'backup.paths must be a list, e.g. [www/media].');
+        else {
+          for (const item of backup.paths) {
+            const p = String(item ?? '');
+            const bad =
+              typeof item !== 'string' || p === '' ? 'is empty or not a path'
+              : path.isAbsolute(p) || /^[A-Za-z]:/.test(p) || p.startsWith('/') ? 'is absolute: paths are relative to the folder of the site on the server'
+              : p.split(/[\\/]/).includes('..') ? 'goes outside the folder of the site (..)'
+              : p.split(/[\\/]/).some((part) => /^\.env/.test(part)) ? 'is a .env: secrets are not data of the site'
+              : git(['ls-files', '--', p]).trim() ? 'is in the repository: back up only data produced by the site (usually www/media)'
+              : null;
+            if (bad) error('backup.paths', `backup.paths "${p}" ${bad}.`);
+          }
         }
       }
-    }
-    if (backup.retention !== undefined && backup.retention !== null) {
-      if (!isMap(backup.retention)) error('backup.retention', 'backup.retention must be {daily: 7, weekly: 4, monthly: 12}.');
-      else {
-        for (const [key, n] of Object.entries(backup.retention)) {
-          if (!['daily', 'weekly', 'monthly'].includes(key)) error('backup.retention', `Unknown retention "${key}": only daily, weekly, monthly.`);
-          else if (!Number.isInteger(n) || n < 1) error('backup.retention', `retention.${key} must be a whole number above 0.`);
+      if (backup.retention !== undefined && backup.retention !== null) {
+        if (!isMap(backup.retention)) error('backup.retention', 'backup.retention must be {daily: 7, weekly: 4, monthly: 12}.');
+        else {
+          for (const [key, n] of Object.entries(backup.retention)) {
+            if (!['daily', 'weekly', 'monthly'].includes(key)) error('backup.retention', `Unknown retention "${key}": only daily, weekly, monthly.`);
+            else if (!Number.isInteger(n) || n < 1) error('backup.retention', `retention.${key} must be a whole number above 0.`);
+          }
         }
       }
     }
   }
 
-  // tasks
+  // tasks: optional
   const tasks = value.tasks;
   if (tasks === undefined || tasks === null) return;
-  if (!Array.isArray(tasks)) return error('tasks', 'tasks must be a list ([] when there are none).');
+  if (!Array.isArray(tasks)) return error('tasks', 'tasks must be a list ([] or left out when there are none).');
   const commands = managementCommands();
+  const site = scheduleSiteName();
   const names = new Set();
   tasks.forEach((task, index) => {
     const where = `tasks.${index}`;
@@ -1091,13 +1096,18 @@ function checkSchedule() {
       if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) error(`${where}.name`, `Task name "${name}" is not kebab-case (e.g. clean-logs).`);
       if (names.has(name)) error(`${where}.name`, `Task name "${name}" repeated: names are unique in the file.`);
       names.add(name);
+      const full = `task-${site.name}-${name}`;
+      if (full.length > SCHEDULE_NAME_MAX) {
+        error(`${where}.name`, `"${full}" is ${full.length} characters: the name on the server is at most ${SCHEDULE_NAME_MAX}${site.declared ? '' : ` (site "${site.name}" from the folder name: write "- Sito sul server: <site>" in PROGETTO.md)`}.`);
+      }
     }
     if (typeof task.command === 'string') {
-      const command = task.command.trim();
-      const first = command.split(/\s+/)[0];
-      if (/[|&;<>$`(){}*?!\\'"\n]/.test(command)) error(`${where}.command`, `"${command}": a Django management command with fixed arguments, no shell (pipes, ;, &&, redirections, quotes, $variables).`);
-      else if (/^(python|manage\.py|django-admin|sh|bash|cmd)$/.test(first) || first.includes('/')) error(`${where}.command`, `"${command}": write only the management command and its arguments, as passed to manage.py.`);
-      else if (!commands.has(first) && !packageCommands.has(first)) error(`${where}.command`, `"${first}" is not a management command of the project (django/<app>/management/commands/${first}.py) nor in checkRules.packageCommands of .claude/fmc.json.`);
+      const words = task.command.trim().split(/\s+/);
+      const [first, ...args] = words;
+      if (/^(python3?|manage\.py|django-admin|sh|bash|cmd|powershell)$/.test(first) || first.includes('/')) error(`${where}.command`, `"${task.command}": write only the management command and its arguments, as passed to manage.py.`);
+      else if (!/^[a-z]\w*$/.test(first) || !commands.has(first)) error(`${where}.command`, `"${first}" is not a management command of the project (django/<app>/management/commands/${first}.py).`);
+      const bad = args.filter((arg) => !/^[A-Za-z0-9_=.,:/@+-]+$/.test(arg));
+      if (bad.length) error(`${where}.command`, `Argument ${bad.map((a) => `"${a}"`).join(', ')} not allowed: only letters, digits and _ = . , : / @ + - (no shell, pipes, ;, &&, quotes or variables).`);
     }
     if (typeof task.cron === 'string' || typeof task.cron === 'number') {
       const fields = String(task.cron).trim().split(/\s+/);
@@ -1106,13 +1116,15 @@ function checkSchedule() {
         const minutes = cronValues(fields[0], 0, 59);
         const hours = cronValues(fields[1], 0, 23);
         if (minutes && hours && [...hours].some((h) => [...minutes].some((m) => h * 60 + m >= BACKUP_WINDOW[0] && h * 60 + m < BACKUP_WINDOW[1]))) {
-          report(SCHEDULE, at(`${where}.cron`), 'P20', 'warning', `cron "${task.cron}" runs inside the backup window 01:00-02:30: move it.`);
+          report(SCHEDULE, at(`${where}.cron`), 'P20', 'warning', `cron "${task.cron}" runs inside the backup window 01:00-02:59: move it.`);
         }
       }
     }
     if (task.timeout !== undefined && task.timeout !== null) {
       const timeout = String(task.timeout);
-      if (!/^(?=\d)(\d+h)?(\d+m)?(\d+s)?$/.test(timeout) || !/[1-9]/.test(timeout)) error(`${where}.timeout`, `timeout "${timeout}" is not valid: hours, minutes, seconds (1h, 30m, 90s, 1h30m).`);
+      const m = timeout.match(/^(\d+)([smh])$/);
+      const seconds = m ? Number(m[1]) * { s: 1, m: 60, h: 3600 }[m[2]] : NaN;
+      if (!m || seconds < 60 || seconds > 6 * 3600) error(`${where}.timeout`, `timeout "${timeout}" is not valid: a number with s, m or h, from 1m to 6h (e.g. 30m).`);
     }
   });
 }

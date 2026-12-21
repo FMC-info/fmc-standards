@@ -1,14 +1,13 @@
-# Backups and periodic maintenance of the site (fmc-standards P20): the only source of truth.
-# The scheduler on the server runs only what is declared here. Checked by check-rules (X51).
-backup:
-  database: {{DB_NAME}}            # required with PostgreSQL in production
-  paths: [media]                   # data produced by the site only, relative to its folder on the server
-  retention: {daily: 7, weekly: 4, monthly: 12}
+# Backups and periodic maintenance of the site (fmc-standards P20): the server runs only what is
+# written here. Every section is optional; checked by check-rules (X51).
 
-# Maintenance commands: Django management commands of the site, fixed arguments, no shell.
-# Example:
-#   - name: clean-logs             # kebab-case, unique in the file
-#     command: cleanup_logs --days 30
-#     cron: "30 3 * * *"           # 5 fields, Europe/Rome, outside the backup window
-#     timeout: 30m                 # optional, default 1h
-tasks: []
+# backup:                     # optional: without this section the defaults apply
+#   database: mydb            # optional: default DB_NAME of site.env; "none" when the site has no database
+#   paths: [www/media]        # optional: folders relative to the folder of the site on the server
+#   retention: {daily: 7, weekly: 4, monthly: 12}   # optional: these are the defaults
+
+# tasks:                      # optional: left out or [] when there are none
+#   - name: clean-logs        # kebab-case, unique; "task-<site>-<name>" at most 40 characters
+#     command: cleanup_logs --days 30   # management command of the site with fixed arguments
+#     cron: "30 3 * * *"      # 5 fields, Europe/Rome, outside the backup window 01:00-02:59
+#     timeout: 30m            # optional: number + s/m/h, from 1m to 6h, default 1h
