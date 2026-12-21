@@ -4219,3 +4219,38 @@ test('comments-only-check: frontend compared on the production build at both com
   assert.equal(res.status, 2);
   assert.match(res.report.error, /the production build failed at/);
 });
+
+test('comments-only-check: for a compiled CSS that differs, the rules added and removed (G08, X53)', () => {
+  // A fake Tailwind: it reads the comments too, so a comment with "dropdown" adds the CSS of DaisyUI.
+  const buildMjs = [
+    "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+    "import path from 'node:path';",
+    "const out = process.argv.find((a) => a.startsWith('--output-path=')).split('=')[1];",
+    "const source = readFileSync('src/app.html', 'utf8');",
+    "const css = ['/* tailwind */', '.btn{color:red}', '@media (min-width:640px){.sm\\\\:flex{display:flex}}'];",
+    "if (/dropdown/.test(source)) css.push('.dropdown{position:relative;display:inline-block}', '@media (hover:hover){.dropdown:hover .dropdown-content{visibility:visible}}');",
+    "if (/progress/.test(source)) css.push('.progress{appearance:none;overflow:hidden}');",
+    "const hash = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, 'X');",
+    "mkdirSync(path.join(out, 'browser'), { recursive: true });",
+    "writeFileSync(path.join(out, 'browser', `styles-${hash}.css`), css.join('\\n'));",
+    '',
+  ].join('\n');
+  const root = makeProject({
+    'angular/package.json': JSON.stringify({ name: 'demo', private: true, scripts: { build: 'node build.mjs' } }),
+    'angular/build.mjs': buildMjs,
+    'angular/src/app.html': '<!-- the progress bar of the upload -->\n<button class="btn">Ok</button>\n',
+  });
+  const first = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  const comments = commitFiles(root, { 'angular/src/app.html': '<!-- opens the dropdown of the menu -->\n<button class="btn">Ok</button>\n' }, 'comments');
+  const res = commentsCheck(root, first, comments);
+  assert.equal(res.status, 1, JSON.stringify(res));
+  assert.deepEqual(res.report.differences, [{
+    file: 'build: browser/styles-HASH.css',
+    reason: 'compiled file differs',
+    cssAdded: ['.dropdown{position:relative;display:inline-block}', '@media (hover:hover) .dropdown:hover .dropdown-content{visibility:visible}'],
+    cssRemoved: ['.progress{appearance:none;overflow:hidden}'],
+  }]);
+  const text = runScript('comments-only-check.mjs', [first, comments], root).stdout;
+  assert.match(text, /build: browser\/styles-HASH\.css: compiled file differs\n {6}\+ \.dropdown\{position:relative;display:inline-block\}\n {6}\+ @media \(hover:hover\) \.dropdown:hover/);
+  assert.match(text, /\n {6}- \.progress\{appearance:none;overflow:hidden\}\n/);
+});

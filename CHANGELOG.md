@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0 (non pubblicata)
+
+- **G08, esempio di Tailwind** (da bartolomeo): Tailwind cerca le classi anche nei commenti, quindi un commento con «dropdown», «progress» o «steps» aggiunge alla build il CSS dei componenti DaisyUI con quel nome (e toglierlo lo toglie). La fase dei soli commenti lo vede come differenza vera: il commento si riscrive senza quelle parole, o la differenza si accetta nel commit dicendo perché.
+- **comments-only-check.mjs (X53)**: per un CSS compilato che cambia elenca le regole in più (`+`) e in meno (`-`), con le at-rule intorno (`@media (hover:hover) .dropdown:hover ...`); nel `--json` i campi `cssAdded` e `cssRemoved`. Test con un Tailwind finto che legge i commenti.
+
 ## 0.24.0 (2026-12-21)
 
 - **P20, manutenzioni e backup dichiarati dal sito** (nuova regola, riscritta il 21/12/2026): il server esegue solo quello che il sito dichiara in `deploy/schedule.yml`. Tutto facoltativo: `backup` con `database` (default `DB_NAME` di `site.env`, `none` senza database), `paths` (default `[www/media]`, solo dati prodotti dal sito) e `retention` (default 7/4/12); `tasks` con nome kebab-case unico (`task-<sito>-<name>` al massimo 40 caratteri, sito scritto in `PROGETTO.md`), comando di management del sito con argomenti di soli lettere, cifre e `_ = . , : / @ + -`, cron di 5 campi in `Europe/Rome`, `timeout` da `1m` a `6h` (default `1h`). Comandi non interattivi, idempotenti, con codice d'uscita, riepilogo nel log e `--dry-run` quando modificano o cancellano; orari fuori dalla finestra dei backup 01:00-02:59. Modello `templates/deploy/schedule.yml` con le sezioni commentate; riga «Sito sul server» nel modello di `PROGETTO.md`. P17 rimanda a P20. `/fmc:standardizza` chiede all'utente l'elenco delle manutenzioni di oggi, `/fmc:nuovo-sito` crea il file, `/fmc:rilascio server` mostra le differenze del file.
