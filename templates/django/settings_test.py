@@ -8,6 +8,10 @@ The tests never read the .env file: only real environment variables count, and o
 none, so the suite runs on in-memory SQLite. The CI sets DB_ENGINE=postgres and the DB_* values of
 its database service in the YAML (env:), never in front of the command (G15), and the same file then
 runs the suite on PostgreSQL. Tests that need PostgreSQL skip with a reason on SQLite (D56).
+
+Addresses of other services used by the tests (Valkey, Photon...) are settings of this file too, with
+the service on the developer's PC as default; the CI sets its own in the YAML (env:). Never in front of
+the command, never in a script that sets variables and then runs the tests (D55).
 """
 
 import os
@@ -62,3 +66,9 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 
 # Cheap password hashing: the tests check the login, not the strength of the hash (D46).
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# A test whose service does not answer skips on the PC and fails in the CI (GitHub sets CI=true).
+TEST_SERVICES_REQUIRED = config("CI", default=False, cast=bool)
+
+# External services of the tests, one setting each (D55). Example for a site with a chat (P19):
+# TEST_REDIS_URL = config("TEST_REDIS_URL", default="redis://127.0.0.1:6379/15")

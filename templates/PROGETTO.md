@@ -8,6 +8,7 @@ Solo ciò che il codice non dice: scelte, motivi, eccezioni. Niente elenchi di f
 - Lingue: it, en (frontend multilingua)
 - Tipo: sito pubblico / gestionale / entrambi
 - PostgreSQL in produzione: 17
+- Sito sul server: `{{SITE_NAME}}` (cartella `~/sites/{{SITE_NAME}}/`; i lavori di `deploy/schedule.yml` si chiamano `task-{{SITE_NAME}}-<name>`, P20)
 - Immagini: `ghcr.io/fmc-info/{{PROJECT_NAME}}-backend` e `ghcr.io/fmc-info/{{PROJECT_NAME}}-frontend` (P01: il nome è fissato qui e in `PROJECT` del workflow, mai ricavato dalla cartella)
 - In produzione: nessuna immagine (la riga la scrive `/fmc:rilascio server`: `<tag delle immagini> (<commit>), <data>`, P05)
 - Domini e sottosistemi del log:

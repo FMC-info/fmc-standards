@@ -20,7 +20,7 @@ Leggi prima le regole delle migrazioni in `.claude/standards/django.md` (D29, P1
 3. **Compatibilità con la versione precedente (P11)**: un campo nuovo obbligatorio nasce con un default nel database o in due passi; un campo o una tabella si tolgono nel rilascio dopo quello in cui il codice smette di usarli. Se la fase non lo rispetta, fermati e dillo: il ritorno indietro deve restare un cambio di immagine.
 4. **Prova avanti e indietro su PostgreSQL**, dalla radice del progetto:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/migration-roundtrip.mjs" <app> <migrazione>`
-   (uguale su Windows e su Linux). Avvia un PostgreSQL temporaneo della versione di produzione (17 se `PROGETTO.md` non dice altro), migra tutto, torna alla migrazione prima, rimigra. Mai sul database di sviluppo, mai `.env`. Esce con `3` se Docker non c'è: allora dillo nel rapporto, **non** dire che la prova è passata.
+   (uguale su Windows e su Linux), **per ogni app toccata** dalla fase o dal rilascio, non solo per l'ultima: con la prima migrazione nuova dell'app, così si torna allo stato di prima per tutta l'app (P11). Avvia un PostgreSQL temporaneo della versione di produzione (17 se `PROGETTO.md` non dice altro), migra tutto, torna alla migrazione da cui dipende quella indicata nel grafo di Django (non quella prima per nome: una migrazione sostituita da `replaces` non conta), controlla con `showmigrations` che sia davvero tolta, rimigra. Con una migrazione sostituita esce con `2` e indica quella che la sostituisce. Mai sul database di sviluppo, mai `.env`. Esce con `3` se Docker non c'è: allora dillo nel rapporto, **non** dire che la prova è passata.
 5. **Prova su SQLite**: `makemigrations --check --dry-run` e i test delle app toccate con `config.settings.test` (D55).
 
 ## Correzione D29 di una migrazione committata
@@ -29,7 +29,7 @@ Una migrazione committata che importa codice del progetto (avviso D29 di `check-
 - Dopo: database da zero su SQLite (test con `config.settings.test`) e su PostgreSQL (`migration-roundtrip.mjs` sull'ultima migrazione dell'app, o `fmc-check --postgres`), e una riga D29 in Scelte e deroghe di `PROGETTO.md` con la migrazione, la funzione copiata e il motivo.
 
 ## Comandi
-Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente davanti al comando (G15). Mai `migrate` sul database di sviluppo, mai `flush`, mai cancellare migrazioni o database.
+Percorsi assoluti in ogni comando: niente `cd`, niente variabili d'ambiente davanti al comando (G15). Un controllo che blocca si segnala e ci si ferma, non si aggira per un'altra strada (G17). Mai `migrate` sul database di sviluppo, mai `flush`, mai cancellare migrazioni o database.
 
 ## Cosa restituisci
 A chi ti ha lanciato arriva **solo l'ultimo messaggio**: scrivilo dopo l'ultimo comando, completo.
