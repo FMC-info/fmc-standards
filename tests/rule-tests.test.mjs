@@ -110,18 +110,19 @@ test('test_dependencies: an app imports only the apps of the layers below it (D0
     });
     return res.stdout + res.stderr;
   };
+  // The path separator is doubled in the output on Windows (repr of a string): [\\/]+ in the patterns.
   // No layers: no app imports another app, as before the layers existed.
   let out = run('[]');
   assert.match(out, /FAILED/, out);
-  assert.match(out, /billing[\\/]services\.py: apps\.shop\.models/);
-  assert.match(out, /crm[\\/]services\.py: apps\.shop\.Supplier/);
+  assert.match(out, /billing[\\/]+services\.py: apps\.shop\.models/);
+  assert.match(out, /crm[\\/]+services\.py: apps\.shop\.Supplier/);
   // shop below billing: billing may import it; crm is not listed, so its dynamic lookup still fails.
   out = run('[{"apps.shop"}, {"apps.billing"}]');
-  assert.doesNotMatch(out, /billing[\\/]services\.py/);
-  assert.match(out, /crm[\\/]services\.py: apps\.shop\.Supplier/);
+  assert.doesNotMatch(out, /billing[\\/]+services\.py/);
+  assert.match(out, /crm[\\/]+services\.py: apps\.shop\.Supplier/);
   // Both above shop: green. The same layer or the wrong direction: red again.
   assert.match(run('[{"apps.shop"}, {"apps.billing", "apps.crm"}]'), /\nOK/);
-  assert.match(run('[{"apps.shop", "apps.billing"}, {"apps.crm"}]'), /billing[\\/]services\.py: apps\.shop\.models/);
+  assert.match(run('[{"apps.shop", "apps.billing"}, {"apps.crm"}]'), /billing[\\/]+services\.py: apps\.shop\.models/);
   assert.match(run('[{"apps.billing", "apps.crm"}, {"apps.shop"}]'), /FAILED/);
   // An app listed twice or one that does not exist is a mistake in the list.
   assert.match(run('[{"apps.shop"}, {"apps.shop", "apps.billing", "apps.crm"}]'), /more than one layer/);
