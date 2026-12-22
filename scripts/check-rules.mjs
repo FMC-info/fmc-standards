@@ -1135,6 +1135,8 @@ function checkLinterConfig() {
     };
     for (const [rule, what] of Object.entries(needed)) {
       const setting = text.match(new RegExp(`['"]${rule.replace(/[/@-]/g, '\\$&')}['"]\\s*:\\s*(\\[\\s*)?['"](\\w+)['"]`));
+      // The OnPush rule is part of angular.configs.tsRecommended: only a configuration that switches it off is reported.
+      if (!setting && rule.endsWith('change-detection') && /\btsRecommended\b/.test(text)) continue;
       if (!setting) {
         report(name, 1, 'Q13', 'error', `ESLint rule ${rule} is missing (${what}): check-rules no longer checks it itself, copy it from the model templates/angular/eslint.config.js.`);
       } else if (setting[2] === 'off') {

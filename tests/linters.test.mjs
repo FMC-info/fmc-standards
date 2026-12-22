@@ -117,6 +117,9 @@ test('check-rules: the linter configurations of the project have the checks move
   // Without --all the configuration is checked only when it is among the changed files.
   assert.deepEqual(linter(checkRules(root, ['docs/a.md']).report), []);
   assert.ok(linter(checkRules(root, ['django/ruff.toml']).report).includes('error:django/ruff.toml:DTZ, T20'));
+  // The OnPush rule comes with angular.configs.tsRecommended: not written, it is not missing.
+  write(root, 'angular/eslint.config.js', "module.exports = [{ extends: [angular.configs.tsRecommended], rules: { 'no-alert': 'error', 'no-restricted-imports': ['error'], '@angular-eslint/template/button-has-type': 'error' } }];\n");
+  assert.deepEqual(linter(checkRules(root, ['angular/eslint.config.js']).report).filter((f) => f.includes('eslint')), []);
   // No configuration at all.
   rmSync(path.join(root, 'django', 'ruff.toml'));
   rmSync(path.join(root, 'angular', 'eslint.config.js'));
