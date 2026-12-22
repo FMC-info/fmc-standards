@@ -42,7 +42,7 @@ Rifiuta un `sites.env` senza permessi `600`, un nome o una password non validi e
 
 **Cambiare versione**: si cambia `image:` in `compose.yml` (in fmc-standards, per tutti i siti), si copia la cartella sul server, si rilancia `install.sh` e si aggiorna la tabella Servizi di ogni `PROGETTO.md` che lo usa.
 
-**`channels_redis` e Valkey**: la documentazione di `channels_redis` chiede un server Redis 5 o successivo e non dichiara Valkey. Con `valkey/valkey:9.2.2-alpine` e `channels_redis` 4.3.0 funziona: provato con il test di P19 di fmc-standards (`tests/hooks.test.mjs`, un Valkey vero con gli utenti scritti da `install.sh`). Il test si rilancia prima di ogni cambio di versione di Valkey o di `channels_redis`.
+**`channels_redis` e Valkey**: la documentazione di `channels_redis` chiede un server Redis 5 o successivo e non dichiara Valkey. Con `valkey/valkey:9.2.2-alpine` e `channels_redis` 4.3.0 funziona: provato con il test di P19 di fmc-standards (`tests/server.test.mjs`, un Valkey vero con gli utenti scritti da `install.sh`). Il test si rilancia prima di ogni cambio di versione di Valkey o di `channels_redis`.
 
 ## Se non risponde
 Una chat scritta secondo P19 continua con l'aggiornamento periodico del browser, e i messaggi si salvano lo stesso perché stanno nel database. Con `REDIS_URL` vuota il sito usa il canale in memoria, che basta finché il backend gira in un processo solo.

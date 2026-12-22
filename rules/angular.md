@@ -40,7 +40,7 @@
 - Binding `class` e `style` al posto di `ngClass` e `ngStyle`. [Conv: ng-style] (V03)
 - Gestori chiamati per l'azione (`saveUser`, non `handleClick`); hook del ciclo di vita brevi. [Conv: ng-style] (V03)
 - Componenti con file separati (`.ts`, `.html`, `.css`), `input()` e `output()`, selettore con prefisso `app-`. [fmc: componenti uniformi] (A08)
-- Ogni componente dichiara `changeDetection: ChangeDetectionStrategy.OnPush`: la guida zoneless di Angular lo raccomanda per i componenti dell'applicazione. ESLint lo controlla (`@angular-eslint/prefer-on-push-component-change-detection`). [Conv: ng-zoneless] (A24)
+- **Rilevamento delle modifiche `OnPush`**, che da Angular 22 è il default: un componente non scrive la strategia, e non scrive mai `ChangeDetectionStrategy.Eager` (né `Default`, deprecato). La migrazione di `ng update` a Angular 22 ha scritto `Eager` sui componenti esistenti per non cambiarne il comportamento: si toglie un'area alla volta, con i test. ESLint lo controlla (`@angular-eslint/prefer-on-push-component-change-detection`). [Conv: ng-zoneless] (A24)
 - Pulsanti sempre con `type` esplicito. [Conv: wcag] (A09)
 - Import sempre con gli alias (`@core`, `@shared`...), mai `../`. [fmc: import stabili nei refactoring] (A05)
 - Una feature non importa un'altra feature; la config sta accanto al componente. [fmc: feature indipendenti] (A07)

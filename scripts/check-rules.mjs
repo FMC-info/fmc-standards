@@ -303,9 +303,10 @@ function checkPython(file, text) {
   }
   const isMigration = /(^|\/)migrations\//.test(file);
   if (file.startsWith('django/') && !isMigration) {
-    // D07: "today" in the site's time zone, never the machine's clock or the UTC day (tests too).
-    for (const m of code.matchAll(/\bdate\.today\(\)|\bdatetime\.(?:now|today|utcnow)\(\s*\)|\btimezone\.now\(\)\s*\.\s*(?:date\(\)|year\b|month\b|day\b)/g)) {
-      report(file, lineOf(code, m.index), 'D07', 'error', `"${m[0].replace(/\s+/g, '')}": "today" is timezone.localdate() (timezone.localtime() for the current hour, month, year); the machine's clock and the UTC day are wrong between midnight and 2 a.m. in Italy.`);
+    // D07: "today" in the site's time zone, never the UTC day (tests too). The machine's clock
+    // (date.today(), datetime.now()) is ruff's job: the DTZ rules of the model ruff.toml (X54).
+    for (const m of code.matchAll(/\btimezone\.now\(\)\s*\.\s*(?:date\(\)|year\b|month\b|day\b)/g)) {
+      report(file, lineOf(code, m.index), 'D07', 'error', `"${m[0].replace(/\s+/g, '')}": "today" is timezone.localdate() (timezone.localtime() for the current hour, month, year); timezone.now() gives the UTC day, still yesterday between midnight and 2 a.m. in Italy.`);
     }
     if (isTest) checkTestDates(file, text, 'py');
     // L30: shortcuts that skip save(), delete() and the signals of a tracked model.
@@ -322,9 +323,7 @@ function checkPython(file, text) {
     }
   }
   if (file.startsWith('django/') && !isTest && !isCommand) {
-    for (const m of code.matchAll(/^\s*print\(/gm)) {
-      report(file, lineOf(code, m.index), 'G08', 'warning', 'print() left in the code: use the logger.');
-    }
+    // print() left in the code: ruff T201 (X54).
     // Datetimes read from the database are in UTC: year, month, day and formatting need localtime() first.
     const localFrom = ['localtime', ...localtimeHelpers].join('|');
     for (const m of code.matchAll(/\b(\w+_at)\.(strftime\(|year\b|month\b|day\b|hour\b|date\(\))/g)) {
@@ -626,17 +625,8 @@ function checkTypeScript(file, text) {
   checkPhaseComments(file, text, 'ts');
   checkLongComments(file, text, 'ts');
   checkRouteTitles(file, text);
-  for (const m of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.\.\/)/g)) {
-    report(file, lineOf(text, m.index), 'A05', 'error', 'Relative import with ../: use the aliases (@core, @shared...).');
-  }
-  // A11 exception: declared in ESLint and stated in the comment at the top of the file.
-  const header = text.match(/^(\s*(\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)+/)?.[0] || '';
-  const anyAllowed = /eslint-disable[^\n]*no-explicit-any/.test(text) || /\bA11\b/.test(header);
-  if (!anyAllowed) {
-    for (const m of code.matchAll(/(?::\s*any\b|<any>|\bas\s+any\b|any\[\])/g)) {
-      report(file, lineOf(code, m.index), 'A11', 'error', '"any" is forbidden (exception only in generic components, declared in ESLint).');
-    }
-  }
+  // A05 (../ imports), A11 (any), U29 (alert, confirm, prompt) and console.log: ESLint, with the
+  // model eslint.config.js (X54). checkLinterConfig() checks that the project's configuration has them.
   // D07: "today" from the one function of core/utils/dates.ts, never the UTC date of toISOString().
   const isSpec = /\.spec\.ts$/.test(file);
   for (const m of code.matchAll(/toISOString\(\)\s*\.\s*(?:slice|substring|substr)\(\s*0\s*,\s*(?:7|10)\s*\)|toISOString\(\)\s*\.\s*split\(/g)) {
@@ -663,39 +653,16 @@ function checkTypeScript(file, text) {
       const what = m[0].startsWith('bypass') ? m[0].slice(0, -1) : m[1];
       report(file, lineOf(code, m.index), 'A20', 'warning', `${what} without a reason: write it in a comment that names A20 (what makes it safe).`);
     }
-    for (const m of code.matchAll(/\bconsole\.log\(/g)) {
-      report(file, lineOf(code, m.index), 'G08', 'warning', 'console.log left in the code.');
-    }
     if (file.startsWith('angular/')) checkNativeDialogs(file, text, code);
   }
 }
 
-// U29: never the native dialogs of the browser, always the confirmation dialog of the app.
-// confirm(, alert(, prompt( (also on window, globalThis or self) are errors; a method of the
-// project with the same name (this.confirm(), a declaration confirm(): void {...}) is not.
+// U29: confirm(), alert() and prompt() are ESLint's job (no-alert, model eslint.config.js, X54).
 // beforeunload is a warning only when the handler asks for a confirmation (preventDefault or
 // returnValue in the lines that follow); one that only saves a draft is allowed, and the guard of
 // @fmc/ui lives in node_modules, which is never checked.
-const NATIVE_DIALOG = /(?<![\w$.])(confirm|alert|prompt)\s*\(|\b(?:window|globalThis|self)\s*\.\s*(confirm|alert|prompt)\s*\(/g;
-
-/** True when the call at `open` (index of "(") is a declaration: ") {" or "): Type {" follows. */
-function isDeclaration(code, open) {
-  let depth = 0;
-  for (let i = open; i < code.length; i += 1) {
-    if (code[i] === '(') depth += 1;
-    else if (code[i] === ')' && --depth === 0) return /^\s*(?::\s*[^;{}()=]+?)?\s*\{/.test(code.slice(i + 1, i + 200));
-  }
-  return false;
-}
-
 function checkNativeDialogs(file, text, code) {
-  for (const m of code.matchAll(NATIVE_DIALOG)) {
-    const name = m[1] || m[2];
-    const open = m.index + m[0].length - 1;
-    const before = code.slice(Math.max(0, m.index - 12), m.index);
-    if (!m[2] && (isDeclaration(code, open) || /\bfunction\s+$/.test(before))) continue;
-    report(file, lineOf(code, m.index), 'U29', 'error', `${name}() opens a native dialog of the browser (language of the browser, not testable): use the confirmation dialog of the app (U05).`);
-  }
+  // alert(), confirm() and prompt() are ESLint's job (no-alert, X54): here only beforeunload.
   // beforeunload is in a string or an event name, which blankOut removes: search the text without
   // the comments. The handler is what follows the occurrence up to the end of the call
   // (addEventListener(..., handler)) or, for a decorator (@HostListener), the method under it.
@@ -739,11 +706,7 @@ function checkNativeDialogs(file, text, code) {
 
 function checkHtml(file, raw) {
   const text = raw.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
-  for (const m of text.matchAll(/<button\b[^>]*>/gis)) {
-    if (!/\btype\s*=|\[type\]|\[attr\.type\]/i.test(m[0])) {
-      report(file, lineOf(text, m.index), 'A09', 'error', '<button> without an explicit type.');
-    }
-  }
+  // A09 (button without type): ESLint, @angular-eslint/template/button-has-type (X54).
   for (const m of text.matchAll(/<button\b[^>]*>/gis)) {
     // A disabled button (attribute or binding) that gets pointer-events back through a class.
     if (/(^|\s)(\[disabled\]|disabled)(\s*=|\s|\/?>|$)/i.test(m[0]) && /\bpointer-events-auto\b|\[style\.pointer-events\]/.test(m[0])) {
@@ -1136,6 +1099,52 @@ function checkSchedule() {
     }
   });
 }
+// --- Linter configuration (X54) ----------------------------------------------------------------
+// The checks a linter already does were moved out of this script (0.25.0): they are only made if
+// the project's configuration has them. With --all, or when a configuration file is in scope.
+const RUFF_CONFIG = 'django/ruff.toml';
+const ESLINT_CONFIGS = ['angular/eslint.config.js', 'angular/eslint.config.mjs', 'angular/eslint.config.cjs'];
+
+function checkLinterConfig() {
+  if (existsSync(path.join(root, 'django', 'manage.py'))) {
+    const text = existsSync(path.join(root, RUFF_CONFIG)) ? readFileSync(path.join(root, RUFF_CONFIG), 'utf8') : null;
+    if (text === null) {
+      report(RUFF_CONFIG, 1, 'D35', 'error', 'django/ruff.toml is missing: copy the model templates/django/ruff.toml of the plugin.');
+    } else {
+      const select = text.replace(/#[^\n]*/g, '').match(/^\s*(?:extend-)?select\s*=\s*\[([^\]]*)\]/m)?.[1] || '';
+      const families = [...select.matchAll(/["']([A-Z]+\d*)["']/g)].map((m) => m[1]);
+      const missing = ['N', 'DTZ', 'T20'].filter((family) => !families.includes(family) && !families.includes('ALL'));
+      if (missing.length) {
+        report(RUFF_CONFIG, 1, 'D35', 'error', `ruff.toml does not select ${missing.join(', ')}: check-rules no longer checks naive dates (D07), print() and names itself, add them to "select" as in the model templates/django/ruff.toml.`);
+      }
+    }
+  }
+  if (existsSync(path.join(root, 'angular', 'angular.json'))) {
+    const name = ESLINT_CONFIGS.find((f) => existsSync(path.join(root, f)));
+    if (!name) {
+      report(ESLINT_CONFIGS[0], 1, 'Q13', 'error', 'angular/eslint.config.js is missing: copy the model templates/angular/eslint.config.js of the plugin.');
+      return;
+    }
+    // Only the comment lines are dropped: a glob such as '**/*.ts' looks like a block comment.
+    const text = readFileSync(path.join(root, name), 'utf8').replace(/^[ \t]*\/\/[^\n]*/gm, '');
+    const needed = {
+      'no-restricted-imports': 'A05, imports with ../',
+      'no-alert': 'U29, native dialogs',
+      '@angular-eslint/template/button-has-type': 'A09, buttons without type',
+      '@angular-eslint/prefer-on-push-component-change-detection': 'A24, OnPush',
+    };
+    for (const [rule, what] of Object.entries(needed)) {
+      const setting = text.match(new RegExp(`['"]${rule.replace(/[/@-]/g, '\\$&')}['"]\\s*:\\s*(\\[\\s*)?['"](\\w+)['"]`));
+      if (!setting) {
+        report(name, 1, 'Q13', 'error', `ESLint rule ${rule} is missing (${what}): check-rules no longer checks it itself, copy it from the model templates/angular/eslint.config.js.`);
+      } else if (setting[2] === 'off') {
+        report(name, 1, 'Q13', 'warning', `ESLint rule ${rule} is off (${what}): an exception needs its reason in PROGETTO.md.`);
+      }
+    }
+  }
+}
+if (all || (requested || []).some((f) => f === RUFF_CONFIG || ESLINT_CONFIGS.includes(f))) checkLinterConfig();
+
 if (all || (requested || []).some((f) => f === SCHEDULE || /(^|\/)management\/commands\/[^/]+\.py$/.test(f))) checkSchedule();
 
 // G09: only a script is executable. In fmcinfo dozens of files (CLAUDE.md, NGINX.CONF, package.json...)
