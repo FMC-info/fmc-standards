@@ -2,6 +2,7 @@
 
 ## 0.25.0 (non pubblicata)
 
+- **`/fmc:verifica`, l'argomento è la base** (da bartolomeo, dove `/fmc:verifica <ramo>` ha verificato la parte sbagliata): descrizione, testo d'aiuto e istruzioni dicono che si verifica sempre il ramo corrente e che l'argomento è la base del confronto. `diff-areas.mjs` scrive per prima riga l'intervallo controllato (`Range checked: <base>..<HEAD>, branch <ramo> since <base>, N commit(s)`, campo `range` nel `--json`) e avvisa quando l'argomento sembra il ramo da verificare (0 commit dopo la base): la verifica si ferma e dice come rilanciare. Il rapporto comincia con l'intervallo, poi l'esito.
 - **G08, esempio di Tailwind** (da bartolomeo): Tailwind cerca le classi anche nei commenti, quindi un commento con «dropdown», «progress» o «steps» aggiunge alla build il CSS dei componenti DaisyUI con quel nome (e toglierlo lo toglie). La fase dei soli commenti lo vede come differenza vera: il commento si riscrive senza quelle parole, o la differenza si accetta nel commit dicendo perché.
 - **comments-only-check.mjs (X53)**: per un CSS compilato che cambia elenca le regole in più (`+`) e in meno (`-`), con le at-rule intorno (`@media (hover:hover) .dropdown:hover ...`); nel `--json` i campi `cssAdded` e `cssRemoved`. Test con un Tailwind finto che legge i commenti.
 

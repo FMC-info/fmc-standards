@@ -1006,6 +1006,35 @@ test('diff-areas groups the changed files by review area', () => {
   assert.deepEqual(area('Configurazione e produzione'), ['django/.env.example']);
   assert.deepEqual(report.others, ['docs/notes.md']);
   assert.equal(spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs'), 'no-such-branch'], { cwd: root }).status, 2);
+  // The range checked comes first: the argument is the base, the branch checked is the current one.
+  const head = git('rev-parse', '--short', 'HEAD').stdout.trim();
+  const base = git('rev-parse', '--short', 'main').stdout.trim();
+  assert.deepEqual(report.range, { base: 'main', baseCommit: base, branch: 'work', head, commits: 1 });
+  assert.equal(report.warning, '');
+  const text = spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs'), 'main'], { cwd: root, encoding: 'utf8' }).stdout;
+  assert.equal(text.split('\n')[0], `Range checked: ${base}..${head}, branch work since main (base), 1 commit(s) plus uncommitted changes`);
+});
+
+test('diff-areas: a branch given as the one to check instead of its base gives 0 commits and a warning (bartolomeo)', () => {
+  const root = makeProject({ 'django/apps/crm/models.py': 'x = 1\n' });
+  const git = (...a) => spawnSync('git', ['-c', 'user.email=t@e.x', '-c', 'user.name=t', ...a], { cwd: root, encoding: 'utf8' });
+  git('branch', '-M', 'main');
+  git('checkout', '-q', '-b', 'std/7-commenti');
+  writeFileSync(path.join(root, 'django/apps/crm/models.py'), 'x = 2\n');
+  git('commit', '-qam', 'part 7');
+  // On std/7, "/fmc:verifica std/7-commenti" compares the branch with itself.
+  const res = spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs'), 'std/7-commenti'], { cwd: root, encoding: 'utf8' });
+  assert.equal(res.status, 0);
+  const lines = res.stdout.split('\n');
+  assert.match(lines[0], /^Range checked: (\w+)\.\.\1, branch std\/7-commenti since std\/7-commenti \(base\), 0 commit\(s\)/);
+  assert.equal(lines[1], 'Warning: std/7-commenti is the base, not the branch to check: the branch checked is always the current one (std/7-commenti), here against itself. Give its base instead, e.g. /fmc:verifica main or the std/ branch before it.');
+  // On main, a later branch given as argument: main has no commits after it.
+  git('checkout', '-q', 'main');
+  const later = spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs'), 'std/7-commenti', '--json'], { cwd: root, encoding: 'utf8' });
+  assert.match(JSON.parse(later.stdout).warning, /^Warning: std\/7-commenti is the base, not the branch to check, and main has no commits after it\. To check std\/7-commenti, run git switch std\/7-commenti/);
+  git('checkout', '-q', 'std/7-commenti');
+  // Uncommitted changes only: the range says so.
+  assert.match(spawnSync(process.execPath, [path.join(scripts, 'diff-areas.mjs')], { cwd: root, encoding: 'utf8' }).stdout, /^Range checked: uncommitted changes of branch std\/7-commenti \(\w+\)\n/);
 });
 
 // --- sync-standards.mjs -------------------------------------------------------------
