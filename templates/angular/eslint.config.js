@@ -24,6 +24,10 @@ module.exports = defineConfig([
       'no-alert': 'error',
       // G08: no console.log left in the code (console.warn and console.error stay).
       'no-console': ['warn', { allow: ['warn', 'error'] }],
+      // Q31: readability limits, warnings until the project closes its phase (then 'error').
+      complexity: ['warn', 10],
+      'max-lines-per-function': ['warn', { max: 60, skipBlankLines: true, skipComments: true }],
+      'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }],
       // A24: OnPush is the default of Angular 22; Eager (and the deprecated Default) is never written.
       '@angular-eslint/prefer-on-push-component-change-detection': 'error',
     },
@@ -35,6 +39,11 @@ module.exports = defineConfig([
       // A09: every button says its type.
       '@angular-eslint/template/button-has-type': 'error',
     },
+  },
+  {
+    // A describe() block is one long function by nature, and a spec file grows with its cases.
+    files: ['**/*.spec.ts'],
+    rules: { 'max-lines-per-function': 'off', 'max-lines': 'off' },
   },
   // Project exceptions (each one with its reason in PROGETTO.md).
 ]);

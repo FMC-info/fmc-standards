@@ -294,6 +294,12 @@ function checkPython(file, text) {
   }
   const isTest = /(^|\/)tests?\/|test_[^/]*\.py$/.test(file);
   const isCommand = /\/management\/commands\//.test(file);
+  // Q31: a file of more than 400 lines is hard to read in one go (tests and migrations left out;
+  // for TypeScript it is ESLint's max-lines). Blank lines and comment lines do not count.
+  if (file.startsWith('django/') && !isTest && !/(^|\/)migrations\//.test(file)) {
+    const lines = text.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length;
+    if (lines > 400) report(file, 1, 'Q31', 'warning', `${lines} lines of code: over 400 a file is split by responsibility (Q31).`);
+  }
   // D56: a test that needs PostgreSQL skips with a reason (@skipUnlessDBFeature, @skipUnless(...,
   // "reason")), so the result says "skipped". An early return on a database condition hides it.
   if (isTest) {

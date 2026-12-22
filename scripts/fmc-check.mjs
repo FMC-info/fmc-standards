@@ -102,6 +102,22 @@ function postgresStep(python, testSettings, env) {
   ];
 }
 
+const ADVISORY_RUFF = ['C901', 'PLR0915', 'ANN001', 'ANN201'];
+
+/** The advisory ruff run never fails the check: it says how many findings there are, per code. */
+function ruffAdvisoryOutcome(res) {
+  let findings;
+  try {
+    findings = JSON.parse(res.stdout || '[]');
+  } catch {
+    return { status: 'SKIP', summary: 'ruff output not readable (an older ruff?)' };
+  }
+  const counts = {};
+  for (const f of findings) counts[f.code] = (counts[f.code] || 0) + 1;
+  const parts = ADVISORY_RUFF.filter((code) => counts[code]).map((code) => `${code} ${counts[code]}`);
+  return { status: 'PASS', summary: parts.length ? `${findings.length} to look at, not blocking (${parts.join(', ')}; Q31)` : 'nothing to report (Q31)' };
+}
+
 /** One check: where it runs, the command, and how to read a one-line summary from its output. */
 function backendSteps() {
   if (!existsSync(path.join(django, 'manage.py'))) return [];
@@ -111,6 +127,9 @@ function backendSteps() {
   return [
     { name: 'ruff check', cwd: django, cmd: ruff, args: ['check', '.'], summary: /All checks passed!|Found \d+ errors?.*/ },
     { name: 'ruff format', cwd: django, cmd: ruff, args: ['format', '--check', '.'], summary: /\d+ files? (already formatted|would be reformatted).*/ },
+    // Q31: readability limits and type hints, only counted. They block once the project adds the
+    // codes to "select" in its ruff.toml: then the step above reports them.
+    { name: 'ruff (advisory)', cwd: django, cmd: ruff, args: ['check', '.', '--select', ADVISORY_RUFF.join(','), '--output-format', 'json', '--exit-zero'], outcome: ruffAdvisoryOutcome },
     { name: 'migrations', cwd: django, cmd: python, args: ['manage.py', 'makemigrations', '--check', '--dry-run', ...testSettings], env, summary: /No changes detected|Migrations for .*/ },
     { name: 'Django tests', cwd: django, cmd: python, args: ['manage.py', 'test', '--noinput', ...testSettings], env, summary: /Ran \d+ tests? in [\d.]+s/, result: /^(OK.*|FAILED.*)$/m, failWhen: [NO_DJANGO_TESTS, NO_DJANGO_TESTS_MESSAGE] },
     ...postgresStep(python, testSettings, env),

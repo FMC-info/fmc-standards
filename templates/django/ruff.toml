@@ -16,6 +16,15 @@ extend-exclude = ["migrations", "*/migrations/*"]
 # Un'eccezione voluta si scrive sulla riga con `# noqa: <codice>` e il motivo.
 select = ["E4", "E7", "E9", "F", "B", "UP", "DJ", "C4", "I", "S", "N", "DTZ", "T20"]
 
+# Q31: limiti di leggibilità. Oggi li segnala solo fmc-check, in un giro informativo che non blocca
+# (C901 complessità, PLR0915 istruzioni per funzione, ANN001 e ANN201 type hint). Quando il progetto
+# chiude la sua fase, quei codici si aggiungono a "select" qui sopra e diventano errori.
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-statements = 50
+
 [lint.per-file-ignores]
 # Nei test: assert, password finte e un print con il conteggio dei controlli sono normali.
 "**/tests/**" = ["S101", "S105", "S106", "S107", "S311", "T201"]

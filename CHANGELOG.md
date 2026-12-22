@@ -2,6 +2,16 @@
 
 ## 0.25.0 (non pubblicata)
 
+- **Risposte alle domande del 22/12/2026 (Q61-Q84)**:
+  - **G03, sorgente del frontend in inglese** (Q81): come il backend; l'italiano è una lingua tradotta come le altre. **Nei siti**: il passaggio è una fase del piano, gli id restano e i testi italiani di oggi diventano la traduzione `it`.
+  - **D23, password senza composizione obbligatoria** (Q80, con OWASP letto il 22/12/2026): lunghezza minima da `.env` (default 12, 15 dove manca la doppia chiave) e i quattro validatori di Django; maiuscole, numeri e caratteri speciali restano facoltativi da `.env`. Nel pacchetto con la versione che passa a django-allauth.
+  - **D61 riscritta** (Q75): dice ciò che il pacchetto controlla, cioè che ogni vista DRF porta il blocco del cambio obbligato della password (`fmc_auth.E005`); permessi e filtri restano ai test di D14 e D15.
+  - **Q31, limiti di leggibilità come avvisi** (nuova regola, Q76): complessità 10, funzioni di 60 righe (50 istruzioni in Python), file di 400 righe, type hint in Python. ESLint li segnala come `warn` nel modello; `fmc-check` ha un passo nuovo `ruff (advisory)` che li conta senza fallire; `check-rules` avvisa per un file Python oltre le 400 righe. Diventano errori quando il sito chiude la sua fase.
+  - **X01**: obiettivo dichiarato WCAG 2.2 livello AA; i 44 px delle aree cliccabili sono una scelta fmc, non la convenzione (che ne chiede 24).
+  - **Commit e rami** (Q83): messaggio `<tipo>(<area>): <cosa cambia>` in inglese; rami `feat/<nome>` e `fix/<nome>` oltre a `std/` e `hotfix/`.
+  - **D14, email in uscita** (Q79): decisa la tabella delle email in uscita con un comando che riprova, in `fmc-django`; fino ad allora resta il thread.
+  - **P20** (Q70, Q71): un comando di un pacchetto si avvolge in un comando del sito con `call_command`; il file mancante resta un avviso.
+  - **docs/lavori-futuri.md**: forma delle regole nella 0.26.0 (Q74), nomi del modello Log (Q84), validatore `DigitPasswordValidator` (Q67), schema OpenAPI (Q83), controllo dei tipi, copertura e accessibilità automatica (Q76), regole del rilascio per il server nuovo (Q82); limite dell'accesso e caratteri speciali da valutare con django-allauth (Q65, Q66).
 - **Dependabot solo per le action di GitHub** (Q02, approvato il 22/12/2026): modello nuovo `templates/github/dependabot.yml` (una pull request raggruppata al mese) e lo stesso file in questo repository. Le versioni di Python e npm restano una scelta (C04); per le vulnerabilità si accendono gli aggiornamenti di sicurezza di Dependabot nelle impostazioni del repository. **Nei siti**: il file lo crea `/fmc:standardizza`, l'impostazione la accende l'utente.
 - **docs/lavori-futuri.md**: errori del frontend nel log di audit, con `@fmc/ui` e `fmc-django` (niente servizio esterno di raccolta degli errori).
 - **Regole del codice separate dalle istruzioni per Claude** (approvato il 22/12/2026): `workflow.md` passa da `rules/` a `process/`; nei progetti arriva sempre in `.claude/standards/workflow.md`, quindi i `CLAUDE.md` esistenti non cambiano. Le due regole che valgono per chiunque scriva il codice escono da lì: G12 (script in inglese) va in `general.md`, Q10 (rinomine e test) in `quality.md`.

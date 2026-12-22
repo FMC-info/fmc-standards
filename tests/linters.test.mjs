@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { checkRules, djangoPython, isWindows, makeProject, modelFile, write } from './helpers.mjs';
+import { checkRules, djangoPython, isWindows, makeProject, modelFile, scripts, write } from './helpers.mjs';
 
 const lintDir = path.resolve(import.meta.dirname, 'lint');
 const eslintBin = path.join(lintDir, 'node_modules', '.bin', isWindows ? 'eslint.cmd' : 'eslint');
@@ -20,6 +20,9 @@ const ruffCommand = (() => {
   }
   return null;
 })();
+
+/** fmc-check looks for ruff on the PATH: add the folder of the test Python, where pip puts it. */
+const ruffEnv = { ...process.env, PATH: [djangoPython && path.isAbsolute(djangoPython) ? path.dirname(djangoPython) : '', process.env.PATH].filter(Boolean).join(path.delimiter) };
 
 test('the model ruff.toml finds the machine clock, print() and names against PEP 8 (D07, G08, X54)', { skip: !ruffCommand && 'no ruff' }, () => {
   const root = makeProject({
@@ -78,10 +81,13 @@ test('the model eslint.config.js finds ../ imports, any, native dialogs, Eager a
     '}',
     '',
   ].join('\n'));
+  // Q31: eleven branches in one function, a warning until the project closes its phase.
+  put('src/app/features/crm/busy.ts', `export function busy(n: number): number {\n${Array.from({ length: 10 }, (_, i) => `  if (n === ${i}) return ${i + 1};`).join('\n')}\n  return 0;\n}\n`);
   put('src/app/features/crm/crm.html', '<button (click)="go()">Vai</button>\n<button type="button" (click)="go()">Vai</button>\n');
   const res = spawnSync(eslintBin, ['src', '-f', 'json'], { cwd: work, encoding: 'utf8', shell: isWindows });
   const found = JSON.parse(res.stdout).flatMap((f) => f.messages.map((m) => `${path.basename(f.filePath)}:${m.line}:${m.severity === 2 ? 'error' : 'warning'}:${m.ruleId}`)).sort();
   assert.deepEqual(found, [
+    'busy.ts:1:warning:complexity',
     'crm.html:1:error:@angular-eslint/template/button-has-type',
     'crm.ts:2:error:no-restricted-imports',
     'crm.ts:4:error:@angular-eslint/prefer-on-push-component-change-detection',
@@ -124,4 +130,31 @@ test('check-rules: the linter configurations of the project have the checks move
   rmSync(path.join(root, 'django', 'ruff.toml'));
   rmSync(path.join(root, 'angular', 'eslint.config.js'));
   assert.deepEqual(linter(checkRules(root, ['--all']).report), ['error:angular/eslint.config.js:missing file', 'error:django/ruff.toml:missing file']);
+});
+
+test('fmc-check counts the readability findings of ruff without failing (Q31)', { skip: !ruffCommand && 'no ruff' }, () => {
+  const branches = Array.from({ length: 11 }, (_, i) => `    if value == ${i}:\n        return ${i + 1}`).join('\n');
+  const root = makeProject({
+    'django/manage.py': '',
+    'django/apps/crm/services.py': `def busy(value):\n${branches}\n    return 0\n`,
+  });
+  const res = spawnSync(process.execPath, [path.join(scripts, 'fmc-check.mjs'), '--only', 'backend', '--no-audit', '--json'], { cwd: root, encoding: 'utf8', env: ruffEnv });
+  const report = JSON.parse(res.stdout);
+  const advisory = report.results.find((r) => r.name === 'ruff (advisory)');
+  // Too complex, no type hints on the argument and on the return value: counted, never a failure.
+  assert.equal(advisory.status, 'PASS', JSON.stringify(advisory));
+  assert.match(advisory.summary, /^3 to look at, not blocking \(C901 1, ANN001 1, ANN201 1; Q31\)$/);
+  assert.equal(report.results.find((r) => r.name === 'ruff check').status, 'PASS');
+});
+
+test('check-rules warns about a Python file of more than 400 lines of code (Q31)', () => {
+  const root = makeProject({ 'docs/a.md': 'x\n' });
+  const body = (n) => `${Array.from({ length: n }, (_, i) => `A${i} = ${i}`).join('\n')}\n# a comment\n\n`;
+  write(root, 'django/apps/crm/big.py', body(401));
+  write(root, 'django/apps/crm/fine.py', body(400));
+  write(root, 'django/apps/crm/tests/test_big.py', body(900));
+  write(root, 'django/apps/crm/migrations/0001_initial.py', body(900));
+  const { status, report } = checkRules(root, ['--all']);
+  assert.equal(status, 0, 'Q31 is only a warning');
+  assert.deepEqual(report.findings.filter((f) => f.rule === 'Q31').map((f) => `${f.level}:${f.file}`), ['warning:django/apps/crm/big.py']);
 });

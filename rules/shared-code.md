@@ -33,7 +33,7 @@
   | tutti i testi dei componenti dai token (nessun testo, `aria-label` o `title` fisso, con il test del pacchetto) e punto di ingresso leggero `@fmc/ui/texts` | G03 | @fmc/ui 0.7.0 |
   | barra dei filtri: ricerca senza etichetta visibile con nome accessibile | U27 | @fmc/ui 0.7.0 |
   | campo data nuovo con calendario accessibile, anche con l'ora e come intervallo, formato del sito e ISO verso l'API (fino ad allora campi nativi come deroga temporanea in `docs/lavori-futuri.md`) | U31 | @fmc/ui 0.8.0 |
-  | viste DRF del progetto solo dalle basi del pacchetto, controllo all'avvio; eccezione con `ForcedChangeMixin` davanti alla vista, non nei settings | D61 | fmc-django 0.7.0, eccezione da fmc-django 0.7.1 |
+  | blocco del cambio obbligato della password in ogni vista DRF, controllo di sistema `fmc_auth.E005`; `ForcedChangeMixin` per le viste di terzi | D61 | fmc-django 0.7.0, `ForcedChangeMixin` da fmc-django 0.7.1 |
   | guard `CanDeactivate` per le modifiche non salvate, con la finestra di conferma dell'app e `beforeunload` alla chiusura della scheda | U29 | @fmc/ui 0.7.0 |
   | accesso per nome utente con l'email facoltativa (base del modello Utente, vincolo sulle sole email presenti) | AU07, AU08 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | gestione degli utenti da parte dello staff: crea, disattiva, elimina senza tracce, password provvisoria mostrata una volta, cambio obbligato al primo accesso | AU13, U25, U26 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
@@ -42,6 +42,8 @@
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
   | durata propria per i log del dominio di sistema in `cleanup_old_logs` | L21 | fmc-django, versione dopo la 0.7.2 |
+  | tabella delle email in uscita con comando di invio che riprova | D14, D26 | fmc-django, versione con bartolomeo |
+  | password: quattro validatori di Django, composizione facoltativa da `.env` | D23 | fmc-django, versione con django-allauth |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
   | tabella e form dei metadati: `@fmc/ui/table`, `@fmc/ui/meta-form`, `@fmc/ui/crud` con `embedded`; il campo mese (UI64) c'è dalla 0.5.0 come modo `year-month` di `fmc-date-field` (due select, non `input type=month`), e il form dei metadati lo salva come primo giorno del mese | UI64-UI66 | @fmc/ui 0.6.0 |
