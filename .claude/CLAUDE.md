@@ -26,7 +26,7 @@ Le domande per l'utente stanno **solo** nella scheda **Domande** (ID, argomento,
 | `tests/` | Test degli hook su progetti finti, eseguiti dalla CI su Linux e Windows |
 | `templates/` | Modelli dei file di progetto, del brief e del piano dei contenuti |
 | `docs/GUIDA.md` | Guida all'uso per l'utente |
-| `docs/lavori-futuri.md` | Lavori dei pacchetti decisi ma non ancora legati a una versione |
+| `docs/lavori-futuri.md` | Lavori dei pacchetti e del plugin decisi ma non ancora legati a una versione |
 
 ## Scrittura
 - Regole, agenti, comandi e guida in italiano; script con codice, messaggi e commenti in inglese.
