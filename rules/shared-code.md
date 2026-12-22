@@ -2,7 +2,7 @@
 
 ## Scheletri riusabili (frontend)
 - Tabella, form, pagina CRUD, dettaglio e finestre di dialogo sono scheletri in `shared/ui/<scheletro>/`. La pagina della feature lo importa e lo popola con una configurazione `<dominio>.config.ts`: 10 tabelle = 10 config, un solo disegno. [fmc: una sola copia degli scheletri] (K01)
-- Un'eccezione grafica o di comportamento si scrive nei file della feature (`.ts`, `.html`, `.css`): opzioni della config, modelli personalizzati per celle e azioni (`ng-template`), CSS locale. Lo scheletro non si modifica per un caso singolo. [fmc: eccezioni locali] (K02)
+- Un'eccezione grafica o di comportamento si scrive nei file della feature (`.ts`, `.html`, `.css`): opzioni della config, modelli personalizzati per celle e azioni (`ng-template`), CSS locale. Lo scheletro non si modifica per un caso singolo, e oltre la soglia di U32 la pagina si scrive su misura. [fmc: eccezioni locali] (K02)
 
 ## Pacchetti condivisi
 - Uguali in tutti i progetti, installati e non copiati: log di audit, meccanismo di autenticazione, common (basi, permessi, viewset, paginazione), scheletri UI. Il modello Utente resta in ogni progetto. [fmc: installati, non copiati] (K03)
@@ -41,6 +41,7 @@
   | gestione utenti: password di chi agisce per eliminare un utente e per la password provvisoria, limite dei tentativi solo sulle password sbagliate; avviso del cambio a chi ha l'email, senza la password | AU13 | fmc-django 0.7.2, @fmc/ui 0.7.1 (l'avviso solo fmc-django) |
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
+  | durata propria per i log del dominio di sistema in `cleanup_old_logs` | L21 | fmc-django, versione dopo la 0.7.2 |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
   | tabella e form dei metadati: `@fmc/ui/table`, `@fmc/ui/meta-form`, `@fmc/ui/crud` con `embedded`; il campo mese (UI64) c'è dalla 0.5.0 come modo `year-month` di `fmc-date-field` (due select, non `input type=month`), e il form dei metadati lo salva come primo giorno del mese | UI64-UI66 | @fmc/ui 0.6.0 |

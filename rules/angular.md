@@ -40,6 +40,7 @@
 - Binding `class` e `style` al posto di `ngClass` e `ngStyle`. [Conv: ng-style] (V03)
 - Gestori chiamati per l'azione (`saveUser`, non `handleClick`); hook del ciclo di vita brevi. [Conv: ng-style] (V03)
 - Componenti con file separati (`.ts`, `.html`, `.css`), `input()` e `output()`, selettore con prefisso `app-`. [fmc: componenti uniformi] (A08)
+- Ogni componente dichiara `changeDetection: ChangeDetectionStrategy.OnPush`: la guida zoneless di Angular lo raccomanda per i componenti dell'applicazione. ESLint lo controlla (`@angular-eslint/prefer-on-push-component-change-detection`). [Conv: ng-zoneless] (A24)
 - Pulsanti sempre con `type` esplicito. [Conv: wcag] (A09)
 - Import sempre con gli alias (`@core`, `@shared`...), mai `../`. [fmc: import stabili nei refactoring] (A05)
 - Una feature non importa un'altra feature; la config sta accanto al componente. [fmc: feature indipendenti] (A07)

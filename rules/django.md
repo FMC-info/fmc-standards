@@ -9,14 +9,15 @@
 | Endpoint | `apps/<dominio>/urls.py` (router DRF), incluso da `config/urls.py` sotto `/api/<dominio>/`; un prefisso per pubblico (vedi API) |
 | Modello di dominio | `apps/<dominio>/models.py` |
 | Base astratta comune (date e utente di creazione e modifica) | `common/models.py` |
-| Base astratta condivisa da due domini (es. una fotografia ereditata da contabilità e archivio) | `common/models.py` del progetto, mai nel pacchetto (K06): le app non si importano (D02) |
+| Base astratta condivisa da due domini (es. una fotografia ereditata da contabilità e archivio) | `common/models.py` del progetto, mai nel pacchetto (K06) |
 | Scelte di un campo | `apps/<dominio>/choices.py` come `TextChoices`/`IntegerChoices`; se servono a più app, `common/choices.py` |
 | Query di lettura | Metodi di `QuerySet`/`Manager` personalizzati in `models.py` (o `managers.py` se diventano tanti) |
 | Operazione con regole su più modelli | `apps/<dominio>/services.py` (solo in quel caso) |
 | Serializer | `apps/<dominio>/api/serializers.py` |
 | ViewSet | `apps/<dominio>/api/views.py`, eredita da `common/viewsets.py` |
 | Effetto dopo un salvataggio (email, file) nella stessa app | Funzione in `apps/<dominio>/services.py`, chiamata in modo esplicito da chi salva; mai in view o serializer (D06). Il log di audit usa i segnali (L17) |
-| Comunicazione fra app | Segnale dichiarato in `common/signals.py` |
+| Evento fra app (qualcosa è successo, chi vuole reagisce) | Segnale dichiarato in `common/signals.py` (D42) |
+| Lettura o chiamata verso un'altra app | Import diretto, solo verso uno strato più basso (D02) |
 | Permesso riusabile | `common/permissions.py` (`PublicReadOnly`, `IsClient`, `IsStaff`); di un solo dominio in `apps/<dominio>/permissions.py` |
 | Validatore riusabile | `common/validators.py` |
 | Utilità senza dominio | `common/utils/<area>.py` (`dates.py`, `files.py`...), mai un `utils.py` unico |
@@ -37,16 +38,19 @@
 (B01-B28, D01, D03, D10, D11, D12, D31, D32, D33, D34, V05-V08)
 
 ## App e dipendenze
-- Le app non si importano mai fra loro. Le FK verso un'altra app usano il riferimento per stringa (`ForeignKey('registry.Customer')`); ogni scambio passa da un segnale in `common/signals.py`. [fmc: app spostabili e indipendenti] (D02)
-  - Vietati anche gli equivalenti dinamici: `apps.get_model()`, `get_app_config()`, `get_registered_model()`, `import_module()`, `import_string()` verso un'altra app.
-  - Una lista di scelta con i record di un'altra app (es. il cliente in un contratto) arriva dalla FK per stringa (metadati `OPTIONS`) o dall'API dell'altra app, non da un import.
-  - Eccezione: i test possono importare le factory di altre app.
-  - `common` non importa nessuna app. Lo controlla il test `test_dependencies.py` (vedi `quality.md`).
-- **Ogni segnale** in `common/signals.py` ha sopra un commento di una riga con chi lo emette e chi lo riceve; argomenti e risposte stanno in `docs/codice/` (G08, G16). Le risposte si leggono con una funzione accanto al segnale (`find_<cosa>`, `collect_<cosa>`), mai ripetendo il ciclo nelle app. `send()` quando un errore del ricevente deve annullare l'operazione (stessa transazione, D39); `send_robust()` solo per letture e operazioni accessorie, e allora la funzione scrive nel log ogni risposta che è un'eccezione, perché `send_robust()` la nasconde. [fmc: segnali fra app tracciabili] (D42)
+- **Dipendenze fra app a senso unico e dichiarate.** Un'app importa un'altra app solo se questa sta in uno **strato più basso** dell'elenco `LAYERS` di `common/tests/test_dependencies.py`, scritto dal basso verso l'alto: con `[{"apps.registry"}, {"apps.crm"}, {"apps.billing"}]`, `billing` importa `crm` e `registry`, mai il contrario. Due app dello stesso strato non si importano; un'app fuori dall'elenco non importa e non è importata da nessuna. Niente dipendenze circolari, in nessuna forma. [fmc: dipendenze fra app visibili] (D02)
+  - L'elenco degli strati è una scelta di struttura: si scrive con il motivo in `PROGETTO.md` e cambia solo con il sì dell'utente, mai per far passare un import.
+  - Dal basso verso l'alto si comunica solo con un **evento**, cioè un segnale di `common/signals.py` (D42): l'app più bassa dice cosa è successo e non sa chi ascolta.
+  - Le FK verso un'altra app usano il riferimento per stringa in ogni direzione (`ForeignKey('registry.Customer')`).
+  - Valgono come import gli equivalenti dinamici: `apps.get_model()`, `get_app_config()`, `get_registered_model()`, `import_module()`, `import_string()`.
+  - `common` non importa nessuna app. I test possono importare le factory di altre app.
+  - Lo controlla il test `test_dependencies.py` (vedi `quality.md`). Con `LAYERS` vuoto nessuna app ne importa un'altra, come prima di questa regola.
+  - Il codice esistente che legge i dati di un'altra app con un segnale (`find_<cosa>`, `collect_<cosa>`) resta com'è finché una fase del piano non lo tocca.
+- **I segnali fra app sono eventi**: dicono che qualcosa è successo (un record creato, un pagamento ricevuto), non si usano per chiedere dati a un'altra app nel codice nuovo (D02). Ogni segnale in `common/signals.py` ha sopra un commento di una riga con chi lo emette e chi lo riceve; argomenti e risposte stanno in `docs/codice/` (G08, G16). Dove un segnale esistente restituisce dati, le risposte si leggono con una funzione accanto al segnale (`find_<cosa>`, `collect_<cosa>`), mai ripetendo il ciclo nelle app. `send()` quando un errore del ricevente deve annullare l'operazione (stessa transazione, D39); `send_robust()` solo per letture e operazioni accessorie, e allora la funzione scrive nel log ogni risposta che è un'eccezione, perché `send_robust()` la nasconde. [fmc: segnali fra app tracciabili] (D42)
 - Se un'app si sposta, `AppConfig.label` resta invariato, con un commento di una riga accanto (`# D04: label kept after the move`). Poi si cercano e si aggiornano tutti i riferimenti per stringa e si lancia `makemigrations --check`. [Conv: dj-apps] (D04, D05, D29)
 
 ## Dove va la logica
-- Letture nei metodi di QuerySet/Manager; regole su più modelli in `services.py`; serializer e view sottili. Un effetto dopo il salvataggio dentro la stessa app è una **chiamata esplicita** a una funzione del servizio, non un segnale `post_save`: la documentazione di Django sconsiglia i segnali quando mittente e ricevente sono nello stesso progetto, e un segnale non scatta con `bulk_create` né con `update()`. I segnali restano fra app (D02) e per il log di audit (L17). Vale per il codice nuovo: quello esistente si cambia solo se una fase del piano lo tocca. [fmc: logica fuori da view e serializer] (D06)
+- Letture nei metodi di QuerySet/Manager; regole su più modelli in `services.py`; serializer e view sottili. Un effetto dopo il salvataggio dentro la stessa app è una **chiamata esplicita** a una funzione del servizio, non un segnale `post_save`: la documentazione di Django sconsiglia i segnali quando mittente e ricevente sono nello stesso progetto, e un segnale non scatta con `bulk_create` né con `update()`. I segnali restano per gli eventi fra app (D02, D42) e per il log di audit (L17). Vale per il codice nuovo: quello esistente si cambia solo se una fase del piano lo tocca. [fmc: logica fuori da view e serializer] (D06)
 
 ## Modelli
 - Campi con `verbose_name` in `_()`, parametri espliciti, FK sempre con `related_name`. [fmc: nomi chiari e traducibili] (D09)
@@ -94,7 +98,7 @@
 - `docs/permessi.md` contiene la **tabella dei permessi**: per ogni tabella, chi legge, chi scrive e con quale filtro, più le azioni anonime. Si legge e si aggiorna prima di aggiungere o cambiare un endpoint. Sta fuori da `PROGETTO.md`, che si carica in ogni sessione: in un gestionale la tabella è lunga e serve solo quando si toccano le API; in `PROGETTO.md` resta un rimando di una riga.
 - Gli URL della tabella valgono per gli endpoint nuovi (`/api/<dominio>/<pubblico>/<tabella>/`), anche nei progetti esistenti. Un progetto esistente tiene gli URL che ha già (es. `/api/manage/<tabella>/`) e scrive lo schema in `PROGETTO.md`. Per tenerli senza un router unico, l'`urls.py` dell'app espone una lista per pubblico (`urlpatterns`, `client_urlpatterns`, `manage_urlpatterns`) e `config/urls.py` le include ognuna sotto il suo prefisso.
 - Prima di spostare, unire o cambiare il permesso di un endpoint si scrivono i **test dei permessi**: anonimo, cliente sul proprio record, cliente su un record di un'altra società, staff. Spostare il codice non cambia gli URL e i test restano verdi. [fmc: permessi provati prima di cambiarli] (D14)
-- Serializer con `fields` espliciti (mai `__all__`), mai password o token in uscita, validazione in `validate()`. I testi in ingresso hanno gli a capo uniformati a `\n`: i form con un file partono in multipart e il browser li manda come `\r\n`; lo fa `fmc-django` (dalla 0.3.3) per tutti i `ModelSerializer`, i testi già salvati si correggono con una migrazione di dati. [Conv: drf-serializers] (D13)
+- Serializer con `fields` espliciti (mai `__all__`), mai password o token in uscita. La validazione sta nel serializer, mai nella vista: `validate_<campo>()` per un campo solo, `validate()` per le regole fra più campi, validatori riusabili in `common/validators.py`. I testi in ingresso hanno gli a capo uniformati a `\n`: i form con un file partono in multipart e il browser li manda come `\r\n`; lo fa `fmc-django` (dalla 0.3.3) per tutti i `ModelSerializer`, i testi già salvati si correggono con una migrazione di dati. [Conv: drf-serializers] (D13)
 - FK nei form generici: `<nome>_id` in scrittura, `<nome>` annidato in lettura. [fmc: form generici uniformi] (D17)
 - **Campi URL**: accettano l'indirizzo con o senza `https://`; senza schema, il backend aggiunge `https://` prima di validarlo e salvarlo. Il testo d'aiuto del campo mostra un esempio (`www.esempio.it`). [fmc: URL inseriti senza errori] (D54)
 - Filtri con `filter_map` dichiarativo, dal `FilterMapMixin` di `fmc-django` (una sola copia); booleani come `1`/`0`. Un valore che non si converte (data, numero, id) risponde `400` sul parametro, mai ignorato in silenzio. Niente django-filter: la documentazione di DRF lo presenta come una delle opzioni, qui `FilterMapMixin` per avere un solo stile e il `400` sul parametro errato con una dipendenza in meno. [Nei pacchetti da: fmc-django 0.5.0, K10] [fmc: 400 sui filtri errati, una dipendenza in meno] (D16, D41)

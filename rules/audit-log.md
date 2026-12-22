@@ -115,7 +115,7 @@ Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per
 Indici su `-created_at`, `service`, `subsystem`, `code`, `entity`, `created_by`. Ordinamento per `-created_at`. [fmc: ricerche veloci] (L19)
 
 ## Conservazione
-Comando `cleanup_old_logs` schedulato: informazioni 365 giorni, avvisi ed errori (`W`, `E`, `S`, `F`) 730 giorni; i log del dominio di sistema esclusi. Durate da `.env`. [fmc: svecchiamento automatico] (L21)
+Comando `cleanup_old_logs` schedulato: informazioni 365 giorni, avvisi ed errori (`W`, `E`, `S`, `F`) 730 giorni; i log del dominio di sistema hanno una durata loro, più lunga, anche questa da `.env` [Nei pacchetti da: fmc-django, versione dopo la 0.7.2, K10; fino ad allora restano esclusi dallo svecchiamento]. Durate da `.env`. [fmc: svecchiamento automatico] (L21)
 
 ## Visualizzazione
 Pagina dei log nell'area di gestione, solo staff, con filtri per dominio, sottosistema, severità, entità, utente e periodo. Il dettaglio usa il componente `log-detail`: le modifiche si leggono campo per campo, valore vecchio e nuovo; alla cancellazione si vede la copia del record. [fmc: log solo allo staff] (L24)

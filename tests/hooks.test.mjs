@@ -1723,10 +1723,12 @@ test('check-rules finds Italian names and the other fixed-pattern violations', (
   write(root, 'angular/src/app/features/crm/crm.ts', "import { x } from '../shared/x';\nlet nomeCliente: any = 1;\n");
   write(root, 'angular/src/app/features/crm/crm.html', '<button (click)="go()">Vai</button>\n');
   write(root, 'angular/src/app/features/crm/crm.scss', '.card { color: #ff0000; }\n');
-  write(root, 'angular/src/index.html', '<script src="https://cdn.example.com/x.js"></script>\n');
+  write(root, 'angular/src/index.html', '<script src="https://cdn.example.com/x.js"></script>\n<link rel="preconnect" href="https://fonts.example.com">\n<link href="//fonts.example.com/css2?family=Inter" rel="stylesheet">\n<link rel="preload" as="font" href="fonts/inter.woff2" crossorigin>\n<link rel="canonical" href="https://demo.example/">\n');
   const { status, report } = checkRules(root);
   assert.equal(status, 1);
   const found = rulesOf(report);
+  // S08: the two links to another domain, not the font of the site nor the canonical link.
+  assert.deepEqual(report.findings.filter((f) => f.rule === 'S08').map((f) => f.line), [2, 3]);
   for (const expected of [
     'G01:django/apps/crm/services.py',
     'D13:django/apps/crm/api/serializers.py',
@@ -2781,6 +2783,43 @@ function miniDjango({ secrets = 'plain', clientArea = false } = {}) {
 function ruleTests(root, args) {
   return spawnSync(djangoPython, [path.join(scripts, 'run-rule-tests.py'), path.join(root, 'django'), ...args], { encoding: 'utf8' });
 }
+
+test('test_dependencies: an app imports only the apps of the layers below it (D02)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
+  const root = miniDjango();
+  const template = readFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'tests', 'test_dependencies.py'), 'utf8');
+  for (const app of ['billing', 'crm']) {
+    write(root, `django/apps/${app}/__init__.py`, '');
+    write(root, `django/apps/${app}/apps.py`, `from django.apps import AppConfig\n\n\nclass ${app}Config(AppConfig):\n    name = "apps.${app}"\n`);
+  }
+  write(root, 'django/apps/shop/apps.py', 'from django.apps import AppConfig\n\n\nclass ShopConfig(AppConfig):\n    name = "apps.shop"\n');
+  write(root, 'django/apps/billing/services.py', 'from apps.shop.models import Supplier  # noqa: F401\n');
+  write(root, 'django/apps/crm/services.py', 'from django.apps import apps\n\nSupplier = apps.get_model("shop.Supplier")\n');
+  write(root, 'django/common/tests/__init__.py', '');
+  write(root, 'django/config/settings/layers.py', 'from pathlib import Path\n\nfrom .base import *  # noqa: F403\n\nBASE_DIR = Path(__file__).resolve().parent.parent.parent\n');
+  const run = (layers) => {
+    write(root, 'django/common/tests/test_dependencies.py', template.replace('LAYERS: list[set[str]] = []', `LAYERS: list[set[str]] = ${layers}`));
+    const res = spawnSync(djangoPython, [path.join(root, 'django', 'manage.py'), 'test', 'common.tests.test_dependencies', '--settings=config.settings.layers'], {
+      cwd: path.join(root, 'django'), encoding: 'utf8', env: { ...process.env, SECRET_KEY: 'not-a-real-key-for-the-test' },
+    });
+    return res.stdout + res.stderr;
+  };
+  // No layers: no app imports another app, as before the layers existed.
+  let out = run('[]');
+  assert.match(out, /FAILED/, out);
+  assert.match(out, /billing[\\/]services\.py: apps\.shop\.models/);
+  assert.match(out, /crm[\\/]services\.py: apps\.shop\.Supplier/);
+  // shop below billing: billing may import it; crm is not listed, so its dynamic lookup still fails.
+  out = run('[{"apps.shop"}, {"apps.billing"}]');
+  assert.doesNotMatch(out, /billing[\\/]services\.py/);
+  assert.match(out, /crm[\\/]services\.py: apps\.shop\.Supplier/);
+  // Both above shop: green. The same layer or the wrong direction: red again.
+  assert.match(run('[{"apps.shop"}, {"apps.billing", "apps.crm"}]'), /\nOK/);
+  assert.match(run('[{"apps.shop", "apps.billing"}, {"apps.crm"}]'), /billing[\\/]services\.py: apps\.shop\.models/);
+  assert.match(run('[{"apps.billing", "apps.crm"}, {"apps.shop"}]'), /FAILED/);
+  // An app listed twice or one that does not exist is a mistake in the list.
+  assert.match(run('[{"apps.shop"}, {"apps.shop", "apps.billing", "apps.crm"}]'), /more than one layer/);
+  assert.match(run('[{"apps.shop"}, {"apps.billing", "apps.crm", "apps.ghost"}]'), /does not exist/);
+});
 
 test('run-rule-tests runs the rule tests on a project without test settings and without .env (B-2)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
   const root = miniDjango();

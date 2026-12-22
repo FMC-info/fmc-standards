@@ -36,7 +36,7 @@
 - Il `.css` di un componente contiene solo stili locali, niente import globali. [fmc: stili locali isolati] (S07)
 
 ## Font e asset
-- Font con `<link>` in `index.html`, asset in `public/`. [fmc: font caricati per primi] (S08)
+- **Font nel sito, mai da un altro dominio**: i file `.woff2` stanno in `public/fonts/`, dichiarati con `@font-face` in `src/styles.css` e precaricati con `<link rel="preload" as="font" crossorigin>` in `index.html`. Un font preso da un servizio esterno (Google Fonts e simili) parte prima del consenso (I02, G07) e chiede un'origine in più nella CSP (P15). `check-rules` dà errore per un `<link>` di `index.html` che carica fogli di stile o font da un altro dominio. [fmc: nessuna richiesta esterna prima del consenso] (S08)
 
 ## Icone
 - Una sola libreria in siti e gestionali: **Bootstrap Icons**, installata con npm (`bootstrap-icons`) e importata in `src/styles.css`; mai da CDN. Non dipende dal CSS di Bootstrap. [fmc: una sola libreria di icone] (C06)

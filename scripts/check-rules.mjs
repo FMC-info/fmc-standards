@@ -764,6 +764,14 @@ function checkHtml(file, raw) {
     for (const m of text.matchAll(/<link\b[^>]*href\s*=\s*["']https?:\/\/[^"']*(jsdelivr|cdnjs|unpkg|bootstrap-icons)[^"']*["']/gi)) {
       report(file, lineOf(text, m.index), 'C06', 'error', 'Library from a CDN in index.html: install it with npm and import it in styles.css.');
     }
+    // S08: stylesheets and fonts come from the site itself, never from another domain.
+    for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
+      const external = /\bhref\s*=\s*["'](https?:)?\/\//i.test(m[0]);
+      const loads = /\brel\s*=\s*["'][^"']*\b(stylesheet|preload|preconnect|dns-prefetch)\b/i.test(m[0]);
+      if (external && loads && !/(jsdelivr|cdnjs|unpkg|bootstrap-icons)/i.test(m[0])) {
+        report(file, lineOf(text, m.index), 'S08', 'error', 'Stylesheet or font from another domain in index.html: keep the font files in public/fonts/ and declare them with @font-face.');
+      }
+    }
   }
 }
 
