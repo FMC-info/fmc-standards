@@ -13,8 +13,9 @@ Lavori per `fmc-django` e `@fmc/ui`. Quando un lavoro entra in una versione, la 
 
 Lavori per questo repository. Quando un lavoro entra in una versione, la voce esce da qui e va nel `CHANGELOG.md` di quella versione.
 
-- **Test instabili su Windows** (C22, X48). Nella CI su Windows falliscono a volte e passano al nuovo giro:
-  - i test di `/fmc:avvia-server` (`dev-servers.mjs`, C22), segnalati dall'utente; quale test e con quale errore non è verificato: nelle ultime 100 esecuzioni della CI non c'è un fallimento di C22;
-  - il test del PDF di `code-docs.mjs` (X48), con «Browser start timed out»: Chrome non scrive l'indirizzo del DevTools entro i 20 secondi di `launch()` in `scripts/chrome.mjs` (esecuzione 51099012843 del 22/12/2026, passata al secondo giro).
+- **Test che falliscono a volte e passano al nuovo giro** (C22, X48):
+  - il test del PDF di `code-docs.mjs` (X48), nella CI su Windows, con «Browser start timed out»: Chrome non scrive l'indirizzo del DevTools entro i 20 secondi di `launch()` in `scripts/chrome.mjs` (esecuzione 51099012843 del 22/12/2026, passata al secondo giro). Correzione, per i test che avviano Chrome: tempo di avvio più lungo nella CI (il limite di `launch()` diventa un parametro, con un valore più alto quando c'è `CI`) e un solo nuovo tentativo dichiarato nel test stesso, solo per l'errore di avvio del browser e scritto nell'output; mai un nuovo tentativo nella CI (`rerun` o `retry` nel workflow), che nasconderebbe anche i fallimenti veri;
+  - il test di `dev-servers.mjs` (`/fmc:avvia-server`, C22), instabile in locale sul PC: il 19/12/2026, prima della pubblicazione della 0.23.0, su 143 test è fallito solo lui al primo giro, poi è passato tre volte su tre rilanciato da solo. Nella CI non è mai fallito. Causa da trovare: i primi sospetti sono le porte occupate e i tempi di avvio dei server finti.
 
-  Per i test che avviano Chrome: tempo di avvio più lungo nella CI (il limite di `launch()` diventa un parametro, con un valore più alto quando c'è `CI`) e un solo nuovo tentativo dichiarato nel test stesso, solo per l'errore di avvio del browser e scritto nell'output; mai un nuovo tentativo nella CI (`rerun` o `retry` nel workflow), che nasconderebbe anche i fallimenti veri. Per C22 la correzione si decide dopo aver visto quale test fallisce e perché. Versione: da decidere.
+  Versione: da decidere.
+- **comments-only-check.mjs e i template Django** (X53, B-29 di bartolomeo). Un template Django (`.html`) cambiato conta sempre come differenza, anche quando cambiano solo i commenti `{# #}`. Per questi file lo script deve confrontare il template senza i commenti `{# #}` e i blocchi `{% comment %}...{% endcomment %}`, prima e dopo; qualunque altra differenza resta una differenza. Versione: da decidere.
