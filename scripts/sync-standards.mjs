@@ -27,9 +27,11 @@ if (!existsSync(target) && !apply) {
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 const lines = (text) => (text === null ? 0 : text.split(/\r?\n/).length);
 
-// Plugin files that a project keeps as copies: every rule, the version, the two checks used by the CI.
+// Plugin files that a project keeps as copies: every rule of the code (rules/), the instructions for
+// Claude (process/, kept apart in the plugin and copied next to the rules), the version, the two
+// checks used by the CI.
 const sources = [
-  ...readdirSync(path.join(plugin, 'rules')).filter((f) => f.endsWith('.md')).map((f) => ({ name: f, from: path.join(plugin, 'rules', f) })),
+  ...['rules', 'process'].flatMap((dir) => readdirSync(path.join(plugin, dir)).filter((f) => f.endsWith('.md')).map((f) => ({ name: f, from: path.join(plugin, dir, f) }))),
   { name: 'VERSION', from: path.join(plugin, 'rules', 'VERSION') },
   { name: 'check-rules.mjs', from: path.join(plugin, 'scripts', 'check-rules.mjs') },
   { name: 'check-production.mjs', from: path.join(plugin, 'scripts', 'check-production.mjs') },

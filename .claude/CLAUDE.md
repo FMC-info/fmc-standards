@@ -19,7 +19,8 @@ Le domande per l'utente stanno **solo** nella scheda **Domande** (ID, argomento,
 ## Come è fatto
 | Cartella | Contenuto |
 |---|---|
-| `rules/` | Regole, una per area; `rules/README.md` è l'indice. Scritte per Claude: corte, imperative |
+| `rules/` | Regole del codice, una per area; `rules/README.md` è l'indice. Valgono per chiunque scriva il codice: corte, imperative |
+| `process/` | Istruzioni per Claude Code e gli agenti (`workflow.md`: fasi, modo autonomo, fermate, rami, commit); nei progetti si copiano accanto alle regole |
 | `agents/` | Agenti con `model` ed `effort` decisi nella scheda Strumenti |
 | `skills/` | Comandi `/fmc:...`, tutti con `disable-model-invocation: true` |
 | `hooks/hooks.json`, `scripts/` | Controlli automatici e script: **devono funzionare su Linux e su Windows** |

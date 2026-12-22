@@ -30,7 +30,7 @@ const AREAS = [
   {
     name: 'Modelli e migrazioni',
     match: /(^|\/)(models|choices|managers|signals)\.py$|\/migrations\/.+\.py$/,
-    rules: 'django.md (Modelli, App e dipendenze, Migrazioni), D28-D29 di workflow.md',
+    rules: 'django.md (Modelli, App e dipendenze, Migrazioni), D28 di workflow.md, D29',
   },
   {
     name: 'API',

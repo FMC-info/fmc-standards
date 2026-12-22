@@ -20,4 +20,3 @@ Lavori per questo repository. Quando un lavoro entra in una versione, la voce es
 
   Versione: da decidere.
 - **comments-only-check.mjs e i template Django** (X53, B-29 di bartolomeo). Un template Django (`.html`) cambiato conta sempre come differenza, anche quando cambiano solo i commenti `{# #}`. Per questi file lo script deve confrontare il template senza i commenti `{# #}` e i blocchi `{% comment %}...{% endcomment %}`, prima e dopo; qualunque altra differenza resta una differenza. Versione: da decidere.
-- **Regole del codice separate dalle istruzioni per Claude** (approvato il 22/12/2026). `workflow.md` si divide: in `rules/` restano le regole valide per chiunque scriva il codice; modi di lavoro, fermate, rami `std/` e documenti di stato vanno in una cartella a parte. I tre modi autonomi diventano uno, con un solo elenco di fermate. Insieme alla riscrittura della forma (Q74). Versione: da decidere.

@@ -79,6 +79,8 @@ test('sync-standards reports, then copies the plugin rules and adds the deny rul
 
   assert.equal(sync('--apply').status, 0);
   assert.equal(readFileSync(path.join(root, '.claude/standards/general.md'), 'utf8'), readFileSync(path.join(path.dirname(scripts), 'rules', 'general.md'), 'utf8'));
+  // The instructions for Claude live in process/ in the plugin and arrive next to the rules.
+  assert.equal(readFileSync(path.join(root, '.claude/standards/workflow.md'), 'utf8'), readFileSync(path.join(path.dirname(scripts), 'process', 'workflow.md'), 'utf8'));
   assert.ok(!existsSync(path.join(root, '.claude/standards/retired.md')));
   const settings = JSON.parse(readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
   assert.equal(settings.enabledPlugins['fmc@fmc-standards'], true);
