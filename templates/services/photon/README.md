@@ -6,7 +6,7 @@ I comandi si lanciano **sul server** (Linux): non ci sono versioni per Windows. 
 
 ## Impostazioni
 `compose.yml` è allineato a `shared-photon` del server attuale (Q45, 15/12/2026): `IMPORT_MODE=jsonl`, `REGION=italy`, `LANGUAGES=it`, heap Java `-Xms256m -Xmx1g`, limite del container 1,5 GB senza swap in più (`mem_limit` e `memswap_limit`), priorità della CPU più bassa dei siti (`cpu_shares: 256`). Due differenze volute rispetto al server attuale:
-- **versione fissata** (`rtuszik/photon-docker:2.4.0`) al posto di `latest`, che cambia immagine a ogni riavvio;
+- **versione fissata** (`rtuszik/photon-docker:2.5.0`) al posto di `latest`, che cambia immagine a ogni riavvio;
 - **nessuna ricostruzione all'avvio**: l'indice si costruisce una volta, quando il volume è vuoto, e si rifà solo con `install.sh --reindex` (`FORCE_UPDATE=TRUE`). `UPDATE_STRATEGY=DISABLED` vale solo per la modalità `db` dell'immagine; resta scritto perché un passaggio futuro a `db` non aggiorni da solo.
 
 Perché `jsonl`: per la sola Italia il server degli indici non ha un indice già pronto (modalità `db`), quindi l'immagine lo costruisce nel container dai dati OpenStreetMap. Per l'immagine la modalità `jsonl` è sperimentale.

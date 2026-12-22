@@ -2159,6 +2159,23 @@ test('fmc-check --postgres repeats the Django tests on a throwaway PostgreSQL an
   assert.match(calls, /^stop abc123$/m);
 });
 
+test('the temporary PostgreSQL has the version of PROGETTO.md, 19 when it is not written, also in the rehearsal (D57, D64)', async () => {
+  const { postgresVersion } = await import(pathToFileURL(path.join(scripts, 'postgres-temp.mjs')).href);
+  const plan = (root) => {
+    const res = spawnSync(process.execPath, [path.join(scripts, 'rehearsal.mjs'), '--plan', '--site', 'demo', '--old', 'a', '--new', 'b'], { cwd: root, encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    return JSON.parse(res.stdout).postgres;
+  };
+  const missing = makeProject({ 'PROGETTO.md': '## Fatti\n' });
+  assert.equal(postgresVersion(missing), '19');
+  assert.equal(plan(missing), 'postgres:19');
+  const written = makeProject({ 'PROGETTO.md': '## Fatti\n- PostgreSQL in produzione: 17\n' });
+  assert.equal(postgresVersion(written), '17');
+  assert.equal(plan(written), 'postgres:17');
+  // The model of a new project declares the same version.
+  assert.match(readFileSync(path.resolve(import.meta.dirname, '..', 'templates', 'PROGETTO.md'), 'utf8'), /^- PostgreSQL in produzione: 19$/m);
+});
+
 // --- templates/services/photon/install.sh (P12) ------------------------------------------------
 
 /** Runs install.sh with a fake docker that logs every call with the FORCE_UPDATE it receives. */
@@ -2170,7 +2187,7 @@ function runPhotonInstall(args, { answers = true } = {}) {
     '#!/bin/bash',
     `echo "$* FORCE=\${PHOTON_FORCE_UPDATE:-unset}" >> "${log}"`,
     `[ "$1" = run ] && exit ${answers ? 0 : 1}`,
-    '[ "$1" = inspect ] && echo rtuszik/photon-docker:2.4.0',
+    '[ "$1" = inspect ] && echo rtuszik/photon-docker:2.5.0',
     'exit 0',
     '',
   ].join('\n'));
@@ -3706,7 +3723,7 @@ const valkeyInstall = ({ leak = false } = {}) => {
     'echo "$*" >> "$FAKE_LOG"',
     'case "$*" in',
     '  "network inspect app_net") exit 0 ;;',
-    '  inspect*) echo valkey/valkey:8.1.13-alpine ;;',
+    '  inspect*) echo valkey/valkey:9.2.2-alpine ;;',
     '  *" ping") echo PONG ;;',
     '  *"get fmc-check") echo "NOPERM User default has no permissions" ;;',
     '  *"--user "*" zadd fmc-check"*) echo "NOPERM No permissions to access a key" ;;',

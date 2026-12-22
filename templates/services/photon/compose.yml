@@ -8,7 +8,7 @@ services:
   photon:
     # Fixed version, the same for every site (the Servizi table of each PROGETTO.md says it too):
     # never latest, which changes the image at any restart.
-    image: rtuszik/photon-docker:2.4.0
+    image: rtuszik/photon-docker:2.5.0
     container_name: shared-photon
     restart: unless-stopped
     environment:
