@@ -36,7 +36,7 @@
 - Il `.css` di un componente contiene solo stili locali, niente import globali. [fmc: stili locali isolati] (S07)
 
 ## Font e asset
-- Font con `<link>` in `index.html`, asset in `public/`. [fmc: font caricati per primi] (S08)
+- **Font nel sito, mai da un altro dominio**: i file `.woff2` stanno in `public/fonts/`, dichiarati con `@font-face` in `src/styles.css` e precaricati con `<link rel="preload" as="font" crossorigin>` in `index.html`. Un font preso da un servizio esterno (Google Fonts e simili) parte prima del consenso (I02, G07) e chiede un'origine in più nella CSP (P15). `check-rules` dà errore per un `<link>` di `index.html` che carica fogli di stile o font da un altro dominio. [fmc: nessuna richiesta esterna prima del consenso] (S08)
 
 ## Icone
 - Una sola libreria in siti e gestionali: **Bootstrap Icons**, installata con npm (`bootstrap-icons`) e importata in `src/styles.css`; mai da CDN. Non dipende dal CSS di Bootstrap. [fmc: una sola libreria di icone] (C06)
@@ -44,5 +44,6 @@
 
 ## Grafica da un HTML di riferimento
 - L'HTML di riferimento e i suoi file stanno in `design/reference/`; logo e foto vere in `design/logo/` e `design/images/`. [fmc: riferimenti grafici nel progetto] (R06)
+- **Nel design del sito ci sono anche le grafiche delle email**: l'HTML di riferimento delle email (una per famiglia, di sistema e applicative, D51) sta in `design/reference/email/`. Colori, font e logo sono quelli del sito; `/fmc:importa-stile` li porta nei modelli base delle email (D26), con gli stili in linea, e il risultato si guarda nelle anteprime di `design/preview/email/` (D51). Un sito senza riferimento per le email lo dice nel brief: le email prendono i token del sito con il modello base del pacchetto. [fmc: email con la grafica del sito] (R07)
 - Si porta nel progetto con `/fmc:importa-stile` (agente `fmc:stylist`): token `--brand-*` ricavati dall'HTML, markup rifatto con Tailwind e classi `fmc-`, mai HTML o CSS incollati, JavaScript del riferimento mai eseguito.
 - Il risultato si confronta con gli screenshot a 390, 768 e 1440 px (`scripts/visual-check.mjs` del plugin), che blocca ogni richiesta verso host esterni. Gli screenshot temporanei stanno in `.claude/visual-check/`, esclusa da Git.

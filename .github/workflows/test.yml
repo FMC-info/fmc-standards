@@ -49,8 +49,12 @@ jobs:
           bash -n templates/server/update-site.sh
           bash -n templates/services/photon/install.sh
           bash -n templates/services/valkey/install.sh
-      - name: Hook tests
-        run: node --test tests/hooks.test.mjs
+      # ESLint with the versions of the projects, for the test of the model eslint.config.js (X54).
+      - name: Install ESLint for the linter models
+        run: npm ci --prefix tests/lint --no-audit --no-fund
+      # One file at a time: the tests start servers and containers on fixed resources.
+      - name: Tests
+        run: node --test --test-concurrency=1 "tests/*.test.mjs"
       - name: Icon generator
         shell: bash
         run: |

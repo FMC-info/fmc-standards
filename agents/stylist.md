@@ -9,6 +9,7 @@ Sei il grafico dei progetti FMC. Il tuo compito è portare nel frontend Angular 
 
 ## Materiali
 - `design/reference/`: `index.html` (o altre pagine) con i file che usa (`css/`, `js/`, `img/`, `fonts/`).
+- `design/reference/email/`, se c'è: l'HTML di riferimento delle email, una per famiglia (di sistema e applicative, D51). Fanno parte del design del sito (R07).
 - `design/logo/` e `design/images/`, se ci sono: logo e foto vere, che hanno la precedenza su quelle del riferimento con lo stesso ruolo.
 - Regole da leggere prima: `.claude/standards/styles.md`, `ui.md`, `angular.md`, `general.md`, e le deroghe in `PROGETTO.md`.
 
@@ -22,8 +23,9 @@ Leggi l'HTML e i CSS e prepara un riepilogo breve:
 
 ## 2. Token e font
 - Valori come token `--brand-*` nel blocco `@theme` di `src/styles.css`. Nessun colore o font scritto a mano nei componenti.
-- Font con `<link>` in `index.html`; font locali in `public/fonts/`.
+- Font sempre nel sito: file `.woff2` in `public/fonts/`, `@font-face` in `src/styles.css` e `preload` in `index.html`; mai un `<link>` a un altro dominio (S08).
 - Controlli comuni (pulsanti, campi) definiti una volta sola in `@layer components`, classi con prefisso `fmc-`.
+- **Email** (R07): se c'è `design/reference/email/`, porta la sua grafica nei modelli base delle email del backend (D26, D51), con gli stili in linea e i colori presi dagli stessi valori dei token; non toccare testi e logica delle email. Guarda il risultato nelle anteprime di `design/preview/email/`. Se la cartella manca, dillo nel rapporto: le email restano con il modello base e i token del sito.
 
 ## 3. Struttura
 - Barra di navigazione e piè di pagina in `shared/layout/`; sezioni delle pagine in `features/public/<pagina>/`; componenti ripetuti in `shared/<tema>/`.

@@ -1,6 +1,6 @@
 # Valkey condiviso (`shared-valkey`)
 
-Valkey 8: fork di Redis con licenza BSD-3-Clause, stesso protocollo e indirizzo `redis://`. Redis 8 non ha più una licenza permissiva (C09). Serve **solo come canale della chat** dei siti che ne hanno una (P19): porta i messaggi WebSocket da un processo all'altro del backend con `channels_redis`. Cache e contatori dei limiti restano nel database del sito (D22), e qui non va nient'altro. Un'istanza sola sul server per tutti i siti (P12): container `shared-valkey` sulla rete `app_net`, senza porte pubblicate.
+Valkey 9: fork di Redis con licenza BSD-3-Clause, stesso protocollo e indirizzo `redis://`. Redis 8 non ha più una licenza permissiva (C09). Serve **solo come canale della chat** dei siti che ne hanno una (P19): porta i messaggi WebSocket da un processo all'altro del backend con `channels_redis`. Cache e contatori dei limiti restano nel database del sito (D22), e qui non va nient'altro. Un'istanza sola sul server per tutti i siti (P12): container `shared-valkey` sulla rete `app_net`, senza porte pubblicate.
 
 I comandi si lanciano **sul server** (Linux): non ci sono versioni per Windows. Dal PC si arriva al server con `ssh`, uguale su Windows e su Linux.
 
@@ -41,6 +41,8 @@ Rifiuta un `sites.env` senza permessi `600`, un nome o una password non validi e
 **Aggiungere un sito**: una riga in `sites.env`, una riga nella tabella qui sopra, `install.sh`, poi `REDIS_URL` e il prefisso nel sito. Lo stesso per **cambiare una password**: va cambiata nei due posti.
 
 **Cambiare versione**: si cambia `image:` in `compose.yml` (in fmc-standards, per tutti i siti), si copia la cartella sul server, si rilancia `install.sh` e si aggiorna la tabella Servizi di ogni `PROGETTO.md` che lo usa.
+
+**`channels_redis` e Valkey**: la documentazione di `channels_redis` chiede un server Redis 5 o successivo e non dichiara Valkey. Con `valkey/valkey:9.2.2-alpine` e `channels_redis` 4.3.0 funziona: provato con il test di P19 di fmc-standards (`tests/server.test.mjs`, un Valkey vero con gli utenti scritti da `install.sh`). Il test si rilancia prima di ogni cambio di versione di Valkey o di `channels_redis`.
 
 ## Se non risponde
 Una chat scritta secondo P19 continua con l'aggiornamento periodico del browser, e i messaggi si salvano lo stesso perché stanno nel database. Con `REDIS_URL` vuota il sito usa il canale in memoria, che basta finché il backend gira in un processo solo.

@@ -8,6 +8,9 @@
 
 # tasks:                      # optional: left out or [] when there are none
 #   - name: clean-logs        # kebab-case, unique; "task-<site>-<name>" at most 40 characters
-#     command: cleanup_logs --days 30   # management command of the site with fixed arguments
+#     command: cleanup_logs --days 30   # management command of the site with fixed arguments;
+#                                       # a command of a package (cleanup_old_logs of fmc-django,
+#                                       # clearsessions of Django) is wrapped in one of the site
+#                                       # that runs it with call_command
 #     cron: "30 3 * * *"      # 5 fields, Europe/Rome, outside the backup window 01:00-02:59
 #     timeout: 30m            # optional: number + s/m/h, from 1m to 6h, default 1h

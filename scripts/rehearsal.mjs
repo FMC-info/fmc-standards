@@ -27,6 +27,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { run } from './lib.mjs';
+import { postgresVersion } from './postgres-temp.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : '');
@@ -50,7 +51,7 @@ const site = siteName();
 const registry = option('--registry') || 'ghcr.io/fmc-info';
 const oldTag = option('--old');
 const newTag = option('--new');
-const postgresMajor = read('PROGETTO.md').match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || '17';
+const postgresMajor = postgresVersion(root);
 
 const nginxName = existsSync(root) ? readdirSync(root).find((f) => f.toLowerCase() === 'nginx.conf') : null;
 const nginxText = nginxName ? read(nginxName) : '';
