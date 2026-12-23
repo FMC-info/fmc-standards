@@ -1,5 +1,10 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **L10, campi personali dichiarati modello per modello** (precisazione del 23/12/2026): ogni sito elenca in `gdpr_sensitive_fields` solo i dati di persone fisiche; il nome di un condominio o di un'azienda non lo è e resta leggibile nella copia alla cancellazione e nella pagina dei log. Il nome del record si nasconde solo se il modello dichiara `gdpr_str_is_personal = True` (fmc-django 0.8.0: oggi basta un campo personale).
+- **Test del plugin, output sempre salvato**: `node tests/run.mjs` lancia tutti i test come prima e scrive l'output in `tests/output/<data>_<ora>.log` (ultimi dieci giri, non committati), con i nomi dei test falliti in fondo. Lo usa anche la CI. In `docs/lavori-futuri.md` il test fallito una volta il 23/12/2026 dopo l'avvio di Docker, non identificato.
+
 ## 0.25.0 (2026-12-23)
 
 - **Regole dalle prove a mano di bartolomeo** (23/12/2026). Dove serve una funzione dei pacchetti la regola porta `[Nei pacchetti da: … 0.8.0, K10]` e fino ad allora vale come pianificata (G11); il lavoro dei pacchetti è in `docs/lavori-futuri.md`.
