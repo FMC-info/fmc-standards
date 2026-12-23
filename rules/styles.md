@@ -44,5 +44,6 @@
 
 ## Grafica da un HTML di riferimento
 - L'HTML di riferimento e i suoi file stanno in `design/reference/`; logo e foto vere in `design/logo/` e `design/images/`. [fmc: riferimenti grafici nel progetto] (R06)
+- **Nel design del sito ci sono anche le grafiche delle email**: l'HTML di riferimento delle email (una per famiglia, di sistema e applicative, D51) sta in `design/reference/email/`. Colori, font e logo sono quelli del sito; `/fmc:importa-stile` li porta nei modelli base delle email (D26), con gli stili in linea, e il risultato si guarda nelle anteprime di `design/preview/email/` (D51). Un sito senza riferimento per le email lo dice nel brief: le email prendono i token del sito con il modello base del pacchetto. [fmc: email con la grafica del sito] (R07)
 - Si porta nel progetto con `/fmc:importa-stile` (agente `fmc:stylist`): token `--brand-*` ricavati dall'HTML, markup rifatto con Tailwind e classi `fmc-`, mai HTML o CSS incollati, JavaScript del riferimento mai eseguito.
 - Il risultato si confronta con gli screenshot a 390, 768 e 1440 px (`scripts/visual-check.mjs` del plugin), che blocca ogni richiesta verso host esterni. Gli screenshot temporanei stanno in `.claude/visual-check/`, esclusa da Git.

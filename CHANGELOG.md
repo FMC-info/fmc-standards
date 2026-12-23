@@ -2,6 +2,11 @@
 
 ## 0.25.0 (non pubblicata)
 
+- **Regole dalle prove a mano di bartolomeo** (23/12/2026). Dove serve una funzione dei pacchetti la regola porta `[Nei pacchetti da: … 0.8.0, K10]` e fino ad allora vale come pianificata (G11); il lavoro dei pacchetti è in `docs/lavori-futuri.md`.
+  - **Form**: U33 salvataggio di una scheda tutto o niente (una richiesta, una transazione, errore sul campo giusto, «Salva» riattivato; D39 lo richiama); U34 campo in errore con bordo più spesso ed etichetta colorata; U35 mese e anno in un campo solo, anni da -2 a +2; U36 importi con due decimali all'uscita dal campo; D65 telefono salvato senza spazi; U37 griglia a 12 colonne anche nelle righe ripetute e importo sempre intero; U38 casella allineata alla riga dei campi; U39 voci delle tendine mai tagliate; U40 «creato da» e «aggiornato da» nel dettaglio e nella scheda di modifica.
+  - **Pulsanti e messaggi**: U41 suggerimento su ogni pulsante e colore dal ruolo; U10 messaggio in testa **e** toast dopo ogni azione; U42 schede della dashboard con un conteggio come link alla pagina filtrata.
+  - **Log**: L31 nome del record al posto dell'id (id anche nelle eliminazioni, campi automatici mai mostrati); L32 autore in ogni riga, motivo e record in ogni anomalia; **L02, L05, L33 codice nuovo** `APP OG NN S` (3 di app, 2 di oggetto, 2 di numero, 1 di severità), numeri riservati uguali per ogni oggetto, elenco unico delle sigle, `DB` vietata, log già scritti non convertiti.
+  - **Design**: R07, le grafiche delle email fanno parte del design del sito (`design/reference/email/`); `/fmc:importa-stile` e `fmc:stylist` le portano nei modelli base delle email.
 - **Risposte alle domande del 22/12/2026 (Q61-Q84)**:
   - **G03, sorgente del frontend in inglese** (Q81): come il backend; l'italiano è una lingua tradotta come le altre. **Nei siti**: il passaggio è una fase del piano, gli id restano e i testi italiani di oggi diventano la traduzione `it`.
   - **D23, password senza composizione obbligatoria** (Q80, con OWASP letto il 22/12/2026): lunghezza minima da `.env` (default 12, 15 dove manca la doppia chiave) e i quattro validatori di Django; maiuscole, numeri e caratteri speciali restano facoltativi da `.env`. Nel pacchetto con la versione che passa a django-allauth.

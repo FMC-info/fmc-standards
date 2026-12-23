@@ -44,6 +44,12 @@
   | durata propria per i log del dominio di sistema in `cleanup_old_logs` | L21 | fmc-django, versione dopo la 0.7.2 |
   | tabella delle email in uscita con comando di invio che riprova | D14, D26 | fmc-django, versione con bartolomeo |
   | password: quattro validatori di Django, composizione facoltativa da `.env` | D23 | fmc-django, versione con django-allauth |
+  | codice del log `APP OG NN S` con la sigla della tabella, numeri riservati uguali per ogni oggetto, elenco delle sigle degli oggetti nei settings e in `log_codes` | L02, L05, L33 | fmc-django 0.8.0 |
+  | log: nome del record letto dalla pagina per i record con dati personali, id nelle eliminazioni; autore anche fuori da una richiesta; motivo e record in ogni anomalia | L31, L32 | fmc-django 0.8.0 (pagina dei log: @fmc/ui 0.8.0) |
+  | telefono salvato senza spazi | D65 | fmc-django 0.8.0 |
+  | scheda con righe collegate: una richiesta sola, errori sui campi delle righe, «Salva» riattivato | U33 | @fmc/ui 0.8.0 |
+  | campi: stato di errore con bordo spesso ed etichetta colorata, mese e anno in un campo, importi con due decimali, griglia a 12 colonne nelle righe ripetute, casella allineata ai campi, select con le voci intere, «creato da» e «aggiornato da» | U34-U40 | @fmc/ui 0.8.0 (autore e date nell'API: fmc-django 0.8.0) |
+  | suggerimento su ogni pulsante, messaggio in testa insieme al toast, scheda della dashboard con il link | U41, U10, U42 | @fmc/ui 0.8.0 |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
   | tabella e form dei metadati: `@fmc/ui/table`, `@fmc/ui/meta-form`, `@fmc/ui/crud` con `embedded`; il campo mese (UI64) c'è dalla 0.5.0 come modo `year-month` di `fmc-date-field` (due select, non `input type=month`), e il form dei metadati lo salva come primo giorno del mese | UI64-UI66 | @fmc/ui 0.6.0 |
