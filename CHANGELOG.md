@@ -1,11 +1,14 @@
 # Changelog
 
-## 0.25.0 (non pubblicata)
+## 0.25.0 (2026-12-23)
 
 - **Regole dalle prove a mano di bartolomeo** (23/12/2026). Dove serve una funzione dei pacchetti la regola porta `[Nei pacchetti da: … 0.8.0, K10]` e fino ad allora vale come pianificata (G11); il lavoro dei pacchetti è in `docs/lavori-futuri.md`.
   - **Form**: U33 salvataggio di una scheda tutto o niente (una richiesta, una transazione, errore sul campo giusto, «Salva» riattivato; D39 lo richiama); U34 campo in errore con bordo più spesso ed etichetta colorata; U35 mese e anno in un campo solo, anni da -2 a +2; U36 importi con due decimali all'uscita dal campo; D65 telefono salvato senza spazi; U37 griglia a 12 colonne anche nelle righe ripetute e importo sempre intero; U38 casella allineata alla riga dei campi; U39 voci delle tendine mai tagliate; U40 «creato da» e «aggiornato da» nel dettaglio e nella scheda di modifica.
   - **Pulsanti e messaggi**: U41 suggerimento su ogni pulsante e colore dal ruolo; U10 messaggio in testa **e** toast dopo ogni azione; U42 schede della dashboard con un conteggio come link alla pagina filtrata.
-  - **Log**: L31 nome del record al posto dell'id (id anche nelle eliminazioni, campi automatici mai mostrati); L32 autore in ogni riga, motivo e record in ogni anomalia; **L02, L05, L33 codice nuovo** `APP OG NN S` (3 di app, 2 di oggetto, 2 di numero, 1 di severità), numeri riservati uguali per ogni oggetto, elenco unico delle sigle, `DB` vietata, log già scritti non convertiti.
+  - **Log**: L31 nome del record al posto dell'id (id anche nelle eliminazioni, campi automatici mai mostrati); L32 autore in ogni riga, motivo e record in ogni anomalia; **L02, L05, L33 codice nuovo** `APP OG NN S` (3 di app, 2 di oggetto, 2 di numero, 1 di severità), numeri riservati uguali per ogni oggetto, elenco unico delle sigle, `DB` vietata, log già scritti non convertiti. Risposte a Q88-Q90 (23/12/2026): sigle comuni nelle regole e sigle delle tabelle in `FMC_LOG_OBJECTS` nei settings di ogni sito; per un record eliminato il nome si legge dalla copia salvata alla cancellazione; i campi automatici restano solo in quella copia.
+  - **check-rules, L33** (X58): errore se in `FMC_LOG_OBJECTS` due tabelle hanno la stessa sigla, se una sigla non è di due lettere maiuscole o se riusa una sigla comune o `DB`. Con `--all` o quando cambia un file dei settings.
+  - **Pacchetti in due versioni** (K10, `docs/lavori-futuri.md`): la 0.8.0 di `fmc-django` e `@fmc/ui` porta queste regole; django-allauth e le password senza composizione (D23) passano alla 0.9.0.
+  - **`fmc:stylist`**: i font si tengono nel sito (S08), non più con un `<link>`.
   - **Design**: R07, le grafiche delle email fanno parte del design del sito (`design/reference/email/`); `/fmc:importa-stile` e `fmc:stylist` le portano nei modelli base delle email.
 - **Risposte alle domande del 22/12/2026 (Q61-Q84)**:
   - **G03, sorgente del frontend in inglese** (Q81): come il backend; l'italiano è una lingua tradotta come le altre. **Nei siti**: il passaggio è una fase del piano, gli id restano e i testi italiani di oggi diventano la traduzione `it`.

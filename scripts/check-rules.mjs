@@ -1153,6 +1153,42 @@ function checkLinterConfig() {
 }
 if (all || (requested || []).some((f) => f === RUFF_CONFIG || ESLINT_CONFIGS.includes(f))) checkLinterConfig();
 
+// --- Object sigla of the audit log (L33) ---------------------------------------------------------
+// FMC_LOG_OBJECTS in the settings gives every tracked table its two-letter siglum. One siglum has one
+// meaning in the whole site: two tables with the same one would get the same log codes.
+const COMMON_SIGLA = new Set(['FL', 'ML', 'AU', 'EX', 'RQ', 'DB']);
+const SETTINGS_FILE = /^django\/config\/settings(\/[^/]+)?\.py$/;
+
+function checkLogObjects() {
+  const dir = path.join(root, 'django', 'config');
+  if (!existsSync(dir)) return;
+  for (const abs of walk(dir)) {
+    const file = posix(path.relative(root, abs));
+    if (!SETTINGS_FILE.test(file)) continue;
+    const text = readFileSync(abs, 'utf8');
+    const start = text.match(/^FMC_LOG_OBJECTS\s*(?::[^=\n]+)?=\s*\{/m);
+    if (!start) continue;
+    const bodyStart = start.index + start[0].length;
+    const end = text.indexOf('}', bodyStart);
+    const body = (end === -1 ? text.slice(bodyStart) : text.slice(bodyStart, end)).replace(/#[^\n]*/g, (m) => ' '.repeat(m.length));
+    const seen = new Map();
+    for (const m of body.matchAll(/["']([\w.]+)["']\s*:\s*["']([^"']*)["']/g)) {
+      const [, table, siglum] = m;
+      const line = lineOf(text, bodyStart + m.index);
+      if (!/^[A-Z]{2}$/.test(siglum)) {
+        report(file, line, 'L33', 'error', `FMC_LOG_OBJECTS: the siglum "${siglum}" of ${table} is not two capital letters.`);
+      } else if (COMMON_SIGLA.has(siglum)) {
+        report(file, line, 'L33', 'error', `FMC_LOG_OBJECTS: "${siglum}" (${table}) is a common siglum of the rules${siglum === 'DB' ? ', no longer used' : ''}: give the table one of its own.`);
+      } else if (seen.has(siglum)) {
+        report(file, line, 'L33', 'error', `FMC_LOG_OBJECTS: the siglum "${siglum}" is used by ${seen.get(siglum)} and by ${table}: one siglum, one table in the whole site.`);
+      } else {
+        seen.set(siglum, table);
+      }
+    }
+  }
+}
+if (all || (requested || []).some((f) => SETTINGS_FILE.test(f))) checkLogObjects();
+
 if (all || (requested || []).some((f) => f === SCHEDULE || /(^|\/)management\/commands\/[^/]+\.py$/.test(f))) checkSchedule();
 
 // G09: only a script is executable. In fmcinfo dozens of files (CLAUDE.md, NGINX.CONF, package.json...)

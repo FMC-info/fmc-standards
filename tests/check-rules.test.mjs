@@ -806,3 +806,27 @@ test('check-rules P20: without --all only when schedule.yml or a management comm
   write(root, 'django/apps/system/management/commands/cleanup_logs.py', '# changed\n');
   assert.match(scheduleFindings(root, []).join('\n'), /"gone" is not a management command/);
 });
+
+test('check-rules: one siglum, one table in FMC_LOG_OBJECTS (L33)', () => {
+  const settings = [
+    'FMC_LOG_DOMAINS = {"REG": "registry"}',
+    'FMC_LOG_OBJECTS = {',
+    '    "registry.Customer": "CL",',
+    '    "registry.Contact": "CN",',
+    '    # "registry.Old": "CL",',
+    '    "planning.Calendar": "CL",',
+    '    "planning.Mail": "ML",',
+    '    "planning.Row": "DB",',
+    '    "planning.Plan": "pl",',
+    '}',
+    'OTHER = {"a.B": "CL"}',
+    '',
+  ].join('\n');
+  const root = makeProject({ 'django/manage.py': '', 'django/config/settings/base.py': settings });
+  const sigla = (report) => report.findings.filter((f) => f.rule === 'L33').map((f) => `${f.level}:${f.line}:${f.message.match(/"(\w+)"/)[1]}`);
+  assert.deepEqual(sigla(checkRules(root, ['--all']).report), ['error:6:CL', 'error:7:ML', 'error:8:DB', 'error:9:pl']);
+  // Also when only the settings file is in scope, and nothing for a clean list.
+  assert.equal(sigla(checkRules(root, ['django/config/settings/base.py']).report).length, 4);
+  write(root, 'django/config/settings/base.py', 'FMC_LOG_OBJECTS = {"registry.Customer": "CL", "registry.Contact": "CN"}\n');
+  assert.deepEqual(sigla(checkRules(root, ['--all']).report), []);
+});
