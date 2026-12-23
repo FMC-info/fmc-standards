@@ -2,7 +2,7 @@
 
 ## Scheletri riusabili (frontend)
 - Tabella, form, pagina CRUD, dettaglio e finestre di dialogo sono scheletri in `shared/ui/<scheletro>/`. La pagina della feature lo importa e lo popola con una configurazione `<dominio>.config.ts`: 10 tabelle = 10 config, un solo disegno. [fmc: una sola copia degli scheletri] (K01)
-- Un'eccezione grafica o di comportamento si scrive nei file della feature (`.ts`, `.html`, `.css`): opzioni della config, modelli personalizzati per celle e azioni (`ng-template`), CSS locale. Lo scheletro non si modifica per un caso singolo. [fmc: eccezioni locali] (K02)
+- Un'eccezione grafica o di comportamento si scrive nei file della feature (`.ts`, `.html`, `.css`): opzioni della config, modelli personalizzati per celle e azioni (`ng-template`), CSS locale. Lo scheletro non si modifica per un caso singolo, e oltre la soglia di U32 la pagina si scrive su misura. [fmc: eccezioni locali] (K02)
 
 ## Pacchetti condivisi
 - Uguali in tutti i progetti, installati e non copiati: log di audit, meccanismo di autenticazione, common (basi, permessi, viewset, paginazione), scheletri UI. Il modello Utente resta in ogni progetto. [fmc: installati, non copiati] (K03)
@@ -33,7 +33,7 @@
   | tutti i testi dei componenti dai token (nessun testo, `aria-label` o `title` fisso, con il test del pacchetto) e punto di ingresso leggero `@fmc/ui/texts` | G03 | @fmc/ui 0.7.0 |
   | barra dei filtri: ricerca senza etichetta visibile con nome accessibile | U27 | @fmc/ui 0.7.0 |
   | campo data nuovo con calendario accessibile, anche con l'ora e come intervallo, formato del sito e ISO verso l'API (fino ad allora campi nativi come deroga temporanea in `docs/lavori-futuri.md`) | U31 | @fmc/ui 0.8.0 |
-  | viste DRF del progetto solo dalle basi del pacchetto, controllo all'avvio; eccezione con `ForcedChangeMixin` davanti alla vista, non nei settings | D61 | fmc-django 0.7.0, eccezione da fmc-django 0.7.1 |
+  | blocco del cambio obbligato della password in ogni vista DRF, controllo di sistema `fmc_auth.E005`; `ForcedChangeMixin` per le viste di terzi | D61 | fmc-django 0.7.0, `ForcedChangeMixin` da fmc-django 0.7.1 |
   | guard `CanDeactivate` per le modifiche non salvate, con la finestra di conferma dell'app e `beforeunload` alla chiusura della scheda | U29 | @fmc/ui 0.7.0 |
   | accesso per nome utente con l'email facoltativa (base del modello Utente, vincolo sulle sole email presenti) | AU07, AU08 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
   | gestione degli utenti da parte dello staff: crea, disattiva, elimina senza tracce, password provvisoria mostrata una volta, cambio obbligato al primo accesso | AU13, U25, U26 | fmc-django 0.7.0, @fmc/ui 0.7.0 |
@@ -41,11 +41,22 @@
   | gestione utenti: password di chi agisce per eliminare un utente e per la password provvisoria, limite dei tentativi solo sulle password sbagliate; avviso del cambio a chi ha l'email, senza la password | AU13 | fmc-django 0.7.2, @fmc/ui 0.7.1 (l'avviso solo fmc-django) |
   | modalità revisione dell'interfaccia: pannello in sviluppo e ricezione delle note sotto `/api/dev/` | D60, `/fmc:ux-feedback` | @fmc/ui e fmc-django, versione con bartolomeo |
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
+  | durata propria per i log del dominio di sistema in `cleanup_old_logs` | L21 | fmc-django, versione dopo la 0.7.2 |
+  | tabella delle email in uscita con comando di invio che riprova | D14, D26 | fmc-django, versione con bartolomeo |
+  | password: quattro validatori di Django, composizione facoltativa da `.env` | D23 | fmc-django 0.9.0 e @fmc/ui 0.9.0, con il passaggio a django-allauth |
+  | codice del log `APP OG NN S` con la sigla della tabella, numeri riservati uguali per ogni oggetto, elenco delle sigle degli oggetti nei settings (`FMC_LOG_OBJECTS`) e in `log_codes` | L02, L05, L33 | fmc-django 0.8.0 |
+  | log: nome del record letto dalla pagina per i record con dati personali (dalla copia salvata per quelli eliminati), id nelle eliminazioni; autore anche fuori da una richiesta; motivo e record in ogni anomalia | L31, L32 | fmc-django 0.8.0 (pagina dei log: @fmc/ui 0.8.0) |
+  | telefono salvato senza spazi | D65 | fmc-django 0.8.0 |
+  | scheda con righe collegate: una richiesta sola, errori sui campi delle righe, «Salva» riattivato | U33 | @fmc/ui 0.8.0 |
+  | campi: stato di errore con bordo spesso ed etichetta colorata, mese e anno in un campo, importi con due decimali, griglia a 12 colonne nelle righe ripetute, casella allineata ai campi, select con le voci intere, «creato da» e «aggiornato da» | U34-U40 | @fmc/ui 0.8.0 (autore e date nell'API: fmc-django 0.8.0) |
+  | suggerimento su ogni pulsante, messaggio in testa insieme al toast, scheda della dashboard con il link | U41, U10, U42 | @fmc/ui 0.8.0 |
   | `addressSearch`, `autocomplete`, `enableWhen` | I07, UI62, UI63 | @fmc/ui 0.6.0 |
   | scelta singola, interruttore, intervallo di date | S10 | @fmc/ui, versione con bartolomeo |
   | tabella e form dei metadati: `@fmc/ui/table`, `@fmc/ui/meta-form`, `@fmc/ui/crud` con `embedded`; il campo mese (UI64) c'è dalla 0.5.0 come modo `year-month` di `fmc-date-field` (due select, non `input type=month`), e il form dei metadati lo salva come primo giorno del mese | UI64-UI66 | @fmc/ui 0.6.0 |
   | tabella: azione disabilitata con il motivo in un contenitore con suggerimento | UI65 | @fmc/ui 0.6.0 |
   | gestore delle eccezioni: 4xx anonimi in console, salvo quelli prodotti dal metodo di una vista con limite, dopo il conteggio | L12 | fmc-django 0.6.0 |
+
+  **Le due versioni in programma** (deciso il 23/12/2026): la **0.8.0** di `fmc-django` e `@fmc/ui` porta le regole dalle prove a mano di bartolomeo (U33-U42, U10, D65, L31-L33 e il codice nuovo del log) e il campo data (U31); la **0.9.0** porta il passaggio a django-allauth e le password senza composizione obbligatoria (D23).
 
   Oggi (19/12/2026): le ultime release sono **fmc-django 0.7.1** (funziona con Django fino alla 6.1) e **@fmc/ui 0.7.0** (con il punto di ingresso leggero `@fmc/ui/texts`). Le righe «0.5.0», «0.6.0» e «0.7.0» sono in versioni pubblicate; per fmc-django si installa la 0.7.1. Le righe «0.8.0», «versione dopo la 0.6.0» e «versione con bartolomeo» non sono in nessuna versione pubblicata. Un progetto con l'accesso per nome utente (AU07, AU08, AU13, U25, U26) ha bisogno di fmc-django 0.7.1 e @fmc/ui 0.7.0, ma con la 0.7.1 la password provvisoria non si genera (AU14): il reset senza email funziona dalla correzione 0.7.x che segue. [fmc: stato dei pacchetti in un posto] (K10)
 - Ciò che serve a un solo progetto è configurazione o estensione locale (es. domini e sottosistemi del log nei settings del progetto), mai una modifica del pacchetto. [fmc: niente codice di un solo progetto nei pacchetti] (K06)

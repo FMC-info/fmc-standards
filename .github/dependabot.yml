@@ -1,0 +1,17 @@
+# Dependabot of fmc-standards (same content as the model templates/github/dependabot.yml).
+# Only the GitHub Actions: they are pinned to a commit SHA (Q02), so nothing else would ever update
+# them. One grouped pull request a month; the CI runs on it as on any other.
+# Versions of Python and npm packages are NOT updated here: they change by choice, in a dedicated
+# phase (C04), with fmc:updater. Security fixes for them come from "Dependabot security updates",
+# switched on in the repository settings (Settings, Advanced Security), not from this file.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

@@ -14,7 +14,7 @@ In sviluppo iubenda, reCAPTCHA, Google Analytics e gli altri tracker non sono at
 - Backend: `common/integrations/recaptcha/`, l'unico codice che chiama Google (D31: un modulo, finché il fornitore è uno).
 
 ## Script esterni: un solo `index.html`
-- `index.html` non contiene script di servizi esterni. Contiene solo i font, che si caricano per primi; le icone arrivano da `src/styles.css` (C06). [fmc: nessuno script prima del consenso] (I02)
+- `index.html` non contiene script di servizi esterni né richieste verso altri domini. Contiene solo il precaricamento dei font del sito (S08), che si caricano per primi; le icone arrivano da `src/styles.css` (C06). [fmc: nessuno script prima del consenso] (I02)
 - Gli ID sono valori pubblici e stanno in `src/environments/`, mai nel `.env`: vuoti in `environment.ts` (sviluppo, `ng serve`), compilati in `environment.prod.ts` (`ng build`). In sviluppo quindi nessun servizio esterno [fmc: ID pubblici, niente segreti] (G07).
   ```ts
   iubenda: { siteId: 0, cookiePolicyId: 0, consentPublicKey: '' },

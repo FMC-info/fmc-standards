@@ -11,10 +11,23 @@ extend-exclude = ["migrations", "*/migrations/*"]
 # E4 import, E7 istruzioni, E9 errori di sintassi, F pyflakes, B bugbear, UP pyupgrade,
 # DJ flake8-django, C4 comprehension, I ordine degli import, S sicurezza (come bandit, X13): eval,
 # subprocess con la shell, password nel codice, mark_safe, richieste senza timeout, hash deboli.
-# Un'eccezione voluta si scrive sulla riga con `# noqa: S...` e il motivo.
-select = ["E4", "E7", "E9", "F", "B", "UP", "DJ", "C4", "I", "S"]
+# N nomi PEP 8, DTZ date e ore senza fuso (D07: date.today(), datetime.now()), T20 print dimenticati
+# (G08). Questi tre li controllava check-rules: dalla 0.25.0 li fa ruff (X54).
+# Un'eccezione voluta si scrive sulla riga con `# noqa: <codice>` e il motivo.
+select = ["E4", "E7", "E9", "F", "B", "UP", "DJ", "C4", "I", "S", "N", "DTZ", "T20"]
+
+# Q31: limiti di leggibilità. Oggi li segnala solo fmc-check, in un giro informativo che non blocca
+# (C901 complessità, PLR0915 istruzioni per funzione, ANN001 e ANN201 type hint). Quando il progetto
+# chiude la sua fase, quei codici si aggiungono a "select" qui sopra e diventano errori.
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-statements = 50
 
 [lint.per-file-ignores]
-# Nei test: assert e password finte sono normali.
-"**/tests/**" = ["S101", "S105", "S106", "S107", "S311"]
-"**/test_*.py" = ["S101", "S105", "S106", "S107", "S311"]
+# Nei test: assert, password finte e un print con il conteggio dei controlli sono normali.
+"**/tests/**" = ["S101", "S105", "S106", "S107", "S311", "T201"]
+"**/test_*.py" = ["S101", "S105", "S106", "S107", "S311", "T201"]
+# I comandi di manutenzione scrivono il loro riepilogo sulla console (P20).
+"**/management/commands/*.py" = ["T201"]

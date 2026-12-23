@@ -9,7 +9,8 @@
 // - Frontend: when a file under angular/ changed, the production build is made at both commits, in
 //   git worktrees inside a temporary folder (the working folder of the project is never touched),
 //   and the compiled files must be the same, ignoring only the hashes in the file names and the
-//   source maps.
+//   source maps. For a compiled CSS that differs, the rules added and removed are listed: Tailwind
+//   also reads the comments, so a comment with "dropdown" brings in the CSS of DaisyUI (G08).
 // - Documentation (.md, .txt, .rst) is ignored; any other changed file is a difference, because
 //   nothing proves that only its comments changed. An added or removed .py file is a difference.
 //
@@ -41,7 +42,14 @@ function finish(code) {
   if (asJson) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    for (const d of report.differences) console.log(`  ${d.file}: ${d.reason}`);
+    const short = (rule) => (rule.length > 120 ? `${rule.slice(0, 117)}...` : rule);
+    for (const d of report.differences) {
+      console.log(`  ${d.file}: ${d.reason}`);
+      for (const [sign, list] of [['+', d.cssAdded || []], ['-', d.cssRemoved || []]]) {
+        for (const rule of list.slice(0, 20)) console.log(`      ${sign} ${short(rule)}`);
+        if (list.length > 20) console.log(`      ${sign} ... and ${list.length - 20} more`);
+      }
+    }
     if (report.error) console.error(`comments-only-check: ${report.error}`);
     else if (report.differences.length) console.log(`comments-only-check: ${report.differences.length} file(s) differ: not only comments (G08).`);
     else console.log(`comments-only-check: only comments changed (${report.python} Python file(s)${report.frontend ? ', frontend build identical' : ''}).`);
@@ -159,6 +167,48 @@ const normalizeContent = (text) =>
     .replace(/\/\*# sourceMappingURL=[^*]*\*\//g, '')
     .replace(HASH, (m) => (m[0] === '-' ? '-HASH' : '.HASH'));
 
+/**
+ * Rules of a CSS file, one string per rule with the at-rules around it ("@media (x) .a{b}"), for
+ * the list of rules added and removed. Comments are skipped; quotes are kept as they are.
+ */
+function cssRules(text) {
+  const rules = [];
+  const stack = [];
+  let buffer = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else if (c === '"' || c === "'") {
+      const end = text.indexOf(c, i + 1);
+      buffer += text.slice(i, end < 0 ? text.length : end + 1);
+      i = end < 0 ? text.length : end;
+    } else if (c === '{') {
+      if (stack.length) stack[stack.length - 1].children = true;
+      stack.push({ prelude: buffer.trim(), children: false });
+      buffer = '';
+    } else if (c === '}') {
+      const frame = stack.pop();
+      if (frame && !frame.children) {
+        const around = stack.map((f) => f.prelude).join(' ');
+        rules.push(`${around ? `${around} ` : ''}${frame.prelude}{${buffer.trim()}}`);
+      }
+      buffer = '';
+    } else buffer += c;
+  }
+  return rules;
+}
+
+/** Rules in `after` and not in `before` (added) and the other way round (removed), counted. */
+function cssDiff(before, after) {
+  const count = (rules) => rules.reduce((map, r) => map.set(r, (map.get(r) || 0) + 1), new Map());
+  const a = count(before.flatMap(cssRules));
+  const b = count(after.flatMap(cssRules));
+  const minus = (x, y) => [...x].flatMap(([rule, n]) => Array(Math.max(0, n - (y.get(rule) || 0))).fill(rule));
+  return { added: minus(b, a), removed: minus(a, b) };
+}
+
 /** Compiled files of a build: normalized name -> sorted normalized contents (several chunk-HASH.js). */
 function compiled(out) {
   const files = new Map();
@@ -187,7 +237,14 @@ if (frontendChanged && !noFrontend) {
     const b = after.get(name);
     if (!a) report.differences.push({ file: `build: ${name}`, reason: 'only in the build of the second commit' });
     else if (!b) report.differences.push({ file: `build: ${name}`, reason: 'only in the build of the first commit' });
-    else if (a.length !== b.length || a.some((text, i) => text !== b[i])) report.differences.push({ file: `build: ${name}`, reason: 'compiled file differs' });
+    else if (a.length !== b.length || a.some((text, i) => text !== b[i])) {
+      const difference = { file: `build: ${name}`, reason: 'compiled file differs' };
+      if (name.endsWith('.css')) {
+        const { added, removed } = cssDiff(a, b);
+        Object.assign(difference, { cssAdded: added, cssRemoved: removed });
+      }
+      report.differences.push(difference);
+    }
   }
 } else if (frontendChanged) {
   report.differences.push({ file: 'angular/', reason: 'changed, not compared (--no-frontend)' });

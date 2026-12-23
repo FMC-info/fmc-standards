@@ -13,7 +13,6 @@ Regole comuni a tutti i progetti Django + Angular di FMC-info. Fonte delle decis
 | File | Quando leggerlo |
 |---|---|
 | `general.md` | Sempre: lingua, segreti, commenti, documenti del progetto |
-| `workflow.md` | Sempre: come si lavora, fasi, commit, esito |
 | `django.md` | Lavoro nel backend: dove va ogni cosa e come si scrive |
 | `angular.md` | Lavoro nel frontend: dove va ogni cosa e come si scrive |
 | `styles.md` | CSS, Tailwind, DaisyUI, Angular CDK, licenze delle dipendenze, siti vetrina statici |
@@ -25,6 +24,10 @@ Regole comuni a tutti i progetti Django + Angular di FMC-info. Fonte delle decis
 | `production.md` | Docker, immagini, rilascio, header di sicurezza, protezione del server |
 | `quality.md` | Test, lint, CI, accessibilità, SEO |
 | `audit-log.md` | Log di audit: codici, cosa si logga, formato, conservazione, pagina dei log |
+
+## Istruzioni per Claude, a parte
+
+`workflow.md` non è una regola del codice: dice a Claude Code e ai suoi agenti come portare avanti un lavoro (fasi, modo autonomo, fermate, rami della standardizzazione, documenti di stato, commit). Nel plugin sta in `process/`, separata da `rules/`; nei progetti arriva in `.claude/standards/` accanto alle regole e si carica sempre.
 
 ## Natura delle regole (Q46)
 

@@ -2,7 +2,7 @@
 
 ## 1. Preparazione (una volta sul PC)
 
-1. **Claude Code da riga di comando.** L'app desktop ha il suo Claude Code incorporato, ma non mette il comando `claude` nel terminale: senza, i comandi `claude plugin ...` (aggiornare il plugin a mano, validarlo) danno «not recognized» o «command not found», e non li può lanciare nemmeno Claude dall'app. Non servono diritti di amministratore.
+1. **Claude Code da riga di comando**, versione **2.1.354 o successiva** (la chiedono i modelli Opus 5.6 e Sonnet 5.6 degli agenti e l'impegno passato all'avvio di un agente; `claude --version` la mostra, `claude update` la aggiorna, uguali su Windows e su Linux). L'app desktop ha il suo Claude Code incorporato, ma non mette il comando `claude` nel terminale: senza, i comandi `claude plugin ...` (aggiornare il plugin a mano, validarlo) danno «not recognized» o «command not found», e non li può lanciare nemmeno Claude dall'app. Non servono diritti di amministratore.
    - **Windows** (PowerShell):
      ```powershell
      irm https://claude.ai/install.ps1 | iex

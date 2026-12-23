@@ -1,4 +1,4 @@
-# Valkey 8 (BSD-3-Clause fork of Redis, same protocol) shared by the sites on the server (P12, P19):
+# Valkey 9 (BSD-3-Clause fork of Redis, same protocol) shared by the sites on the server (P12, P19):
 # only the channel layer of the chats (channels_redis), messages in transit between the processes of
 # a backend. Cache and request limits stay in the database of each site (D22).
 # One instance, container shared-valkey, on the common network of the sites, no published port.
@@ -7,7 +7,7 @@
 services:
   valkey:
     # Fixed version, never latest (the Servizi table of each PROGETTO.md says it too).
-    image: valkey/valkey:8.1.13-alpine
+    image: valkey/valkey:9.2.2-alpine
     container_name: shared-valkey
     restart: unless-stopped
     command:

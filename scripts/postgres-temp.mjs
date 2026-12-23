@@ -1,6 +1,6 @@
 // A throwaway PostgreSQL in Docker for checks that must run on the production database engine:
 // fmc-check --postgres (X23, the Django tests) and migration-roundtrip.mjs (fmc:migrator).
-// The version is the one written in PROGETTO.md ("- PostgreSQL in produzione: 17"), 17 otherwise.
+// The version is the one written in PROGETTO.md ("- PostgreSQL in produzione: 19"), else DEFAULT_POSTGRES.
 // The project's config/settings/test.py reads DB_ENGINE and the DB_* values (D55): the real .env
 // and the development database are never involved.
 
@@ -18,10 +18,13 @@ export function fmcCheckRecordPath(root) {
   return result.ok ? path.resolve(root, result.output.trim()) : null;
 }
 
+/** PostgreSQL major version of the production server, for a project that does not write its own. */
+export const DEFAULT_POSTGRES = '19';
+
 export const PG = { user: 'fmc', password: 'fmc-check-not-a-real-password', db: 'fmc' };
 
 /**
- * PostgreSQL major version written in PROGETTO.md ("- PostgreSQL in produzione: 17"), or null when
+ * PostgreSQL major version written in PROGETTO.md ("- PostgreSQL in produzione: 19"), or null when
  * the project does not declare PostgreSQL in production. Then closing a branch needs
  * fmc-check --postgres green (Q26): SQLite in memory does not catch every database error.
  */
@@ -31,9 +34,9 @@ export function postgresInProduction(root) {
   return text.match(/^- PostgreSQL in produzione:\s*(\d+)/m)?.[1] || null;
 }
 
-/** PostgreSQL major version used in production, from PROGETTO.md (17 when it is not written). */
+/** PostgreSQL major version used in production, from PROGETTO.md (DEFAULT_POSTGRES when it is not written). */
 export function postgresVersion(root) {
-  return postgresInProduction(root) || '17';
+  return postgresInProduction(root) || DEFAULT_POSTGRES;
 }
 
 /**

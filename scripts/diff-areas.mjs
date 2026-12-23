@@ -4,7 +4,10 @@
 //
 // Usage (from the project root):
 //   node diff-areas.mjs              uncommitted changes
-//   node diff-areas.mjs main         everything since the branch left main, plus uncommitted changes
+//   node diff-areas.mjs main         everything since the current branch left main, plus uncommitted changes
+// The argument is the BASE: the branch checked is always the current one (HEAD). The first line of
+// the report is the range of commits checked; with 0 commits the argument was probably the branch
+// to check instead of its base, and the report says so.
 //   node diff-areas.mjs rilascio     everything since the last release-* tag
 //   add --from <commit> to review only the commits after a previous verification; --json for details
 // Exit codes: 0 report written, 2 not a git repository or unknown ref.
@@ -27,7 +30,7 @@ const AREAS = [
   {
     name: 'Modelli e migrazioni',
     match: /(^|\/)(models|choices|managers|signals)\.py$|\/migrations\/.+\.py$/,
-    rules: 'django.md (Modelli, App e dipendenze, Migrazioni), D28-D29 di workflow.md',
+    rules: 'django.md (Modelli, App e dipendenze, Migrazioni), D28 di workflow.md, D29',
   },
   {
     name: 'API',
@@ -67,6 +70,26 @@ function startPoint() {
 }
 
 const from = startPoint();
+const short = (rev) => git('rev-parse', '--short', rev).stdout.trim();
+const branch = git('rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+const commits = from ? Number(git('rev-list', '--count', `${from}..HEAD`).stdout.trim()) : 0;
+const range = {
+  base: option('--from') ? `--from ${option('--from')}` : ref || 'uncommitted changes',
+  baseCommit: from ? short(from) : '',
+  branch,
+  head: short('HEAD'),
+  commits,
+};
+const rangeLine = from
+  ? `Range checked: ${range.baseCommit}..${range.head}, branch ${branch} since ${range.base} (base), ${commits} commit(s) plus uncommitted changes`
+  : `Range checked: uncommitted changes of branch ${branch} (${range.head})`;
+// The argument names the base, never the branch to check: a ref that HEAD already contains gives 0 commits.
+let warning = '';
+if (from && ref && ref !== 'rilascio' && !option('--from') && commits === 0) {
+  warning = ref === branch
+    ? `Warning: ${ref} is the base, not the branch to check: the branch checked is always the current one (${branch}), here against itself. Give its base instead, e.g. /fmc:verifica main or the std/ branch before it.`
+    : `Warning: ${ref} is the base, not the branch to check, and ${branch} has no commits after it. To check ${ref}, run git switch ${ref} and then /fmc:verifica with its base (e.g. main).`;
+}
 const names = (res) => res.stdout.split(/\r?\n/).map((l) => toPosix(l.trim())).filter(Boolean);
 const files = new Set([
   ...(from ? names(git('diff', '--name-only', `${from}..HEAD`)) : []),
@@ -79,11 +102,11 @@ const covered = new Set(areas.flatMap((a) => a.files));
 const others = [...files].filter((f) => !covered.has(f)).sort();
 
 if (json) {
-  process.stdout.write(JSON.stringify({ from: from || 'HEAD (uncommitted)', total: files.size, areas, others }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ from: from || 'HEAD (uncommitted)', range, warning, total: files.size, areas, others }, null, 2) + '\n');
   process.exit(0);
 }
 
-const out = [`From: ${from || 'uncommitted changes'} - ${files.size} files`];
+const out = [rangeLine, ...(warning ? [warning] : []), `From: ${from || 'uncommitted changes'} - ${files.size} files`];
 for (const a of areas.filter((x) => x.files.length)) {
   out.push('', `## ${a.name} (${a.files.length}) - regole: ${a.rules}`, ...a.files.map((f) => `  ${f}`));
 }
