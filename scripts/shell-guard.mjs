@@ -494,8 +494,9 @@ for (const segment of segments(text)) {
   // Taking away the executable bit (G09) changes the mode, not the content: allowed on a committed
   // migration too, like git update-index --chmod=-x, which is not a writing command at all.
   if (name === 'chmod' && /^\s*chmod\s+(?:-[a-zA-Z]+\s+)*(?:[ugoa]*-x|0?[0246]{3})\s/.test(segment) && !/\+x/.test(segment)) continue;
-  // A path may be absolute, on Windows with the drive letter (C:/...) or with backslashes.
-  for (const match of segment.matchAll(/(?:[A-Za-z]:)?[\w.\\/-]*migrations[\\/]\d{4}_[\w-]+\.py/g)) {
+  // A path may be absolute: on Windows with the drive letter (C:/...), backslashes or a short
+  // name (RUNNER~1).
+  for (const match of segment.matchAll(/[\w.~:\\/-]*migrations[\\/]\d{4}_[\w-]+\.py/g)) {
     // Committed means tracked and not a file added in the index: a new migration that is only
     // staged is still being written, and its own commit must not be refused (B-30 of bartolomeo).
     // A committed migration staged under a new path (git mv of its app) is still committed.
