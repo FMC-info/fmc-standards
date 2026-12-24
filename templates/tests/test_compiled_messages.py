@@ -18,20 +18,14 @@ CONTEXT_SEPARATOR = "\x04"
 
 def _text(lines):
     """The value of a msgid or msgstr: the quoted pieces of its lines, joined."""
-    return "".join(
-        ast.literal_eval(line[line.index('"') :]) for line in lines if '"' in line
-    )
+    return "".join(ast.literal_eval(line[line.index('"') :]) for line in lines if '"' in line)
 
 
 def po_catalog(path):
     """What msgfmt would write in the .mo: translated entries, not fuzzy and not obsolete."""
     catalog = {}
     for block in path.read_text(encoding="utf-8").split("\n\n"):
-        lines = [
-            line
-            for line in block.strip().splitlines()
-            if line and not line.startswith("#~")
-        ]
+        lines = [line for line in block.strip().splitlines() if line and not line.startswith("#~")]
         if any(line.startswith("#,") and "fuzzy" in line for line in lines):
             continue
         fields, current = {}, None
@@ -49,17 +43,9 @@ def po_catalog(path):
         msgid = _text(fields["msgid"])
         if msgid == "":
             continue  # the header
-        key = (
-            _text(fields["msgctxt"]) + CONTEXT_SEPARATOR + msgid
-            if "msgctxt" in fields
-            else msgid
-        )
+        key = _text(fields["msgctxt"]) + CONTEXT_SEPARATOR + msgid if "msgctxt" in fields else msgid
         if "msgid_plural" in fields:
-            forms = {
-                int(name[7:-1]): _text(value)
-                for name, value in fields.items()
-                if name.startswith("msgstr[")
-            }
+            forms = {int(name[7:-1]): _text(value) for name, value in fields.items() if name.startswith("msgstr[")}
             if forms.get(0, "") == "":
                 continue
             for index, value in forms.items():
@@ -83,9 +69,7 @@ class CompiledMessagesTest(SimpleTestCase):
         locale = Path(settings.BASE_DIR, "locale")
         pairs = [(po, po.with_suffix(".mo")) for po in sorted(locale.rglob("*.po"))]
         if not any(mo.exists() for _, mo in pairs):
-            self.skipTest(
-                "No .mo file is committed: this project compiles the messages in the image"
-            )
+            self.skipTest("No .mo file is committed: this project compiles the messages in the image")
         problems = []
         for po, mo in pairs:
             name = po.relative_to(locale).as_posix()
@@ -95,9 +79,7 @@ class CompiledMessagesTest(SimpleTestCase):
             expected, compiled = po_catalog(po), mo_catalog(mo)
             for key in sorted(set(expected) | set(compiled), key=str):
                 if expected.get(key) != compiled.get(key):
-                    problems.append(
-                        f"{name}: {key!r} differs between the .po and the .mo"
-                    )
+                    problems.append(f"{name}: {key!r} differs between the .po and the .mo")
         self.assertEqual(
             problems[:20],
             [],
