@@ -139,6 +139,8 @@ Ogni riga ha un testo di sintesi per la lettura rapida e un JSON strutturato per
 
 Indici su `-created_at`, `service`, `subsystem`, `code`, `entity`, `created_by`. Ordinamento per `-created_at`. [fmc: ricerche veloci] (L19)
 
+**Nomi nel codice e nomi delle colonne** (fmc-django 0.8.0, K10): nel modello Django e nell'API i primi campi si chiamano `domain`, `object_code` e `severity`; le colonne del database restano `service`, `subsystem` e `type` (`db_column`), che sono i nomi della tabella qui sopra e quelli da usare in una query SQL scritta a mano. Le colonne non si rinominano: romperebbe le migrazioni già committate che copiano i log vecchi e il ritorno all'immagine precedente (P11). L'API accetta i nomi vecchi per una versione.
+
 ## Conservazione
 Comando `cleanup_old_logs` schedulato: informazioni 365 giorni, avvisi ed errori (`W`, `E`, `S`, `F`) 730 giorni; i log del dominio di sistema hanno una durata loro, più lunga, anche questa da `.env` [Nei pacchetti da: fmc-django, versione dopo la 0.7.2, K10; fino ad allora restano esclusi dallo svecchiamento]. Durate da `.env`. [fmc: svecchiamento automatico] (L21)
 

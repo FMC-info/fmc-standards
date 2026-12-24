@@ -165,8 +165,17 @@ function gitChanges(sub, args) {
   return '';
 }
 
-/** Output redirection to a file (2>&1 and >/dev/null are fine). */
-const writesFile = (s) => /(^|[^0-9&])>{1,2}\s*(?!&|\/dev\/null|\$null|nul\b)[^\s]/i.test(s.replace(/\d?>&\d/g, ''));
+/**
+ * The command without the text between quotes: a > inside a quoted argument is text, not a
+ * redirection (git commit -m "… <a@b.c>" -- file, grep -E "x([:{ >)])" file; B-30 and B-34 of
+ * bartolomeo). A command that hands a quoted string to another shell keeps it, because there the
+ * quoted > does write (bash -c "echo x > file").
+ */
+const INNER_SHELL = /(^|[\s;&|(])(bash|sh|zsh|dash|cmd|cmd\.exe|powershell|pwsh|eval|ssh|xargs|wsl|su|sudo|env|watch|timeout|nohup|Invoke-Expression|iex)(\.exe)?(\s|$)/i;
+const withoutQuoted = (s) => (INNER_SHELL.test(s) ? s : s.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""'));
+
+/** Output redirection to a file (2>&1 and >/dev/null are fine; a > inside quotes is text). */
+const writesFile = (s) => /(^|[^0-9&])>{1,2}\s*(?!&|\/dev\/null|\$null|nul\b)[^\s]/i.test(withoutQuoted(s).replace(/\d?>&\d/g, ''));
 
 const WRITE_COMMANDS = /\b(tee|sed\s+-i|perl\s+-i|mv|cp|rm|rmdir|unlink|truncate|dd|install|chmod|chown|touch|Set-Content|Add-Content|Out-File|New-Item|Remove-Item|Move-Item|Copy-Item|Rename-Item|Clear-Content)\b/i;
 const changesFiles = (s) => writesFile(s) || WRITE_COMMANDS.test(s);
@@ -486,7 +495,14 @@ for (const segment of segments(text)) {
   // migration too, like git update-index --chmod=-x, which is not a writing command at all.
   if (name === 'chmod' && /^\s*chmod\s+(?:-[a-zA-Z]+\s+)*(?:[ugoa]*-x|0?[0246]{3})\s/.test(segment) && !/\+x/.test(segment)) continue;
   for (const match of segment.matchAll(/[\w./-]*migrations\/\d{4}_[\w-]+\.py/g)) {
-    const tracked = run('git', ['ls-files', '--error-unmatch', match[0]], { cwd: root });
+    // Committed means tracked and not a file added in the index: a new migration that is only
+    // staged is still being written, and its own commit must not be refused (B-30 of bartolomeo).
+    // A committed migration staged under a new path (git mv of its app) is still committed.
+    const inRepo = path.relative(root, path.resolve(root, match[0])).split(path.sep).join('/');
+    const inIndex = run('git', ['ls-files', '--error-unmatch', match[0]], { cwd: root });
+    const staged = run('git', ['diff', '--cached', '-M', '--name-status', 'HEAD'], { cwd: root });
+    const added = (staged.stdout || '').split(/\r?\n/).some((line) => /^A\t/.test(line) && line.slice(2) === inRepo);
+    const tracked = { ok: inIndex.ok && !added };
     // The one D29 exception (an import of project code replaced with an identical copy of the
     // function) cannot be checked in a shell command: it goes through Edit, which guard.mjs checks
     // and turns into a question for the user.

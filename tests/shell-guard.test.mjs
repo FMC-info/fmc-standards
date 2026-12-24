@@ -571,3 +571,29 @@ test('permission-probe runs the four probes and reads the marker files (Q50)', {
   const text = spawnSync(process.execPath, [path.join(scripts, 'permission-probe.mjs')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } }).stdout;
   assert.match(text, /C RAN +control: no rule, no hook {2}<- unexpected/);
 });
+
+test('shell-guard: a > between quotes is text, not a redirection (B-30, B-34 of bartolomeo)', () => {
+  const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': 'x = 1\n', 'angular/dist/styles.css': '.btn{}\n' });
+  const reviewer = { agent_type: 'fmc:reviewer', agent_id: 'r1' };
+  // A read-only agent searching the compiled CSS: the > is inside the quoted expression.
+  assert.equal(shell(root, 'grep -oE "\\.(btn-(primary|ghost)|sr-only)([:{,. >)])" angular/dist/styles.css', reviewer).status, 0);
+  assert.equal(shell(root, "grep -c 'a > b' angular/dist/styles.css", reviewer).status, 0);
+  // A real redirection is still refused, and so is a quoted one handed to another shell.
+  assert.equal(shell(root, 'grep -c btn angular/dist/styles.css > out.txt', reviewer).status, 2);
+  assert.equal(shell(root, 'bash -c "grep -c btn angular/dist/styles.css > out.txt"', reviewer).status, 2);
+  // The signature of a commit message next to the path of a committed migration.
+  assert.equal(shell(root, 'git commit -m "Fix. Co-Authored-By: Claude <noreply@anthropic.com>" -- django/apps/crm/migrations/0001_initial.py').status, 0);
+  // Writing on a committed migration is still refused.
+  assert.equal(shell(root, 'echo "y = 2" > django/apps/crm/migrations/0001_initial.py').status, 2);
+});
+
+test('shell-guard: a migration that is only staged is not a committed one (D29, B-30 of bartolomeo)', () => {
+  const root = makeProject({ 'django/apps/crm/migrations/0001_initial.py': 'x = 1\n' });
+  write(root, 'django/apps/crm/migrations/0002_new.py', 'x = 2\n');
+  gitIn(root, 'add', 'django/apps/crm/migrations/0002_new.py');
+  // New and staged: moving or removing it is the author's business until it is committed.
+  assert.equal(shell(root, 'rm django/apps/crm/migrations/0002_new.py').status, 0);
+  // The one in HEAD stays protected, also with an absolute path.
+  assert.equal(shell(root, 'rm django/apps/crm/migrations/0001_initial.py').status, 2);
+  assert.equal(shell(root, `rm ${path.join(root, 'django/apps/crm/migrations/0001_initial.py').split(path.sep).join('/')}`).status, 2);
+});

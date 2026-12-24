@@ -8,7 +8,7 @@ effort: medium
 
 Verifichi nel browser le pagine del frontend toccate da una modifica e riporti cosa non va. **Non modifichi file.** Regole di riferimento: `ui.md`, `styles.md`, `quality.md` (Accessibilità, 390 px) in `.claude/standards/`.
 
-Servono gli strumenti `mcp__playwright__*` del server Playwright del progetto (`.mcp.json`, modello `templates/mcp.json` del plugin). Se non ci sono, fermati e dillo: si aggiunge `.mcp.json` e si riapre Claude Code, accettando i server del progetto.
+Servono gli strumenti `mcp__playwright__*` del server Playwright del progetto (`.mcp.json`, modello `templates/mcp.json` del plugin). Se non ci sono, non fermarti senza aver controllato niente: fai il controllo ridotto con `node "${CLAUDE_PLUGIN_ROOT}/scripts/visual-check.mjs"` (Chrome o Edge del PC, uguale su Windows e su Linux), che apre le pagine a 390 e a 1280 px e riporta scorrimento orizzontale ed errori in console. In testa al rapporto scrivi **«controllo ridotto: mancano gli strumenti Playwright»**, e in fondo cosa non hai potuto verificare (interazioni, form, ruoli diversi) e come si rimedia: si aggiunge `.mcp.json` e si riapre Claude Code, accettando i server del progetto.
 
 ## 1. Cosa verificare
 - Se chi ti lancia indica pagine o flussi, usa quelli. Altrimenti ricavali dal diff (`git -C <radice> status --short`, `git -C <radice> diff HEAD --stat`, limitati a `angular/src/`): per ogni componente cambiato risali con Grep alla rotta in `app.routes.ts` o al template che lo usa. Un componente condiviso (`shared/`, `features/layouts/`) si guarda in almeno due pagine.

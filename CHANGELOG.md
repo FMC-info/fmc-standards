@@ -2,6 +2,17 @@
 
 ## Non ancora pubblicato
 
+- **Dal secondo giro di bartolomeo** (24/12/2026):
+  - **shell-guard, una `>` fra virgolette è testo** (H03, D29; B-30 e B-34 di bartolomeo): `git commit -m "… <noreply@anthropic.com>" -- <migrazione>` e una ricerca di sola lettura con `>` dentro l'espressione non sono più scambiati per una scrittura su file; una redirezione vera, anche passata a un'altra shell (`bash -c "… > file"`), resta bloccata. Una migrazione è «committata» solo se è in `HEAD`: una nuova, solo in stage, non blocca più il proprio commit.
+  - **Test-modello `test_compiled_messages.py`** (G02; B-35 e B-36 di bartolomeo): fallisce se un `.mo` committato non dice ciò che dice il suo `.po`. Legge i due file da solo, senza `msgfmt`: gira uguale su Windows, su Linux e nella CI, quindi il modello `ci.yml` non deve installare `gettext`. Senza nessun `.mo` committato si salta.
+  - **Q30, test delle viste**: il test di una vista usata da una pagina chiama l'API come la chiama la pagina, con tutti i parametri insieme e i valori nel tipo che il frontend manda.
+  - **`/fmc:verifica`, controlli non eseguiti**: un controllo bloccato a un revisore non si aggira e non si perde; va nella sezione «Non eseguiti» del rapporto e l'esito non può essere `PULITO`.
+  - **`fmc:ui-check` senza Playwright**: controllo ridotto con `visual-check.mjs` invece di fermarsi, dichiarato in testa al rapporto. `/fmc:standardizza` lo dice all'inizio.
+  - **`/fmc:standardizza` in un worktree**: lo dice prima di tutto, con le conseguenze (`.env`, `.venv`, percorsi relativi dei pacchetti), e chiede se continuare.
+  - **L19, nomi del modello Log**: `domain`, `object_code` e `severity` nel codice, colonne `service`, `subsystem` e `type` nel database (B-37).
+  - **G03**: cosa serve sapere per passare un sito italiano al sorgente inglese (B-40).
+  - **D26**: un gestionale interno mette comunque i dati aziendali nel piè delle email (B-41).
+  - **docs/lavori-futuri.md**: correzioni 0.8.1 dei pacchetti; le regole rimaste fuori dalla 0.8.0 hanno una versione, prima del rilascio dei siti; django-allauth è nella 0.9.0 (tolta la frase rimasta alla 0.8.0); scheda aperta da due persone; `migration-roundtrip.mjs` e le migrazioni dei pacchetti; falso positivo di G15; comandi dei revisori in sola lettura; sessione partita in un worktree.
 - **L10, campi personali dichiarati modello per modello** (precisazione del 23/12/2026): ogni sito elenca in `gdpr_sensitive_fields` solo i dati di persone fisiche; il nome di un condominio o di un'azienda non lo è e resta leggibile nella copia alla cancellazione e nella pagina dei log. Il nome del record si nasconde solo se il modello dichiara `gdpr_str_is_personal = True` (fmc-django 0.8.0: oggi basta un campo personale).
 - **Test del plugin, output sempre salvato**: `node tests/run.mjs` lancia tutti i test come prima e scrive l'output in `tests/output/<data>_<ora>.log` (ultimi dieci giri, non committati), con i nomi dei test falliti in fondo. Lo usa anche la CI. In `docs/lavori-futuri.md` il test fallito una volta il 23/12/2026 dopo l'avvio di Docker, non identificato.
 
