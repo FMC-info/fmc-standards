@@ -2,6 +2,7 @@
 
 ## Non ancora pubblicato
 
+- **Migrazioni in autonomia, con la copia del database** (D28; decisione dell'utente del 26/12/2026): Claude genera e applica le migrazioni sul database di sviluppo anche in modo autonomo, senza un ordine per ogni migrazione; prima di `migrate` su un SQLite con dati dell'utente ne fa una copia accanto, fuori da Git (`db.sqlite3.*` in `.gitignore`). Un fermo in `HANDOFF.md` vince finché l'utente non lo toglie. Da allineare nel foglio (riga D28).
 - **Dal secondo giro di bartolomeo** (24/12/2026):
   - **shell-guard, una `>` fra virgolette è testo** (H03, D29; B-30 e B-34 di bartolomeo): `git commit -m "… <noreply@anthropic.com>" -- <migrazione>` e una ricerca di sola lettura con `>` dentro l'espressione non sono più scambiati per una scrittura su file; una redirezione vera, anche passata a un'altra shell (`bash -c "… > file"`), resta bloccata. Una migrazione è «committata» solo se è in `HEAD`: una nuova, solo in stage, non blocca più il proprio commit.
   - **Test-modello `test_compiled_messages.py`** (G02; B-35 e B-36 di bartolomeo): fallisce se un `.mo` committato non dice ciò che dice il suo `.po`. Legge i due file da solo, senza `msgfmt`: gira uguale su Windows, su Linux e nella CI, quindi il modello `ci.yml` non deve installare `gettext`. Senza nessun `.mo` committato si salta.
