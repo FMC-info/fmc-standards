@@ -43,7 +43,7 @@
   | validatore del tipo dei file caricati (tipo dichiarato e primi byte) | D59 | fmc-django, versione dopo la 0.6.0 |
   | durata propria per i log del dominio di sistema in `cleanup_old_logs` | L21 | fmc-django, versione dopo la 0.7.2 |
   | tabella delle email in uscita con comando di invio che riprova | D14, D26 | fmc-django, versione con bartolomeo |
-  | password: quattro validatori di Django, composizione facoltativa da `.env` | D23 | fmc-django 0.9.0 e @fmc/ui 0.9.0, con il passaggio a django-allauth |
+  | password: quattro validatori di Django, composizione facoltativa da `.env` | D23 | fmc-django 0.9.0 e @fmc/ui 0.9.0 |
   | codice del log `APP OG NN S` con la sigla della tabella, numeri riservati uguali per ogni oggetto, elenco delle sigle degli oggetti nei settings (`FMC_LOG_OBJECTS`) e in `log_codes` | L02, L05, L33 | fmc-django 0.8.0 |
   | log: nome del record letto dalla pagina per i record con dati personali (dalla copia salvata per quelli eliminati), id nelle eliminazioni; autore anche fuori da una richiesta; motivo e record in ogni anomalia | L31, L32 | fmc-django 0.8.0 (pagina dei log: @fmc/ui 0.8.0) |
   | telefono salvato senza spazi | D65 | fmc-django 0.8.0 |
@@ -56,7 +56,7 @@
   | tabella: azione disabilitata con il motivo in un contenitore con suggerimento | UI65 | @fmc/ui 0.6.0 |
   | gestore delle eccezioni: 4xx anonimi in console, salvo quelli prodotti dal metodo di una vista con limite, dopo il conteggio | L12 | fmc-django 0.6.0 |
 
-  **Le due versioni in programma** (deciso il 23/12/2026): la **0.8.0** di `fmc-django` e `@fmc/ui` porta le regole dalle prove a mano di bartolomeo (U33-U42, U10, D65, L31-L33 e il codice nuovo del log) e il campo data (U31); la **0.9.0** porta il passaggio a django-allauth e le password senza composizione obbligatoria (D23).
+  **Le due versioni in programma** (deciso il 23/12/2026): la **0.8.0** di `fmc-django` e `@fmc/ui` porta le regole dalle prove a mano di bartolomeo (U33-U42, U10, D65, L31-L33 e il codice nuovo del log) e il campo data (U31); la **0.9.0** porta le password senza composizione obbligatoria (D23) e le pagine di accesso, Profilo e doppia chiave nel pacchetto (AU01); il passaggio a django-allauth è rinviato (deciso il 27/12/2026 dopo la prova nel pacchetto: `docs/lavori-futuri.md`).
 
   Oggi (19/12/2026): le ultime release sono **fmc-django 0.7.1** (funziona con Django fino alla 6.1) e **@fmc/ui 0.7.0** (con il punto di ingresso leggero `@fmc/ui/texts`). Le righe «0.5.0», «0.6.0» e «0.7.0» sono in versioni pubblicate; per fmc-django si installa la 0.7.1. Le righe «0.8.0», «versione dopo la 0.6.0» e «versione con bartolomeo» non sono in nessuna versione pubblicata. Un progetto con l'accesso per nome utente (AU07, AU08, AU13, U25, U26) ha bisogno di fmc-django 0.7.1 e @fmc/ui 0.7.0, ma con la 0.7.1 la password provvisoria non si genera (AU14): il reset senza email funziona dalla correzione 0.7.x che segue. [fmc: stato dei pacchetti in un posto] (K10)
 - Ciò che serve a un solo progetto è configurazione o estensione locale (es. domini e sottosistemi del log nei settings del progetto), mai una modifica del pacchetto. [fmc: niente codice di un solo progetto nei pacchetti] (K06)

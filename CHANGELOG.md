@@ -2,6 +2,7 @@
 
 ## Non ancora pubblicato
 
+- **django-allauth rinviato** (K10, AU01; decisione dell'utente del 27/12/2026): la 0.9.0 dei pacchetti esce con `fmc_django.auth` come codice proprio. La prova nel pacchetto ha trovato due criteri non ottenibili (codici di riserva solo come hash, nessun segreto in chiaro) e diversi che chiedono codice nostro attorno ad allauth; esito e criteri per rifarla in `docs/lavori-futuri.md`. `shared-code.md` aggiornato nelle due righe che lo davano per la 0.9.0.
 - **Migrazioni in autonomia, con la copia del database** (D28; decisione dell'utente del 26/12/2026): Claude genera e applica le migrazioni sul database di sviluppo anche in modo autonomo, senza un ordine per ogni migrazione; prima di `migrate` su un SQLite con dati dell'utente ne fa una copia accanto, fuori da Git (`db.sqlite3.*` in `.gitignore`). Un fermo in `HANDOFF.md` vince finché l'utente non lo toglie. Da allineare nel foglio (riga D28).
 - **Dal secondo giro di bartolomeo** (24/12/2026):
   - **shell-guard, una `>` fra virgolette è testo** (H03, D29; B-30 e B-34 di bartolomeo): `git commit -m "… <noreply@anthropic.com>" -- <migrazione>` e una ricerca di sola lettura con `>` dentro l'espressione non sono più scambiati per una scrittura su file; una redirezione vera, anche passata a un'altra shell (`bash -c "… > file"`), resta bloccata. Una migrazione è «committata» solo se è in `HEAD`: una nuova, solo in stage, non blocca più il proprio commit.
