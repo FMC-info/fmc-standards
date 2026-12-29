@@ -2,6 +2,7 @@
 
 ## Non ancora pubblicato
 
+- **Pulizie generiche, parametri nel sito** (P20, L21; decisione dell'utente del 29/12/2026): nessuna durata scritta nel codice. Il meccanismo di una pulizia è uguale per tutti (anteprima, `--dry-run`, esecuzione a mano, report, riga nel log); durate e interruttore sono parametri del sito nella scheda Manutenzione, uno per ogni tipo di dato con una vita diversa. L21 non dice più «durate da `.env`»: il `.env` dà solo i valori di partenza. Base comune nei pacchetti fra i lavori futuri.
 - **django-allauth rinviato** (K10, AU01; decisione dell'utente del 27/12/2026): la 0.9.0 dei pacchetti esce con `fmc_django.auth` come codice proprio. La prova nel pacchetto ha trovato due criteri non ottenibili (codici di riserva solo come hash, nessun segreto in chiaro) e diversi che chiedono codice nostro attorno ad allauth; esito e criteri per rifarla in `docs/lavori-futuri.md`. `shared-code.md` aggiornato nelle due righe che lo davano per la 0.9.0.
 - **Migrazioni in autonomia, con la copia del database** (D28; decisione dell'utente del 26/12/2026): Claude genera e applica le migrazioni sul database di sviluppo anche in modo autonomo, senza un ordine per ogni migrazione; prima di `migrate` su un SQLite con dati dell'utente ne fa una copia accanto, fuori da Git (`db.sqlite3.*` in `.gitignore`). Un fermo in `HANDOFF.md` vince finché l'utente non lo toglie. Da allineare nel foglio (riga D28).
 - **Dal secondo giro di bartolomeo** (24/12/2026):
