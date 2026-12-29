@@ -10,6 +10,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  # Called by release.yml with "secrets: inherit": a called workflow does not get the secrets otherwise.
   workflow_call:
   # Every night the whole CI again on main: tests with dates computed from today can break on their
   # own (Q27). Every Monday also the dependency audit (job audit, X14). Times in UTC.
@@ -35,6 +36,14 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
+
+      # Shared packages (K04): downloaded into vendor/ with the dedicated token of the repository
+      # secrets, never with the token of the workflow. Node is already on the runner.
+      - name: Shared packages (fetch-packages)
+        working-directory: .
+        env:
+          FMC_PACKAGES_TOKEN: ${{ secrets.FMC_PACKAGES_TOKEN }}
+        run: node .claude/standards/fetch-packages.mjs --only django
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
@@ -123,6 +132,14 @@ jobs:
           python-version: "3.14"
           cache: pip
 
+      # Shared packages (K04): downloaded into vendor/ with the dedicated token of the repository
+      # secrets, never with the token of the workflow. Node is already on the runner.
+      - name: Shared packages (fetch-packages)
+        working-directory: .
+        env:
+          FMC_PACKAGES_TOKEN: ${{ secrets.FMC_PACKAGES_TOKEN }}
+        run: node .claude/standards/fetch-packages.mjs --only django
+
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
@@ -157,6 +174,14 @@ jobs:
       - name: Rule check (check-rules)
         working-directory: .
         run: node .claude/standards/check-rules.mjs --all
+
+      # Shared packages (K04): downloaded into vendor/ with the dedicated token of the repository
+      # secrets, never with the token of the workflow. Node is already on the runner.
+      - name: Shared packages (fetch-packages)
+        working-directory: .
+        env:
+          FMC_PACKAGES_TOKEN: ${{ secrets.FMC_PACKAGES_TOKEN }}
+        run: node .claude/standards/fetch-packages.mjs --only angular
 
       - name: Install dependencies
         run: npm ci
@@ -209,10 +234,20 @@ jobs:
         with:
           node-version: "24"
 
+      # Shared packages (K04): downloaded into vendor/ with the dedicated token of the repository
+      # secrets, never with the token of the workflow. Node is already on the runner.
+      - name: Shared packages (fetch-packages)
+        working-directory: .
+        env:
+          FMC_PACKAGES_TOKEN: ${{ secrets.FMC_PACKAGES_TOKEN }}
+        run: node .claude/standards/fetch-packages.mjs
+
+      # From django/: the path of the shared package in requirements.txt is relative to it (K04).
       - name: Python (pip-audit)
+        working-directory: django
         run: |
           pip install pip-audit
-          pip-audit -r django/requirements.txt
+          pip-audit -r requirements.txt
 
       - name: npm (npm audit, high and critical)
         working-directory: angular
@@ -228,6 +263,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Build data of the frontend, when the project has some: the same steps as in release.yml.
+
+      # Shared packages (K04): downloaded into vendor/ with the dedicated token of the repository
+      # secrets, never with the token of the workflow. Node is already on the runner.
+      - name: Shared packages (fetch-packages)
+        working-directory: .
+        env:
+          FMC_PACKAGES_TOKEN: ${{ secrets.FMC_PACKAGES_TOKEN }}
+        run: node .claude/standards/fetch-packages.mjs
 
       - name: Build the backend image
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t ci-backend django

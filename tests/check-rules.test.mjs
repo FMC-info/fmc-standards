@@ -830,3 +830,54 @@ test('check-rules: one siglum, one table in FMC_LOG_OBJECTS (L33)', () => {
   write(root, 'django/config/settings/base.py', 'FMC_LOG_OBJECTS = {"registry.Customer": "CL", "registry.Contact": "CN"}\n');
   assert.deepEqual(sigla(checkRules(root, ['--all']).report), []);
 });
+
+test('check-rules: shared packages from vendor/, never from a release URL (K04)', () => {
+  const k04 = (root) => checkRules(root, ['--all']).report.findings.filter((f) => f.rule === 'K04').map((f) => `${f.file}:${f.line}:${f.message}`);
+  const backendDockerfile = (copyFirst) => ['FROM python:3.14-slim', 'WORKDIR /app', ...(copyFirst ? ['COPY requirements.txt ./', 'COPY vendor/ vendor/', 'RUN pip install -r requirements.txt'] : ['COPY requirements.txt ./', 'RUN pip install -r requirements.txt', 'COPY vendor/ vendor/']), ''].join('\n');
+  const frontendDockerfile = 'FROM node:24\nWORKDIR /app\nCOPY . .\nRUN npm ci\n';
+
+  // Old form: one error per file, on the line of the package.
+  const old = makeProject({
+    'django/manage.py': '',
+    'django/requirements.txt': 'Django==6.1.4\nfmc-django @ https://github.com/FMC-info/fmc-django/releases/download/v0.9.0/fmc_django-0.9.0-py3-none-any.whl\n',
+    'angular/angular.json': '{}',
+    'angular/package.json': '{\n  "dependencies": {\n    "@fmc/ui": "https://github.com/FMC-info/fmc-ui/releases/download/v0.9.0/fmc-ui-0.9.0.tgz"\n  }\n}\n',
+  });
+  const oldFindings = k04(old);
+  assert.equal(oldFindings.length, 2, oldFindings.join('\n'));
+  assert.match(oldFindings.join('\n'), /^django\/requirements\.txt:2:fmc-django is installed from a release URL/m);
+  assert.match(oldFindings.join('\n'), /^angular\/package\.json:3:@fmc\/ui is installed from a release URL/m);
+
+  // New form, everything in place: nothing to report.
+  const pinned = {
+    'django/manage.py': '',
+    'django/requirements.txt': 'Django==6.1.4\n./vendor/fmc_django-0.9.0-py3-none-any.whl\n',
+    'django/Dockerfile': backendDockerfile(true),
+    'django/.dockerignore': '.env\n',
+    'angular/angular.json': '{}',
+    'angular/package.json': JSON.stringify({ dependencies: { '@fmc/ui': 'file:vendor/fmc-ui-0.9.0.tgz' } }, null, 2),
+    'angular/Dockerfile': frontendDockerfile,
+    '.gitignore': 'django/vendor/\nangular/vendor/\n',
+  };
+  assert.deepEqual(k04(makeProject(pinned)), []);
+
+  // vendor/ committed and not ignored, installed before the copy, left out of the build.
+  const wrong = makeProject({
+    ...pinned,
+    '.gitignore': 'angular/vendor/\n',
+    'django/vendor/fmc_django-0.9.0-py3-none-any.whl': 'x',
+    'django/Dockerfile': backendDockerfile(false),
+    'angular/Dockerfile': 'FROM node:24\nCOPY package.json package-lock.json ./\nRUN npm ci\nCOPY . .\n',
+    'angular/.dockerignore': 'node_modules\nvendor/\n',
+  });
+  const text = k04(wrong).join('\n');
+  assert.match(text, /django\/vendor\/ is not ignored by git/);
+  assert.match(text, /files of django\/vendor\/ are committed/);
+  assert.match(text, /django\/Dockerfile:4:the image installs the dependencies before vendor\/ is copied/);
+  assert.match(text, /angular\/Dockerfile:3:the image installs the dependencies before vendor\/ is copied/);
+  assert.match(text, /angular\/\.dockerignore:2:vendor\/ is left out of the Docker build/);
+  assert.equal(k04(wrong).length, 5, text);
+
+  // A project that develops the package from the folder next to it pins nothing: no finding.
+  assert.deepEqual(k04(makeProject({ 'django/manage.py': '', 'django/requirements.txt': 'Django==6.1.4\n-e ../fmc-django\n' })), []);
+});

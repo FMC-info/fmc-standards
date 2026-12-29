@@ -54,7 +54,7 @@ jobs:
         run: npm ci --prefix tests/lint --no-audit --no-fund
       # One file at a time: the tests start servers and containers on fixed resources.
       - name: Tests
-        run: node --test --test-concurrency=1 "tests/*.test.mjs"
+        run: node tests/run.mjs
       - name: Icon generator
         shell: bash
         run: |

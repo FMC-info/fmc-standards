@@ -11,7 +11,8 @@
 # - Before the first push, the write permission is checked on every package: a package first
 #   published from a PC accepts the token of this workflow only if it grants Write to this repository
 #   (Package settings > Manage Actions access > add the repository > role Write).
-# - No token on the PC: the token of Actions does everything.
+# - No token on the PC: the token of Actions does everything for the images. The shared packages
+#   (K04) are downloaded into vendor/ with the secret FMC_PACKAGES_TOKEN before the build.
 # - Urgent fix (P18): a tag hotfix-YYYY-MM-DD-HHMM on the last commit of a hotfix/ branch builds,
 #   from that commit, only the image whose folder the fix changed (django/ -> backend, angular/ ->
 #   frontend) compared with main, with the same kind of image tag. The branch goes into main with its
@@ -30,6 +31,8 @@ permissions:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # The CI downloads the shared packages with FMC_PACKAGES_TOKEN (K04).
+    secrets: inherit
 
   images:
     name: Build and push images
@@ -119,6 +122,14 @@ jobs:
 
       # Build data of the frontend, when the project has some (for example public company data
       # exported by a management command): add the steps here, before the build.
+
+      # Shared packages (K04): downloaded into vendor/ with the dedicated token of the repository
+      # secrets, never with the token of the workflow. Node is already on the runner.
+      - name: Shared packages (fetch-packages)
+        working-directory: .
+        env:
+          FMC_PACKAGES_TOKEN: ${{ secrets.FMC_PACKAGES_TOKEN }}
+        run: node .claude/standards/fetch-packages.mjs
 
       - name: Log in to the registry
         env:

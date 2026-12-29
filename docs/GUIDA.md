@@ -29,6 +29,7 @@
    "enabledPlugins": { "fmc@fmc-standards": true }
    ```
    Da terminale si può fare anche con `claude plugin marketplace add FMC-info/fmc-standards` e `claude plugin install fmc@fmc-standards`. Il file vale per il terminale e per la scheda Code dell'app desktop.
+   **Repository privato** (lo diventerà; decisione del 29/12/2026): il plugin si scarica con le credenziali di git del PC, senza chiedere niente a schermo. Una volta sola, prima di aggiungere il marketplace (stessi comandi su Windows e su Linux): `gh auth login`, poi `gh auth setup-git`. Se sul PC c'è una chiave SSH valida per github.com Claude Code clona con quella; per usare sempre HTTPS imposta la variabile d'ambiente `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. Le stesse credenziali servono a `claude plugin marketplace update`, a `claude plugin update` e all'aggiornamento automatico.
 3. **Aggiornamento automatico.** In una sessione: `/plugin` → scheda **Marketplaces** → `fmc-standards` → **Enable auto-update**. Senza questo passo il plugin non si aggiorna da solo (per i marketplace non ufficiali è spento di default). Con l'aggiornamento attivo, la prima sessione dopo l'uscita di una versione la scarica e la sessione successiva la usa.
 4. **Modello di base.** `"model": "opus"` in `settings.json`, oppure `/model opus` (nell'app desktop: Ctrl+Shift+I). L'impegno medium è già quello predefinito di Opus.
 5. **Skill ufficiali di Angular**, nel terminale (poi si aggiornano da sole una volta al giorno):
@@ -141,6 +142,7 @@ I test di Django usano sempre `config/settings/test.py` (SQLite in memoria, emai
 ## 6b. Programmi del plugin (senza intelligenza artificiale)
 I comandi `/fmc:...` usano dei programmi per il lavoro meccanico: costano zero token e danno sempre lo stesso risultato. Si possono lanciare anche a mano dalla radice del progetto (in Claude Code, con `!` davanti):
 - `node <plugin>/scripts/fmc-check.mjs`: tutti i controlli del progetto (backend, frontend, regole, audit delle dipendenze, configurazione di produzione) in contemporanea, una riga per controllo; `--serial` li fa in fila, `--no-audit` salta gli audit, `--postgres` ripete i test Django su un PostgreSQL usa e getta della versione di produzione (serve Docker). Non farlo passare da un filtro (`| tail`): l'esito è nella riga finale `fmc-check: N passed, N failed, N skipped`;
+- `node .claude/standards/fetch-packages.mjs`: scarica in `django/vendor/` e `angular/vendor/` i pacchetti condivisi alla versione fissata dal progetto e ne controlla lo SHA-256 (K04); serve dopo un clone e dopo un cambio di versione, usa l'accesso a GitHub del PC (`gh auth login`) e il comando è uguale su Windows e su Linux;
 - `node .claude/standards/check-production.mjs`: solo la configurazione di produzione (nginx, Dockerfile, `.dockerignore`, `check --deploy` con un `.env` finto); il comando è uguale su Windows e su Linux;
 - `node <plugin>/scripts/diff-areas.mjs main`: cosa è cambiato rispetto a `main`, diviso per area;
 - `node <plugin>/scripts/release-facts.mjs`: cosa andrebbe in produzione rispetto a ciò che gira adesso (riga `In produzione:` di `PROGETTO.md`);
