@@ -62,12 +62,21 @@ fmc-ui/
 ## 4. Distribuzione e versioni
 
 - Versioni `MAJOR.MINOR.PATCH` con changelog: MAJOR quando un progetto deve cambiare il suo codice (compreso il passaggio a una versione principale nuova di Angular o Django), MINOR per funzioni nuove, PATCH per correzioni.
-- **Come si installano** (K04, deciso con Q21): sul tag `vX.Y.Z` la CI del pacchetto costruisce il file (wheel per Python, `.tgz` per npm) e lo allega alla release di GitHub con `SHA256SUMS`; i progetti lo installano da lì:
-  - `requirements.txt`: `fmc-django @ https://github.com/FMC-info/fmc-django/releases/download/v1.0.0/fmc_django-1.0.0-py3-none-any.whl` (senza `--hash`: una sola riga con l'hash obbliga pip a volerlo su tutte le dipendenze, provato il 2026-12-02)
-  - `package.json`: `"@fmc/ui": "https://github.com/FMC-info/fmc-ui/releases/download/v1.0.0/fmc-ui-1.0.0.tgz"` (l'hash lo scrive `package-lock.json`)
+- **Come si installano** (K04, deciso con Q21; dal 29/12/2026 dal file scaricato in `vendor/`): sul tag `vX.Y.Z` la CI del pacchetto costruisce il file (wheel per Python, `.tgz` per npm) e lo allega alla release di GitHub con `SHA256SUMS`. I repository dei pacchetti si trattano come privati anche finché sono pubblici, quindi i progetti non installano più dall'indirizzo della release:
+  - `django/requirements.txt`: `./vendor/fmc_django-1.0.0-py3-none-any.whl` (senza `--hash`: una sola riga con l'hash obbliga pip a volerlo su tutte le dipendenze, provato il 2026-12-02; `pip` si lancia da `django/`, perché il percorso è relativo alla cartella di lavoro, provato il 2026-12-29)
+  - `angular/package.json`: `"@fmc/ui": "file:vendor/fmc-ui-1.0.0.tgz"` (`package-lock.json` scrive l'hash, ma `npm ci` non lo verifica su un file locale, provato il 2026-12-29: l'integrità la controlla lo script)
+  - `node .claude/standards/fetch-packages.mjs` scarica i due file con un token, li controlla con `SHA256SUMS` e li mette in `django/vendor/` e `angular/vendor/`, fuori da Git. Opzioni: `--only django|angular`, `--force` (riscarica), `--json`.
 
-  Perché non direttamente da Git: npm da Git ricostruirebbe la libreria Angular a ogni installazione, con tutti gli strumenti di sviluppo; pip da Git richiede `git` nell'immagine Docker. Il registro npm di GitHub chiede un token anche per i pacchetti pubblici. I file allegati alle release sono pubblici e già costruiti; una release pubblicata non si sostituisce mai.
-- **In sviluppo** (K08): `pip install -e ../fmc-django` e `"@fmc/ui": "file:../fmc-ui/dist/fmc-ui"` (con `ng build --watch` nel pacchetto). Prima del commit il progetto torna alla versione numerata: lo controlla `/fmc:verifica` (configurazione).
+  | Dove | Token | Quando si lancia |
+  |---|---|---|
+  | PC (Windows e Linux, stesso comando) | accesso di `gh` (`gh auth login`), o la credenziale di git per github.com, o `FMC_PACKAGES_TOKEN` | dopo un clone e dopo aver cambiato una versione |
+  | CI del sito | solo il segreto `FMC_PACKAGES_TOKEN` del repository (anche fra i segreti di Dependabot) | prima di ogni installazione e di ogni build di immagine |
+  | Build Docker | nessuno: il Dockerfile copia `vendor/` | mai dentro la build |
+  | Server | nessuno: scarica solo le immagini | mai |
+
+  Perché non direttamente da Git: npm da Git ricostruirebbe la libreria Angular a ogni installazione, con tutti gli strumenti di sviluppo; pip da Git richiede `git` e un token nell'immagine Docker. Il registro npm di GitHub vorrebbe il nome dell'organizzazione nel pacchetto e non copre Python. Una release pubblicata non si sostituisce mai.
+- **Passaggio a repository privati** (deciso il 29/12/2026, data da decidere): prima ogni sito adotta `vendor/` e il segreto; poi una prova generale con un solo repository reso privato per un'ora (installazione sul PC, CI e build di un sito); poi i tre repository diventano privati. Sul PC, per gli aggiornamenti del plugin da un repository privato: `gh auth login` e `gh auth setup-git`. I minuti di GitHub Actions dei repository privati consumano la quota del piano.
+- **In sviluppo** (K08): `pip install -e ../fmc-django` e `"@fmc/ui": "file:../fmc-ui/dist/fmc-ui"` (con `ng build --watch` nel pacchetto). Prima del commit il progetto torna alla versione numerata (il file in `vendor/`): lo controlla `/fmc:verifica` (configurazione).
 - **Aggiornamento**: `/fmc:aggiorna-standard` cambia la versione nei progetti, uno alla volta, con test e diff (K07).
 
 ## 5. Progetti su versioni diverse

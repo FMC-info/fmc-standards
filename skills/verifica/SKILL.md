@@ -42,6 +42,8 @@ Insieme ai revisori per area, se il progetto ha invarianti di dominio scritte (`
 
 Un file che sta in due aree va a tutte e due. Ogni revisore riporta solo problemi reali, ognuno con `percorso:riga`, regola e correzione proposta, e dice se è **grave** (sicurezza, dati, permessi, migrazioni, regola esplicita violata) o un **avviso**.
 
+**Controlli non eseguiti.** Un revisore lavora in sola lettura: se un suo comando viene bloccato da un hook, o gli manca uno strumento, non lo rifai al suo posto per aggirare il blocco (G17) e non lo lasci cadere. Lo rifai solo in un modo ammesso (lo strumento di ricerca o di lettura al posto della shell, un test del progetto, il browser); se non c'è, il controllo va nel rapporto come **non eseguito**, con il comando esatto e il messaggio del blocco. Un blocco che ferma un comando di sola lettura è un difetto del plugin: va anche in `docs/problemi-regole.md` del progetto.
+
 ## 3. Rapporto
 Un elenco unico, senza doppioni:
 1. errori di test, lint o build;
@@ -50,6 +52,8 @@ Un elenco unico, senza doppioni:
 4. avvisi.
 
 Per ognuno: file e riga, cosa non va, regola, correzione proposta.
+
+In fondo, una sezione **Non eseguiti**: i controlli saltati dagli script (`SKIP`) e quelli che un revisore non ha potuto fare, ognuno con il motivo. Con almeno un controllo non eseguito l'esito non è mai `PULITO`: al più `SOLO AVVISI`, e la riga lo dice («N controlli non eseguiti»).
 
 Prima di contare i problemi gravi, per ognuno guarda:
 - se è **pianificato**: la regola ha una fase in `docs/standardizzazione.md` che non è ancora fatta, una voce in `docs/lavori-futuri.md` (lavori rinviati dopo la chiusura della standardizzazione), o una riga in Scelte e deroghe di `PROGETTO.md` (G11). Va in una sezione a parte, "Pianificati", con la fase, e non conta per l'esito. Se è un problema di sicurezza pianificato troppo avanti (dopo un rilascio), dillo;

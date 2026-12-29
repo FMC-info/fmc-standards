@@ -201,3 +201,70 @@ test('D62: on SQLite a comments migration rebuilds the table and drops a column 
   assert.deepEqual(sqlmigrate(kept).split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('--') && !/^(BEGIN|COMMIT);$/.test(l.trim())), []);
   assert.equal(migrate(kept), 'id,name,old_code');
 });
+
+/** Writes a .mo file from a JSON catalog with the Python of the tests: no msgfmt on the runners. */
+function writeMo(file, catalog) {
+  const code = [
+    'import json, struct, sys',
+    'catalog = json.loads(sys.argv[2])',
+    'catalog[""] = "Content-Type: text/plain; charset=UTF-8\\nPlural-Forms: nplurals=2; plural=(n != 1);\\n"',
+    'keys = sorted(catalog)',
+    'ids = [k.encode("utf-8") for k in keys]',
+    'strs = [catalog[k].encode("utf-8") for k in keys]',
+    'n = len(keys)',
+    'offset = 7 * 4 + 16 * n',
+    'table_ids, table_strs, data = [], [], b""',
+    'for blob in ids:',
+    '    table_ids.append((len(blob), offset + len(data)))',
+    '    data += blob + b"\\0"',
+    'for blob in strs:',
+    '    table_strs.append((len(blob), offset + len(data)))',
+    '    data += blob + b"\\0"',
+    'out = struct.pack("<7I", 0x950412DE, 0, n, 28, 28 + 8 * n, 0, 0)',
+    'for length, position in table_ids + table_strs:',
+    '    out += struct.pack("<2I", length, position)',
+    'open(sys.argv[1], "wb").write(out + data)',
+  ].join('\n');
+  const res = spawnSync(djangoPython, ['-c', code, file, JSON.stringify(catalog)], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+}
+
+test('test_compiled_messages: a .mo that no longer says what its .po says fails, without msgfmt (G02, B-35 of bartolomeo)', { skip: !djangoPython && 'no Python with Django, DRF and python-decouple' }, () => {
+  const root = miniDjango();
+  const base = path.join(root, 'django', 'config', 'settings', 'base.py');
+  write(root, 'django/config/settings/base.py', `${readFileSync(base, 'utf8')}from pathlib import Path\nBASE_DIR = Path(__file__).resolve().parent.parent.parent\n`);
+  const po = (saved) => [
+    'msgid ""', 'msgstr ""', '"Content-Type: text/plain; charset=UTF-8\\n"', '',
+    '#: apps/shop/views.py:3', 'msgid "Saved"', `msgstr "${saved}"`, '',
+    'msgctxt "button"', 'msgid "Close"', 'msgstr "Chiudi"', '',
+    'msgid "%(n)s item"', 'msgid_plural "%(n)s items"', 'msgstr[0] "%(n)s voce"', 'msgstr[1] "%(n)s voci"', '',
+    'msgid "A long text "', '"on two lines"', 'msgstr ""', '"Un testo lungo "', '"su due righe"', '',
+    '#, fuzzy', 'msgid "Draft"', 'msgstr "Bozza?"', '',
+    'msgid "Not translated yet"', 'msgstr ""', '',
+    '#~ msgid "Old"', '#~ msgstr "Vecchio"', '',
+  ].join('\n');
+  const run = () => ruleTests(root, ['--only', 'test_compiled_messages']);
+  // No .mo committed: the project compiles the messages in the image, the test is skipped.
+  write(root, 'django/locale/it/LC_MESSAGES/django.po', po('Salvato'));
+  let res = run();
+  assert.doesNotMatch(res.stdout, /^FAIL test_compiled_messages\.py/m, res.stdout + res.stderr);
+  // A .mo with the same entries: fuzzy, empty and obsolete entries are not in it, as msgfmt does.
+  const mo = path.join(root, 'django', 'locale', 'it', 'LC_MESSAGES', 'django.mo');
+  writeMo(mo, {
+    Saved: 'Salvato',
+    'button\u0004Close': 'Chiudi',
+    '%(n)s item\u0000%(n)s items': '%(n)s voce\u0000%(n)s voci',
+    'A long text on two lines': 'Un testo lungo su due righe',
+  });
+  res = run();
+  assert.match(res.stdout, /^PASS test_compiled_messages\.py/m, res.stdout + res.stderr);
+  // The .po changes and nobody runs compilemessages: the test names the entry.
+  write(root, 'django/locale/it/LC_MESSAGES/django.po', po('Salvato.'));
+  res = run();
+  assert.match(res.stdout, /^FAIL test_compiled_messages\.py: .*'Saved' differs between the \.po and the \.mo/m, res.stdout + res.stderr);
+  // A second language without its .mo is a missing file, not a skip.
+  write(root, 'django/locale/it/LC_MESSAGES/django.po', po('Salvato'));
+  write(root, 'django/locale/de/LC_MESSAGES/django.po', po('Gespeichert'));
+  res = run();
+  assert.match(res.stdout, /^FAIL test_compiled_messages\.py: .*de\/LC_MESSAGES\/django\.po: the \.mo file is missing/m, res.stdout + res.stderr);
+});

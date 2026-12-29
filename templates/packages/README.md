@@ -10,7 +10,7 @@ Licenza: tutti i diritti riservati (`LICENSE`), mai su PyPI (classificatore `Pri
 
 ## Creare i repository (inizio della fase 14 di fmcinfo)
 
-1. Su GitHub, organizzazione FMC-info: repository **pubblici** `fmc-django` e `fmc-ui`, vuoti. Li crea l'utente.
+1. Su GitHub, organizzazione FMC-info: repository `fmc-django` e `fmc-ui`, vuoti. Li crea l'utente. Si trattano come privati (K04): i progetti ne scaricano le release con un token, con `fetch-packages.mjs`.
 2. Copia del modello nella cartella del repository, poi:
    - `fmc-django`: `pip install -e . "ruff==0.14.5"` e `python runtests.py`;
    - `fmc-ui`: `npm install` (npm 11), `npm test`, `npm run build`; si committa anche `package-lock.json`.

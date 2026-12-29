@@ -1,5 +1,5 @@
 // Helpers shared by the test files of this folder: throwaway projects, hook runner, fake tools.
-// Each test file is about one script (or one group of scripts); run them all with: node --test "tests/*.test.mjs"
+// Each test file is about one script (or one group of scripts); run them all with: node tests/run.mjs (it keeps the output in tests/output/)
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

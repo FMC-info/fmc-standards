@@ -9,7 +9,7 @@ description = "Codice comune dei progetti Django di FMC-info: basi, permessi, lo
 readme = "README.md"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
-# Il repository è pubblico solo per scaricare le release senza token (K04): mai su PyPI.
+# Si installa dal file della release scaricato in vendor/ (K04): mai su PyPI.
 classifiers = ["Private :: Do Not Upload"]
 # Intervallo dichiarato (K09): la CI prova la versione minima e la massima.
 requires-python = ">=3.13,<3.15"

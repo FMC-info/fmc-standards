@@ -1,6 +1,7 @@
 # Release of @fmc/ui on a vX.Y.Z tag (K04).
 # Builds the library, packs fmc-ui-X.Y.Z.tgz and attaches it to a GitHub release with its SHA-256:
-# projects install it from the release URL. Stops if the tag is not on main, if the version in
+# projects download it into vendor/ with fetch-packages.mjs, which checks it against SHA256SUMS, and
+# install it from the file (K04). Stops if the tag is not on main, if the version in
 # projects/fmc-ui/package.json differs from the tag, or if CI fails.
 name: Release
 

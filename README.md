@@ -30,6 +30,8 @@ claude plugin marketplace add FMC-info/fmc-standards
 claude plugin install fmc@fmc-standards
 ```
 
+Il repository diventerà privato: prima di aggiungere il marketplace, una volta sola, `gh auth login` e `gh auth setup-git` (uguali su Windows e su Linux), così git ha le credenziali per scaricarlo.
+
 poi `/plugin` → Marketplaces → `fmc-standards` → **Enable auto-update** (in una sessione `claude` da terminale). La versione da terminale e l'app desktop condividono la cartella `.claude` (`C:\Users\<utente>\.claude` su Windows, `~/.claude` su Linux), quindi il plugin installato vale per tutte e due. Serve Node.js sul PC (c'è già per Angular).
 
 ## Contenuto
