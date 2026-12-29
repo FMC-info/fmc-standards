@@ -1,6 +1,6 @@
 # Changelog
 
-## Non ancora pubblicato
+## 0.26.0 (2026-12-29)
 
 - **Pacchetti condivisi dal file in `vendor/`, repository trattati come privati** (K04, X59; decisione dell'utente del 29/12/2026): i tre repository diventeranno privati, e i progetti si comportano già come se lo fossero.
   - `fmc-django` e `@fmc/ui` non si installano più dall'indirizzo della release: `django/requirements.txt` porta `./vendor/fmc_django-X.Y.Z-py3-none-any.whl`, `angular/package.json` porta `"@fmc/ui": "file:vendor/fmc-ui-X.Y.Z.tgz"`.
