@@ -29,6 +29,7 @@
    "enabledPlugins": { "fmc@fmc-standards": true }
    ```
    Da terminale si può fare anche con `claude plugin marketplace add FMC-info/fmc-standards` e `claude plugin install fmc@fmc-standards`. Il file vale per il terminale e per la scheda Code dell'app desktop.
+   **Repository privato** (lo diventerà; decisione del 29/12/2026): il plugin si scarica con le credenziali di git del PC, senza chiedere niente a schermo. Una volta sola, prima di aggiungere il marketplace (stessi comandi su Windows e su Linux): `gh auth login`, poi `gh auth setup-git`. Se sul PC c'è una chiave SSH valida per github.com Claude Code clona con quella; per usare sempre HTTPS imposta la variabile d'ambiente `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. Le stesse credenziali servono a `claude plugin marketplace update`, a `claude plugin update` e all'aggiornamento automatico.
 3. **Aggiornamento automatico.** In una sessione: `/plugin` → scheda **Marketplaces** → `fmc-standards` → **Enable auto-update**. Senza questo passo il plugin non si aggiorna da solo (per i marketplace non ufficiali è spento di default). Con l'aggiornamento attivo, la prima sessione dopo l'uscita di una versione la scarica e la sessione successiva la usa.
 4. **Modello di base.** `"model": "opus"` in `settings.json`, oppure `/model opus` (nell'app desktop: Ctrl+Shift+I). L'impegno medium è già quello predefinito di Opus.
 5. **Skill ufficiali di Angular**, nel terminale (poi si aggiornano da sole una volta al giorno):

@@ -25,9 +25,13 @@ test('fmc:executor stops before any push; the coordinator pushes the std/ branch
 });
 
 /** Runs plugin-version.mjs against a local server that publishes the given version (null = server down). */
-async function checkVersion(published) {
+async function checkVersion(published, { token = 'good-token', seen = [] } = {}) {
   const { createServer } = await import('node:http');
   const server = createServer((req, res) => {
+    seen.push(req.headers.authorization || '');
+    // Like GitHub with a private repository: 401 for a wrong token, 404 for one without access.
+    if (req.headers.authorization === 'Bearer wrong') return res.writeHead(401).end('{}');
+    if (req.headers.authorization !== 'Bearer good-token') return res.writeHead(404).end('{}');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ name: 'fmc', version: published }));
   });
@@ -37,7 +41,7 @@ async function checkVersion(published) {
   const url = `http://127.0.0.1:${port}/plugin.json`;
   const { spawn } = await import('node:child_process');
   const child = spawn(process.execPath, [path.join(scripts, 'plugin-version.mjs')], {
-    env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.dirname(scripts), FMC_VERSION_URL: url },
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.dirname(scripts), FMC_VERSION_URL: url, FMC_STANDARDS_TOKEN: token },
   });
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
@@ -57,6 +61,19 @@ test('plugin-version tells whether a newer plugin is on GitHub', async () => {
   assert.equal((await checkVersion(`${major}.${minor}.${patch + 1}`)).status, 1);
   assert.equal((await checkVersion(`${major}.${minor}.${Math.max(patch + 1, 10) * 10}`)).status, 1);
   assert.equal((await checkVersion(null)).status, 2);
+});
+
+test('plugin-version reads the version with a login, as from a private repository', async () => {
+  const installed = JSON.parse(readFileSync(path.join(path.dirname(scripts), '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const seen = [];
+  assert.equal((await checkVersion(installed, { seen })).status, 0);
+  assert.deepEqual(seen, ['Bearer good-token']);
+  const refused = await checkVersion(installed, { token: 'wrong' });
+  assert.equal(refused.status, 2);
+  assert.match(refused.out, /refused the login \(401\)/);
+  const noAccess = await checkVersion(installed, { token: 'other' });
+  assert.equal(noAccess.status, 2);
+  assert.match(noAccess.out, /HTTP 404: this login cannot read FMC-info\/fmc-standards/);
 });
 
 test('sync-standards reports, then copies the plugin rules and adds the deny rules', () => {
