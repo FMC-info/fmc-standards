@@ -1,6 +1,6 @@
 # fmc-standards
 
-Repository delle regole comuni e del plugin Claude Code `fmc` per i progetti Django + Angular di FMC-info. È pubblico: niente segreti, dati dei clienti, indirizzi IP o accessi.
+Repository delle regole comuni e del plugin Claude Code `fmc` per i progetti Django + Angular di FMC-info. Oggi è pubblico e diventerà privato (decisione del 29/12/2026): in ogni caso niente segreti, dati dei clienti, indirizzi IP o accessi.
 
 ## Fonte delle decisioni
 Le regole nascono dal foglio Google "Regole, Struttura, Strumenti, Log di audit" (Drive, FMCinfo/Web_project). Ogni regola porta il codice della sua riga (es. `D22`, `B03`). Quando cambi una regola, aggiorna anche la riga del foglio, e viceversa: foglio e `rules/` devono dire la stessa cosa.

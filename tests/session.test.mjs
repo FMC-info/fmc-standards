@@ -422,3 +422,17 @@ test('status does not count "nessuno" as a hold (C23)', () => {
   const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In attesa\nFermi decisi dall\'utente.\n- nessuno\n\n## In corso\n' });
   assert.deepEqual(JSON.parse(runScript('status.mjs', ['--no-ci', '--json'], root).stdout).holds, []);
 });
+
+test('env-check warns when the pinned file of a shared package is not in vendor/ (K04)', () => {
+  const root = makeProject({
+    'django/requirements.txt': './vendor/fmc_django-0.9.0-py3-none-any.whl\n',
+    'angular/package.json': JSON.stringify({ dependencies: { '@fmc/ui': 'file:vendor/fmc-ui-0.9.0.tgz' } }),
+    'angular/vendor/fmc-ui-0.9.0.tgz': 'x',
+  });
+  const items = JSON.parse(spawnSync(process.execPath, [path.join(scripts, 'env-check.mjs'), '--json'], { cwd: root, encoding: 'utf8' }).stdout);
+  const vendor = Object.fromEntries(items.filter((i) => i.name.endsWith('/vendor')).map((i) => [i.name, i]));
+  assert.equal(vendor['django/vendor'].ok, false);
+  assert.equal(vendor['django/vendor'].needed, false);
+  assert.match(vendor['django/vendor'].detail, /fmc_django-0\.9\.0-py3-none-any\.whl missing: node \.claude\/standards\/fetch-packages\.mjs/);
+  assert.equal(vendor['angular/vendor'].ok, true);
+});

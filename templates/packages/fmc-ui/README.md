@@ -1,16 +1,22 @@
 # fmc-ui
 
-Libreria Angular `@fmc/ui` con le parti comuni dei progetti FMC-info (regole K03-K09 di fmc-standards; elenco delle parti nella scheda **Pacchetti UI** del foglio). Pubblica: dentro solo codice generico, mai dati dei clienti, segreti o indirizzi.
+Libreria Angular `@fmc/ui` con le parti comuni dei progetti FMC-info (regole K03-K09 di fmc-standards; elenco delle parti nella scheda **Pacchetti UI** del foglio). Dentro solo codice generico, mai dati dei clienti, segreti o indirizzi.
 
 ## Installazione in un progetto
 
-Dalla release, a versione fissata (K04), in `package.json`:
+Dal file della release, a versione fissata (K04). In `angular/package.json` del progetto:
 
 ```
-"@fmc/ui": "https://github.com/FMC-info/fmc-ui/releases/download/v0.1.0/fmc-ui-0.1.0.tgz"
+"@fmc/ui": "file:vendor/fmc-ui-0.1.0.tgz"
 ```
 
-L'hash lo scrive npm in `package-lock.json`. Una release pubblicata non si sostituisce mai: una correzione è una versione nuova.
+Poi, dalla radice del progetto (stesso comando su Windows e su Linux):
+
+```
+node .claude/standards/fetch-packages.mjs
+```
+
+Lo script scarica il file dalla release con un token (l'accesso di `gh` o di git sul PC, il segreto `FMC_PACKAGES_TOKEN` nella CI), lo controlla con `SHA256SUMS` e lo mette in `angular/vendor/`, che non si committa; poi `npm install` aggiorna `package-lock.json`. Il repository si tratta come privato (K04). Una release pubblicata non si sostituisce mai: una correzione è una versione nuova.
 
 In sviluppo, dalla cartella accanto al progetto (K08): `npm run watch` qui e `"@fmc/ui": "file:../fmc-ui/dist/fmc/ui"` nel progetto. Prima del commit il progetto torna all'indirizzo della release.
 

@@ -7,7 +7,7 @@
 // Exit codes: 0 everything needed is there, 1 something is missing (listed).
 
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isWindows, run, venvExecutable } from './lib.mjs';
 
@@ -50,6 +50,18 @@ export function environment(root) {
   if (existsSync(path.join(root, 'angular'))) {
     const modules = existsSync(path.join(root, 'angular', 'node_modules'));
     items.push({ name: 'node_modules', ok: modules, needed: true, detail: modules ? 'angular/node_modules' : 'missing: npm ci in angular/' });
+  }
+  // Shared packages pinned from vendor/ (K04): the file is downloaded, never committed.
+  const pins = [
+    ['django', 'requirements.txt', /^\s*(?:\.\/)?vendor\/(fmc_django-\d+\.\d+\.\d+-py3-none-any\.whl)\s*(?:#.*)?$/m],
+    ['angular', 'package.json', /"@fmc\/ui"\s*:\s*"file:(?:\.\/)?vendor\/(fmc-ui-\d+\.\d+\.\d+\.tgz)"/],
+  ];
+  for (const [side, file, pattern] of pins) {
+    const pinFile = path.join(root, side, file);
+    const pinned = existsSync(pinFile) ? pattern.exec(readFileSync(pinFile, 'utf8'))?.[1] : null;
+    if (!pinned) continue;
+    const found = existsSync(path.join(root, side, 'vendor', pinned));
+    items.push({ name: `${side}/vendor`, ok: found, needed: false, detail: found ? pinned : `${pinned} missing: node .claude/standards/fetch-packages.mjs` });
   }
   for (const name of ['docker', 'gh']) {
     const found = onPath(name);

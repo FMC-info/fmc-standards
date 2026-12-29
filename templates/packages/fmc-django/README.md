@@ -1,18 +1,24 @@
 # fmc-django
 
-Codice comune dei progetti Django di FMC-info (regole K03-K09 di fmc-standards). Pubblico: dentro solo codice generico, mai dati dei clienti, segreti o indirizzi.
+Codice comune dei progetti Django di FMC-info (regole K03-K09 di fmc-standards). Dentro solo codice generico, mai dati dei clienti, segreti o indirizzi; il repository si tratta come privato (K04).
 
 ## Installazione in un progetto
 
-Dalla release, a versione fissata (K04), in `requirements.txt`:
+Dal file della release, a versione fissata (K04). In `django/requirements.txt` del progetto:
 
 ```
-fmc-django @ https://github.com/FMC-info/fmc-django/releases/download/v0.1.0/fmc_django-0.1.0-py3-none-any.whl
+./vendor/fmc_django-0.1.0-py3-none-any.whl
 ```
 
-Senza `--hash`: una sola riga con l'hash obbliga pip a volerlo su tutte le dipendenze. Una release pubblicata non si sostituisce mai: una correzione è una versione nuova.
+Poi, dalla radice del progetto (stesso comando su Windows e su Linux):
 
-In sviluppo, dalla cartella accanto al progetto (K08): `pip install -e ../fmc-django`. Prima del commit il progetto torna alla riga della release.
+```
+node .claude/standards/fetch-packages.mjs
+```
+
+Lo script scarica il file dalla release con un token (l'accesso di `gh` o di git sul PC, il segreto `FMC_PACKAGES_TOKEN` nella CI), lo controlla con `SHA256SUMS` e lo mette in `django/vendor/`, che non si committa. `pip install -r requirements.txt` si lancia da `django/`. Senza `--hash`: una sola riga con l'hash obbliga pip a volerlo su tutte le dipendenze. Una release pubblicata non si sostituisce mai: una correzione è una versione nuova.
+
+In sviluppo, dalla cartella accanto al progetto (K08): `pip install -e ../fmc-django`. Prima del commit il progetto torna alla riga del file in `vendor/`.
 
 ## Compatibilità (K09)
 

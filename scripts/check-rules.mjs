@@ -1191,6 +1191,69 @@ if (all || (requested || []).some((f) => SETTINGS_FILE.test(f))) checkLogObjects
 
 if (all || (requested || []).some((f) => f === SCHEDULE || /(^|\/)management\/commands\/[^/]+\.py$/.test(f))) checkSchedule();
 
+// --- Shared packages (K04, X59) ------------------------------------------------------------------
+// fmc-django and @fmc/ui are installed from the built file of their release, downloaded into
+// vendor/ by fetch-packages.mjs: never from a URL (the repositories are treated as private) and
+// never committed. With --all, or when one of the files below is in scope.
+const PACKAGE_SIDES = [
+  {
+    side: 'django',
+    name: 'fmc-django',
+    pinFile: 'django/requirements.txt',
+    form: './vendor/fmc_django-X.Y.Z-py3-none-any.whl',
+    install: /\bpip3?\s+(?:[\w-]+\s+)*install\b/,
+    url: (text) => text.split(/\r?\n/).findIndex((line) => /^\s*fmc-django\s*@\s*https?:\/\//.test(line)) + 1,
+    pinned: (text) => /^\s*(?:\.\/)?vendor\/fmc_django-\d+\.\d+\.\d+-py3-none-any\.whl\s*(?:#.*)?$/m.test(text),
+  },
+  {
+    side: 'angular',
+    name: '@fmc/ui',
+    pinFile: 'angular/package.json',
+    form: '"@fmc/ui": "file:vendor/fmc-ui-X.Y.Z.tgz"',
+    install: /\bnpm\s+(?:ci|install|i)\b/,
+    url: (text) => text.split(/\r?\n/).findIndex((line) => /"@fmc\/ui"\s*:\s*"https?:\/\//.test(line)) + 1,
+    pinned: (text) => /"@fmc\/ui"\s*:\s*"file:(?:\.\/)?vendor\/fmc-ui-\d+\.\d+\.\d+\.tgz"/.test(text),
+  },
+];
+const PACKAGE_FILES = PACKAGE_SIDES.flatMap((p) => [p.pinFile, `${p.side}/Dockerfile`, `${p.side}/.dockerignore`]).concat('.gitignore', 'django/.gitignore', 'angular/.gitignore');
+
+function checkSharedPackages() {
+  for (const pkg of PACKAGE_SIDES) {
+    const pinPath = path.join(root, pkg.pinFile);
+    if (!existsSync(pinPath)) continue;
+    const text = readFileSync(pinPath, 'utf8');
+    const urlLine = pkg.url(text);
+    if (urlLine) {
+      report(pkg.pinFile, urlLine, 'K04', 'error', `${pkg.name} is installed from a release URL: pin the built file instead, ${pkg.form}, and download it with fetch-packages.mjs (the package repositories are treated as private).`);
+      continue;
+    }
+    if (!pkg.pinned(text)) continue;
+    const vendor = `${pkg.side}/vendor`;
+    if (spawnSync('git', ['check-ignore', '-q', `${vendor}/probe.bin`], { cwd: root }).status !== 0) {
+      report(pkg.pinFile, 1, 'K04', 'error', `${vendor}/ is not ignored by git: add "${vendor}/" to .gitignore (the downloaded files are never committed).`);
+    }
+    if (git(['ls-files', '--', vendor]).trim()) {
+      report(pkg.pinFile, 1, 'K04', 'error', `files of ${vendor}/ are committed: remove them from git (git rm --cached), fetch-packages.mjs downloads them.`);
+    }
+    const dockerfile = `${pkg.side}/Dockerfile`;
+    if (existsSync(path.join(root, dockerfile))) {
+      const lines = readFileSync(path.join(root, dockerfile), 'utf8').split(/\r?\n/);
+      const installAt = lines.findIndex((line) => /^\s*RUN\b/i.test(line) && pkg.install.test(line));
+      const copyAt = lines.findIndex((line) => /^\s*COPY\b.*\bvendor\b/i.test(line) || /^\s*COPY\s+(?:--\S+\s+)*\.\s+\S+\s*$/i.test(line));
+      if (installAt !== -1 && (copyAt === -1 || copyAt > installAt)) {
+        report(dockerfile, installAt + 1, 'K04', 'error', `the image installs the dependencies before vendor/ is copied: add "COPY vendor/ vendor/" before this line (${pkg.name} is installed from ${vendor}/, with no token in the build).`);
+      }
+    }
+    const ignoreFile = `${pkg.side}/.dockerignore`;
+    if (existsSync(path.join(root, ignoreFile))) {
+      const ignoreLines = readFileSync(path.join(root, ignoreFile), 'utf8').split(/\r?\n/).map((line) => line.trim());
+      const at = ignoreLines.findIndex((line) => /^\/?(\*\*\/)?vendor(\/(\*\*?)?)?$/.test(line));
+      if (at !== -1) report(ignoreFile, at + 1, 'K04', 'error', `vendor/ is left out of the Docker build: remove this line, the image installs ${pkg.name} from it.`);
+    }
+  }
+}
+if (all || (requested || []).some((f) => PACKAGE_FILES.includes(f))) checkSharedPackages();
+
 // G09: only a script is executable. In fmcinfo dozens of files (CLAUDE.md, NGINX.CONF, package.json...)
 // were in git with mode 100755: an executable bit on a document is noise, and on Windows it comes
 // back with every copy. Executable only with a shebang or a script extension.
