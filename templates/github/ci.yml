@@ -12,13 +12,14 @@ on:
   pull_request:
   # Called by release.yml with "secrets: inherit": a called workflow does not get the secrets otherwise.
   workflow_call:
-  # Once a month the whole CI again on main, with the dependency audit (job audit, X14): tests with
-  # dates computed from today can break on their own (Q27), and a new advisory does not wait for a
-  # push. Once a month and not every night: on a private repository the minutes are counted, and a
-  # project that nobody touches does not need more (decision of 30/12/2026). Time in UTC.
+  # Every three months (1 January, April, July, October) the whole CI again on main, with the
+  # dependency audit (job audit, X14): tests with dates computed from today can break on their own
+  # (Q27), and a project that nobody touches still gets a look. Not more often: on a private
+  # repository the minutes are counted, and between two runs the security alerts of Dependabot
+  # cover the new advisories (decision of 30/12/2026). Time in UTC.
   schedule:
-    - cron: "17 2 1 * *"
-  # By hand from the Actions page, on any branch: the whole CI with the audit, without waiting for the month.
+    - cron: "17 2 1 */3 *"
+  # By hand from the Actions page, on any branch: the whole CI with the audit, without waiting for the quarter.
   workflow_dispatch:
 
 # Read only: no job writes to the repository (Q02). A job that needs more declares it on its own.
@@ -221,7 +222,7 @@ jobs:
             exit 1
           fi
 
-  # Dependency audit (X14): on the monthly schedule and when the CI is started by hand, not on every push.
+  # Dependency audit (X14): on the quarterly schedule and when the CI is started by hand, not on every push.
   audit:
     name: Dependency audit
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

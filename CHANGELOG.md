@@ -2,7 +2,7 @@
 
 ## Non ancora pubblicato
 
-- **CI pianificata una volta al mese** (Q02, X14; decisione dell'utente del 30/12/2026): nel modello `ci.yml` la CI su `main` non rigira più ogni notte e l'audit non è più del lunedì. Un solo giro il giorno 1 del mese, completo e con l'audit; in più la CI con l'audit si lancia a mano dalla pagina Actions (`workflow_dispatch`). Motivo: nei repository privati i minuti si contano (un giro completo di bartolomeo costa circa 26 minuti di macchina, cioè 900-1.000 al mese con il modello di prima).
+- **CI pianificata ogni tre mesi** (Q02, X14; decisione dell'utente del 30/12/2026): nel modello `ci.yml` la CI su `main` non rigira più ogni notte e l'audit non è più del lunedì. Un solo giro il 1 gennaio, aprile, luglio e ottobre, completo e con l'audit; fra un giro e l'altro coprono gli avvisi di sicurezza di Dependabot; in più la CI con l'audit si lancia a mano dalla pagina Actions (`workflow_dispatch`). Motivo: nei repository privati i minuti si contano (un giro completo di bartolomeo costa circa 26 minuti di macchina, cioè 900-1.000 al mese con il modello di prima).
 - **Controlli proporzionati** (Q26, X39; decisione dell'utente del 30/12/2026): il giro su PostgreSQL si chiede solo a un ramo che tocca ciò che il database vede (codice del backend che non è un test, migrazioni, requisiti), e di nuovo solo se uno di quei file cambia dopo il giro. `branch-close-check.mjs` non lo chiede più a un ramo di frontend, traduzioni, documenti o test. Dopo un giro completo verde una correzione rilancia solo i controlli della parte toccata.
 
 ## 0.26.0 (2026-12-29)
