@@ -547,6 +547,49 @@ test('branch-close-check needs fmc-check --postgres green on the branch when PRO
   assert.equal(pg(check()), undefined);
 });
 
+test('branch-close-check asks for PostgreSQL only when the branch changes what the database sees (Q26)', () => {
+  const root = makeProject({ 'HANDOFF.md': '# Stato del lavoro\n\n## In corso\n', 'PROGETTO.md': '# Progetto\n\n- PostgreSQL in produzione: 19\n' });
+  const base = gitIn(root, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  gitIn(root, 'checkout', '-q', '-b', 'std/4-testi');
+  const commit = (name, content) => {
+    write(root, name, content);
+    gitIn(root, 'add', name);
+    gitIn(root, 'commit', '-q', '-m', name);
+    return gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  };
+  const check = () => runScript('branch-close-check.mjs', [base, 'std/4-testi', '--json'], root);
+  const pg = (result) => JSON.parse(result.stdout).checks.find((c) => c.what === 'fmc-check --postgres green on the branch');
+  const recordFile = path.join(root, '.git', 'fmc-check-last.json');
+
+  // Translations, frontend, documents and tests: PostgreSQL is not asked, even with no record at all.
+  commit('angular/src/locale/it/app.xlf', '<xliff/>\n');
+  commit('django/locale/it/LC_MESSAGES/django.po', 'msgid ""\n');
+  commit('docs/decisioni.md', '# Decisioni\n');
+  commit('django/apps/planning/tests/test_views.py', 'a = 1\n');
+  commit('django/apps/planning/test_extra.py', 'a = 1\n');
+  assert.equal(pg(check()).ok, true);
+  assert.match(pg(check()).detail, /not needed/);
+
+  // Backend code: asked.
+  const backend = commit('django/apps/planning/services.py', 'a = 1\n');
+  assert.equal(pg(check()).ok, false);
+  assert.match(pg(check()).detail, /no fmc-check record/);
+  writeFileSync(recordFile, JSON.stringify({ commit: backend, dirty: false, failed: [], postgres: 'PASS' }));
+  assert.equal(pg(check()).ok, true);
+
+  // A later commit of translations keeps the run; a later backend commit, a migration or a requirement asks again.
+  commit('angular/src/locale/it/other.xlf', '<xliff/>\n');
+  assert.equal(pg(check()).ok, true);
+  commit('django/apps/planning/migrations/0002_more.py', 'a = 1\n');
+  assert.equal(pg(check()).ok, false);
+  assert.match(pg(check()).detail, /backend changed after the PostgreSQL run on .{7} \(django\/apps\/planning\/migrations\/0002_more\.py\): run fmc-check --postgres again/);
+  const migration = gitIn(root, 'rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(recordFile, JSON.stringify({ commit: migration, dirty: false, failed: [], postgres: 'PASS' }));
+  assert.equal(pg(check()).ok, true);
+  commit('django/requirements.txt', 'django==6.1.4\n');
+  assert.equal(pg(check()).ok, false);
+});
+
 test('fmc-check records its outcome and reminds --postgres when PROGETTO.md declares PostgreSQL (B-18)', () => {
   const root = makeProject({ 'django/manage.py': '', 'PROGETTO.md': '- PostgreSQL in produzione: 17\n' });
   const result = spawnSync(process.execPath, [path.join(scripts, 'fmc-check.mjs'), '--only', 'backend', '--no-rules', '--no-audit', '--no-production', '--serial'], { cwd: root, encoding: 'utf8' });

@@ -1,5 +1,9 @@
 # Changelog
 
+## Non ancora pubblicato
+
+- **Controlli proporzionati** (Q26, X39; decisione dell'utente del 30/12/2026): il giro su PostgreSQL si chiede solo a un ramo che tocca ciò che il database vede (codice del backend che non è un test, migrazioni, requisiti), e di nuovo solo se uno di quei file cambia dopo il giro. `branch-close-check.mjs` non lo chiede più a un ramo di frontend, traduzioni, documenti o test. Dopo un giro completo verde una correzione rilancia solo i controlli della parte toccata.
+
 ## 0.26.0 (2026-12-29)
 
 - **Pacchetti condivisi dal file in `vendor/`, repository trattati come privati** (K04, X59; decisione dell'utente del 29/12/2026): i tre repository diventeranno privati, e i progetti si comportano già come se lo fossero.

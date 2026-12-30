@@ -6,7 +6,10 @@
 //     "Ultima verifica:" line on <base> whose commit is on the branch, not DA CORREGGERE (Q26);
 //   - with PostgreSQL in production (PROGETTO.md), the last fmc-check (.git/fmc-check-last.json)
 //     ran on a commit of the branch with --postgres green and nothing failed (Q26, B-18 of bartolomeo:
-//     SQLite in memory let through 5 tests that failed only on PostgreSQL in the CI).
+//     SQLite in memory let through 5 tests that failed only on PostgreSQL in the CI). Asked only when the
+//     branch changes what the database sees (backend code that is not a test, migrations, requirements),
+//     and again only when such a file changed after the commit of that run: a branch of frontend,
+//     translations or documents never waits for PostgreSQL.
 //
 // Usage (from the project root): node branch-close-check.mjs <base> <branch> [--commits a1b2c3d,e4f5a6b] [--json]
 // Exit codes: 0 everything in place, 1 something missing (listed), 2 usage error or unknown branch.
@@ -80,20 +83,36 @@ if (!base || !branch) {
   checks.push({ what: 'verification of the branch', ok, detail });
 
   if (postgresInProduction(root)) {
-    const recordPath = fmcCheckRecordPath(root);
-    const last = recordPath ? readJson(recordPath, null) : null;
-    let pgDetail = 'no fmc-check record (.git/fmc-check-last.json): run fmc-check --postgres';
-    let pgOk = false;
-    if (last) {
-      if (!last.commit || !onBranch(last.commit)) pgDetail = `last fmc-check ran on ${String(last.commit || 'no commit').slice(0, 7)}, not on ${branch}`;
-      else if (last.failed?.length) pgDetail = `last fmc-check failed: ${last.failed.join(', ')}`;
-      else if (last.postgres !== 'PASS') pgDetail = `last fmc-check without PostgreSQL (${last.postgres}): run fmc-check --postgres`;
-      else {
-        pgOk = true;
-        pgDetail = `${last.commit.slice(0, 7)}${last.dirty ? ', with uncommitted changes' : ''}`;
+    // What the database sees: backend Python that is not a test (models, migrations, queries) and the requirements.
+    const seenByDatabase = (file) =>
+      /^django\//.test(file) &&
+      (/requirements[^/]*\.txt$/.test(file) || (/\.py$/.test(file) && !/(^|\/)tests?\//.test(file) && !/(^|\/)test_[^/]*\.py$/.test(file)));
+    const changedBetween = (from, to) =>
+      run('git', ['diff', '--name-only', from, to], { cwd: root }).stdout.split(/\r?\n/).filter(Boolean).filter(seenByDatabase);
+    const mergeBase = run('git', ['merge-base', base, branch], { cwd: root }).stdout.trim() || base;
+    const what = 'fmc-check --postgres green on the branch';
+    if (!changedBetween(mergeBase, branch).length) {
+      checks.push({ what, ok: true, detail: 'not needed: no backend code, migration or requirement changed on the branch' });
+    } else {
+      const recordPath = fmcCheckRecordPath(root);
+      const last = recordPath ? readJson(recordPath, null) : null;
+      let pgDetail = 'no fmc-check record (.git/fmc-check-last.json): run fmc-check --postgres';
+      let pgOk = false;
+      if (last) {
+        if (!last.commit || !onBranch(last.commit)) pgDetail = `last fmc-check ran on ${String(last.commit || 'no commit').slice(0, 7)}, not on ${branch}`;
+        else if (last.failed?.length) pgDetail = `last fmc-check failed: ${last.failed.join(', ')}`;
+        else if (last.postgres !== 'PASS') pgDetail = `last fmc-check without PostgreSQL (${last.postgres}): run fmc-check --postgres`;
+        else {
+          const after = changedBetween(last.commit, branch);
+          if (after.length) pgDetail = `backend changed after the PostgreSQL run on ${last.commit.slice(0, 7)} (${after.slice(0, 3).join(', ')}${after.length > 3 ? ` and ${after.length - 3} more` : ''}): run fmc-check --postgres again`;
+          else {
+            pgOk = true;
+            pgDetail = `${last.commit.slice(0, 7)}${last.dirty ? ', with uncommitted changes' : ''}`;
+          }
+        }
       }
+      checks.push({ what, ok: pgOk, detail: pgDetail });
     }
-    checks.push({ what: 'fmc-check --postgres green on the branch', ok: pgOk, detail: pgDetail });
   }
 
   const allOk = checks.every((c) => c.ok);
