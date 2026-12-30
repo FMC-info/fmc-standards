@@ -103,10 +103,14 @@ jobs:
           failed=0
           for image in $IMAGES; do
             name="$PROJECT-$image"
-            registry_token=$(curl -fsS -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull,push" | jq -r .token)
+            # The shell of Actions runs with -e and pipefail: every command that may fail here ends with
+            # "|| true", so a refusal reaches the message below instead of stopping the step without a word
+            # (first release of bartolomeo, 30/12/2026: a refused package has no Location header, grep found
+            # nothing and the step ended with a bare "exit code 1").
+            registry_token=$(curl -sS -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull,push" | jq -r '.token // empty' || true)
             headers=$(mktemp)
-            code=$(curl -s -o /dev/null -D "$headers" -w '%{http_code}' -X POST -H "Authorization: Bearer $registry_token" "https://ghcr.io/v2/$owner/$name/blobs/uploads/")
-            location=$(grep -i '^location:' "$headers" | cut -d' ' -f2- | tr -d '\r')
+            code=$(curl -s -o /dev/null -D "$headers" -w '%{http_code}' -X POST -H "Authorization: Bearer $registry_token" "https://ghcr.io/v2/$owner/$name/blobs/uploads/" || true)
+            location=$(grep -i '^location:' "$headers" | cut -d' ' -f2- | tr -d '\r' || true)
             if [ -n "$location" ]; then
               case "$location" in http*) url="$location" ;; *) url="https://ghcr.io$location" ;; esac
               curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $registry_token" "$url" || true

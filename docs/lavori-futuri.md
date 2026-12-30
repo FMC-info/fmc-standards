@@ -70,6 +70,7 @@ Elenco tenuto su richiesta dell'utente: tutto ciò che la standardizzazione e il
 - `templates/server/` compose: monta solo `static` e `media`. Un sito con documenti privati e archivio (`private`, `archive`) li perderebbe al primo aggiornamento. Il modello deve prevederli, o `check-production` deve segnalare le cartelle scritte dal sito e non montate.
 - `ci.yml`: con una pull request aperta ogni push fa partire due CI complete (evento push e evento pull_request) sullo stesso commit; un push di soli documenti fa partire tutto. Da decidere: push solo su `main` più pull_request, e `paths-ignore` per i documenti.
 - `ci.yml` pianificata ogni tre mesi e lancio a mano: già su `next3` (30/12/2026); bartolomeo l'ha anticipata a mano.
+- `release.yml`, passo «Check the write permission on every package»: con il permesso mancante il passo finiva con un nudo «exit code 1», senza il messaggio che dice dove cliccare (la shell di Actions gira con `-e` e `pipefail`, e `grep` senza risultati chiudeva il passo). Corretto su `next3` il 30/12/2026, **mai provato contro il registro vero**: si vede al primo rilascio di un sito con il modello nuovo. Manca un test.
 
 **Regole e processo**
 - B-105: a D29 manca una via ufficiale per ripartire da zero prima del primo rilascio (migrazioni iniziali riscritte). In bartolomeo si è fatto con un'eccezione scritta in `PROGETTO.md`.

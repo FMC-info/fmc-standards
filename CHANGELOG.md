@@ -2,6 +2,7 @@
 
 ## Non ancora pubblicato
 
+- **`release.yml`, permesso di scrittura dei pacchetti**: quando il registro rifiuta la scrittura il passo ora stampa il messaggio con il pacchetto e dove dare il ruolo Write, invece di fermarsi con un nudo «exit code 1» (primo rilascio di bartolomeo, 30/12/2026). Non provato contro il registro vero.
 - **CI pianificata ogni tre mesi** (Q02, X14; decisione dell'utente del 30/12/2026): nel modello `ci.yml` la CI su `main` non rigira più ogni notte e l'audit non è più del lunedì. Un solo giro il 1 gennaio, aprile, luglio e ottobre, completo e con l'audit; fra un giro e l'altro coprono gli avvisi di sicurezza di Dependabot; in più la CI con l'audit si lancia a mano dalla pagina Actions (`workflow_dispatch`). Motivo: nei repository privati i minuti si contano (un giro completo di bartolomeo costa circa 26 minuti di macchina, cioè 900-1.000 al mese con il modello di prima).
 - **Controlli proporzionati** (Q26, X39; decisione dell'utente del 30/12/2026): il giro su PostgreSQL si chiede solo a un ramo che tocca ciò che il database vede (codice del backend che non è un test, migrazioni, requisiti), e di nuovo solo se uno di quei file cambia dopo il giro. `branch-close-check.mjs` non lo chiede più a un ramo di frontend, traduzioni, documenti o test. Dopo un giro completo verde una correzione rilancia solo i controlli della parte toccata.
 
