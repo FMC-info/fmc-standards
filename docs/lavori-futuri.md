@@ -90,6 +90,19 @@ Elenco tenuto su richiesta dell'utente: tutto ciò che la standardizzazione e il
 - Unione della pull request della standardizzazione con merge normale, mai «squash»: i documenti rimandano a commit precisi.
 - La sessione che parte in un worktree si toglie solo archiviando la sessione (vedi «Sessione partita in un worktree», sopra).
 
+**Dal primo sito installato sul server nuovo (bartolomeo, 31/12/2026; fonte: chat Manager, documento del progetto «server-nuovo-struttura»)**
+- `update-site.sh` del server ha 4 differenze dal modello 0.26.0, segnate «FMCprod01:», che hanno retto con le immagini vere e vanno portate nel modello: percorsi `/srv/fmc` (`SITES_DIR`, `NGINX_CONF_DIR`); `umask 022` (l'utente `deploy` ha 027 e nginx non leggerebbe `www/frontend`); immagine del frontend lanciata con `--user` di chi lancia lo script (come root i file non si toglierebbero all'aggiornamento dopo); file nginx rifiutati da `nginx -t` tolti se non c'era una copia precedente (prima installazione). Insieme a Q82 (regole del rilascio per il server nuovo, sopra).
+- `templates/server/README.md` e modello: descrivono ancora `~/sites/…`; sul server nuovo tutto sta in `/srv/fmc/{bin,platform,sites,backups}`.
+- La cartella `conf.d/snippets` di shared-nginx va creata a mano prima del primo sito: lo script non la crea.
+- File nginx del sito: `proxy_pass` con variabile e `resolver 127.0.0.11`, così nginx parte e supera `nginx -t` anche con il backend spento o non ancora creato. Da portare nel modello del file nginx (che per il server nuovo non esiste: il sito non ne aveva uno nel repository).
+- Permessi delle cartelle del sito, da scrivere nel modello: `www` 755 di deploy; `static`, `media`, `private` 755 dell'utente 1001 del backend; `archive` 2750 di 1001:deploy con le ACL dell'utente del NAS.
+- Archivio per il NAS: HBS 3 non abbina la radice del modulo rsync, solo una cartella al suo interno. In bartolomeo `DOCUMENT_ARCHIVE_ROOT=/app/archive/Archivio`. Vale come modello per i siti con archivio: `.env.example`, promemoria della scheda Backup (oggi dice percorso `/`) e documenti.
+- `schedule.yml`, predecessori e successori fra i lavori (richiesta dell'utente del 31/12/2026): oggi ogni lavoro è un DAG a sé con il suo `cron`. Proposta: campo `after` (tocca `fmc-schedule` in fmc-ops, P20 e il controllo X51). Caso reale: `archive-documents` prima di `purge-paid-billed` e `cleanup-activities`. Da proporre nel foglio.
+- `sites/<sito>/backups/` scritta da `update-site.sh` a ogni aggiornamento: nessuno la pulisce.
+- `createsuperuser` permette di saltare la validazione della password («Bypass password validation»): il primo utente di produzione può nascere con una password fuori regola. Da scrivere nei passi del primo avvio (cambiarla dal Profilo) o da impedire.
+- Passi del caricamento in `docs/prossimo-rilascio.md` del sito: la cartella creata con `mkdir -m 700` e copiata con `docker cp` arriva nel container di proprietà di root, e l'utente 1001 del backend potrebbe non leggerla. Mai provato: da verificare al primo `load_registry` sul server e correggere nei passi.
+- Non delle regole ma del pacchetto del server (chat Manager): `/srv/fmc/platform/certbot/www` nasceva 750 e nginx rispondeva 403 alla verifica di Let's Encrypt.
+
 **Per gli altri siti**
 - Adozione dei pacchetti 0.9.0: i due pacchetti insieme, le migrazioni che importano `validate_partita_iva`, pharmastaff con la MFA e i difetti di sicurezza delle 0.8.x.
 - Base comune delle pulizie nei pacchetti (P20, L21): versione da decidere, dopo la produzione di bartolomeo.
