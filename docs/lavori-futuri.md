@@ -45,3 +45,49 @@ Lavori per questo repository. Quando un lavoro entra in una versione, la voce es
 - **Forma delle regole** (Q74 approvata il 22/12/2026; AN19, AN20, AN23, AN24, AN25). Senza cambiare il contenuto: ogni regola una frase imperativa corta più sotto-punti, con motivo e storia nella colonna «Perché» del foglio; `django.md` e `production.md` divisi per argomento; un codice per regola (ai codici usati da più regole un suffisso: D14a, D14b, così i commenti `# D14:` già nei siti restano validi); prefissi diversi per strumenti e domande nel foglio; regole scritte per lo stato con i pacchetti, con una sola tabella per i progetti che non li hanno; un test che controlla lunghezza, natura e codice di ogni regola. Versione: 0.26.0, da sola.
 - **Controllo dei tipi, copertura e accessibilità automatica** (Q31; Q76 approvata il 22/12/2026). Dopo gli avvisi della 0.25.0: un controllo dei tipi per Python (mypy con django-stubs, o pyright: da scegliere provandoli su fmc-django), la copertura dei test misurata da `fmc-check` e scritta nel rapporto senza soglia, un controllo automatico dell'accessibilità delle pagine (axe) dentro `visual-check.mjs`. Versione: da decidere.
 - **Regole del rilascio per il server nuovo** (P09, P17, P18, `templates/server/`; Q82 approvata il 22/12/2026, AN21). Da riscrivere prima del trasloco del primo sito, partendo dai pacchetti del server in Drive (FMCinfo/Server/Pacchetti): cartelle `/srv/fmc/`, utenti `deploy` e `claude`, `claude-update` e `claude-rollback`, Dagu. Aspetta la risposta a Q86 (chi lancia l'aggiornamento).
+
+## Censimento dei difetti trovati con bartolomeo (29-30/12/2026)
+
+Elenco tenuto su richiesta dell'utente: tutto ciò che la standardizzazione e il primo rilascio di bartolomeo hanno fatto emergere in regole, script, modelli e comandi. Si sistema insieme, in una versione media. Le voci `B-…` rimandano a `docs/problemi-regole.md` di website_bartolomeo, che resta la fonte dei casi precisi. Quando una voce entra in una versione esce da qui.
+
+**Controlli dei comandi (guard, shell-guard)**
+- Il controllo dei segreti scatta sui nomi che contengono «Password» (campi, classi, testi), senza nessun segreto.
+- `makemessages` non si può lanciare senza `cd` nella cartella di Django, che H13 blocca: serve una via ammessa (script del plugin o opzione).
+- I test su PostgreSQL in locale non si lanciano senza variabili davanti al comando, che H13 blocca.
+- H13 non ha fermato due comandi con variabili di shell per i percorsi (commit del timbro, ciclo di confronto dell'SQL): l'agente se n'è accorto da solo.
+- D29: il controllo blocca `rm` su una migrazione ma non `git rm`; il comportamento deve essere lo stesso.
+- La ricerca con `>=` è bloccata ai revisori (vedi anche «Controlli di un revisore in sola lettura», sopra).
+
+**check-rules e script**
+- `check-rules` e `fetch-packages` non riconoscono la riga dei requisiti con le dipendenze facoltative (`fmc-django[exports,images] @ …`).
+- B-106: `check-rules` non vede un `Meta.ordering` non totale, che D19 vieta. In bartolomeo erano 11 modelli più 3 letture senza ordine esplicito, usciti solo per un test fallito a caso su PostgreSQL in CI. Serve il controllo e una guardia modello fra i test delle regole.
+- `fmc-check --help` non esiste: l'opzione sconosciuta fa partire un giro completo. Deve stampare le opzioni e uscire; un'opzione sconosciuta deve dare errore.
+- `wait-ci.mjs` esce subito con «nessuna esecuzione» se è lanciato prima che GitHub abbia creato i run del push: deve aspettare qualche decina di secondi prima di arrendersi.
+- Manca un modo per validare `ci.yml` in locale (nel virtualenv non c'è un lettore YAML): la prova oggi è solo la CI.
+- `fmc:ui-check` richiede i server avviati sul database migrato: quando non lo sono il controllo si salta in silenzio.
+
+**Modelli (`templates/`)**
+- `templates/server/` compose: monta solo `static` e `media`. Un sito con documenti privati e archivio (`private`, `archive`) li perderebbe al primo aggiornamento. Il modello deve prevederli, o `check-production` deve segnalare le cartelle scritte dal sito e non montate.
+- `ci.yml`: con una pull request aperta ogni push fa partire due CI complete (evento push e evento pull_request) sullo stesso commit; un push di soli documenti fa partire tutto. Da decidere: push solo su `main` più pull_request, e `paths-ignore` per i documenti.
+- `ci.yml` pianificata ogni tre mesi e lancio a mano: già su `next3` (30/12/2026); bartolomeo l'ha anticipata a mano.
+
+**Regole e processo**
+- B-105: a D29 manca una via ufficiale per ripartire da zero prima del primo rilascio (migrazioni iniziali riscritte). In bartolomeo si è fatto con un'eccezione scritta in `PROGETTO.md`.
+- Q26, push dei rami della fila: inviare ogni ramo fa partire una CI completa per ramo. In bartolomeo si è inviato solo l'ultimo ramo e aperta una sola pull request; i rami intermedi restano locali e si cancellano dopo l'unione. La regola deve dirlo, compreso il caso del ramo chiuso che avanza perché la pull request è già aperta.
+- Regola dei commit: il tipo `build(...)` non è fra quelli ammessi, ma serve per i pacchetti e le dipendenze.
+- Controlli proporzionati (Q26, X39): già su `next3` (30/12/2026).
+- Validazioni scritte solo nei serializer: `full_clean()` non le esegue, quindi un comando di caricamento deve richiamarle una per una. Da valutare una regola: la validazione di dominio sta in una funzione condivisa, chiamata dal serializer e dai comandi.
+- Nome unico degli stati («Completata» ovunque): da portare a regola generale.
+- U41, fumetto al tocco (B-93).
+- B-42 … B-104 di bartolomeo: da portare nelle regole, una per una.
+
+**Guida (`docs/GUIDA.md`)**
+- Token dei pacchetti: come si crea (fine-grained, solo `fmc-django` e `fmc-ui`, Contents in sola lettura), dove va (segreti di Actions **e** di Dependabot), che scade dopo un anno e la CI torna rossa con lo stesso messaggio.
+- La correzione automatica della CI offerta dall'app sulle pull request va tenuta spenta: corregge e reinvia da sola, contro la regola sui push.
+- Avvisi di sicurezza di Dependabot accesi: con la CI pianificata ogni tre mesi sono loro a segnalare le vulnerabilità nuove.
+- Unione della pull request della standardizzazione con merge normale, mai «squash»: i documenti rimandano a commit precisi.
+- La sessione che parte in un worktree si toglie solo archiviando la sessione (vedi «Sessione partita in un worktree», sopra).
+
+**Per gli altri siti**
+- Adozione dei pacchetti 0.9.0: i due pacchetti insieme, le migrazioni che importano `validate_partita_iva`, pharmastaff con la MFA e i difetti di sicurezza delle 0.8.x.
+- Base comune delle pulizie nei pacchetti (P20, L21): versione da decidere, dopo la produzione di bartolomeo.
