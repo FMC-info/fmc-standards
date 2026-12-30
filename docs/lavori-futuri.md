@@ -65,6 +65,7 @@ Elenco tenuto su richiesta dell'utente: tutto ciò che la standardizzazione e il
 - `wait-ci.mjs` esce subito con «nessuna esecuzione» se è lanciato prima che GitHub abbia creato i run del push: deve aspettare qualche decina di secondi prima di arrendersi.
 - Manca un modo per validare `ci.yml` in locale (nel virtualenv non c'è un lettore YAML): la prova oggi è solo la CI.
 - `fmc:ui-check` richiede i server avviati sul database migrato: quando non lo sono il controllo si salta in silenzio.
+- `code-docs.mjs` lanciato in un worktree senza `.env` (il file è fuori da Git e nel worktree non c'è) produce il PDF **senza il capitolo delle tabelle** e non fallisce: deve fermarsi con un errore che dice di lanciarlo dalla cartella principale. Vale per ogni script che avvia Django: in un worktree manca il `.env`, e l'agente lo segnala a ogni giro.
 
 **Modelli (`templates/`)**
 - `templates/server/` compose: monta solo `static` e `media`. Un sito con documenti privati e archivio (`private`, `archive`) li perderebbe al primo aggiornamento. Il modello deve prevederli, o `check-production` deve segnalare le cartelle scritte dal sito e non montate.
