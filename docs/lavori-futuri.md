@@ -80,6 +80,7 @@ Elenco tenuto su richiesta dell'utente: tutto ciò che la standardizzazione e il
 - Controlli proporzionati (Q26, X39): già su `next3` (30/12/2026).
 - Validazioni scritte solo nei serializer: `full_clean()` non le esegue, quindi un comando di caricamento deve richiamarle una per una. Da valutare una regola: la validazione di dominio sta in una funzione condivisa, chiamata dal serializer e dai comandi.
 - Nome unico degli stati («Completata» ovunque): da portare a regola generale.
+- **I pacchetti contengono solo tipologie generiche, mai strutture di un sito** (principio ribadito dall'utente il 02/01/2027, parlando di `@fmc/ui`): un componente del pacchetto è un tipo riusabile (righe ripetute, tabella, finestra, selettore), non una scheda o una pagina di un sito. Da scrivere come regola esplicita in `rules/shared-code.md` e da verificare su ciò che i pacchetti contengono già (per esempio le pagine di accesso, recupero e Profilo entrate con la 0.9.0: generiche per tutti i siti o struttura di un sito?).
 - U41, fumetto al tocco (B-93).
 - B-42 … B-104 di bartolomeo: da portare nelle regole, una per una.
 
